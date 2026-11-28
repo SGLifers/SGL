@@ -94,6 +94,8 @@ The production statistics endpoint is embedded in SGL. Hosting arms account-boun
 
 Run `dotnet run --project tests/SGL.Statistics.Tests -c Release` for portable parser, journal and mocked upload checks. Windows Hosting checks cover the checkbox/session workflow. Actual game process/file identity, representative host-log encoding and live authorization still require a Windows pilot. See the initial [design](docs/stats-design.md), [source review](docs/stats-source-review.md) and [cost comparison](docs/stats-costs.md); the backend repository is authoritative for current service operations.
 
+An experimental [local scoreboard POC](mods/SGLStatsPoC/README.md) reads the host's postgame scoreboard through an existing UE4SS installation and writes JSON locally. It is separate from the released app and does not upload results. See its README for installation, the one-match end trigger, validation and limitations.
+
 This is an unofficial community project, not affiliated with 1047 Games. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Gamemode draft saving/recovery and map/gamemode share links are no longer available. Work in the editor and save to the game, export a configuration, or publish an upload. Existing draft files are left on disk. Publishing offers Public or Private visibility; older unlisted uploads remain in My uploads.

@@ -1,0 +1,83 @@
+# Local scoreboard proof of concept
+
+Reads the host's existing Unreal scoreboard view model and saves a local JSON snapshot after a match. This is a developer POC, separate from SGL's released stats collector. It has no network or cloud submission code and does not modify game objects.
+
+## Install and use
+
+Requires Windows, an existing working UE4SS installation, and this repository (or the POC ZIP with its folder structure intact). The installer does not install UE4SS or change its DLL/settings. Close Splitgate, then run from the repository/package root:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-scoreboard-poc.ps1
+```
+
+For a different Steam location, append `-GameFolder "D:\SteamLibrary\steamapps\common\Splitgate 2\PortalWars2\Binaries\Win64"`. The installer backs up `mods.txt` and any previous POC before enabling `SGLStatsPoC`; it preserves other mod registrations. Launch Splitgate normally afterward.
+
+Before starting a hosted match, run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\capture-scoreboard-poc.ps1 -Mode WatchEnd -TimeoutSeconds 3600
+```
+
+This watches for the **next** SERVER postgame event in the local game log, requests a snapshot after two seconds, and exits after that match. Run it again for another match. It makes at most three readiness attempts during postgame. It does not repeatedly read the scoreboard during play. Run one watcher/request at a time; avoid F6/F8 or another capture command while it is requesting its result. Start a new watcher after restarting the game; a rotated/replaced log is outside this POC's scope. The default log is `%LOCALAPPDATA%\PortalWars2\Saved\Logs\PortalWars2.log`; override it with `-LogPath` if needed.
+
+Manual capture is also available: press **F8 while Splitgate is focused during postgame**, or run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\capture-scoreboard-poc.ps1 -Mode Capture
+```
+
+Results are saved to **`%LOCALAPPDATA%\SGL\ScoreboardPoC\capture-*.json`**. A `not_ready` result is expected in the menu, during play, as a non-host, or when the postgame object cannot be selected unambiguously. F6 / `-Mode Discover` produces a separate, larger reflection diagnostic for development; it is not required for normal capture.
+
+## Data and limitations
+
+The JSON envelope records schema/mod versions, UTC capture time, command and success. `data.status` must also equal `captured` before using a result. Data includes world/map asset, friendly map name, experience phase, installation-time game executable SHA-256/file version, scoreboard column labels, the game's FFA flag, team groups and player rows. Each row retains its observed name, bot/local flags, ordered display strings, and separately named raw game counters. FFA can still contain multiple underlying team groups; use `isFreeForAll`, not group count, to interpret it.
+
+- Names remain as exposed by the game, including truncation. `playerId` is a raw game value, **not a Steam/Discord identity**; all test bots had ID zero. `rowId` is unique only within one snapshot. Duplicate names are retained.
+- Display values are strings, including separators. A missing column label is omitted and `unlabeled` is true; no stat meaning is guessed. Raw `GameScore`, `RoundScore`, `Score`, and `KillPlusAssistCount` are retained under their source names, not assigned new meanings.
+- Only the scoreboard owned by `BPC_GS_VMC_PostGame_C_*` is selected. The common/in-match view model can reference the same players with fewer labels; including both would duplicate rows.
+- Capture runs on the game thread and requires host authority plus the postgame experience. A bounded reflection enumeration selects the exact scoreboard class; `FindAllOf` missed live controller-owned instances in this runtime. Arrays/output are bounded; errors produce a failed diagnostic rather than a partial successful result. Nothing is hooked into gameplay or the existing SGL uploader.
+- This is not yet a canonical match record: it has no durable match ID, Discord identity linkage, reliable winner/duration metadata, or verified support for disconnects, spectators or every mode. The validated FFA and multi-round paths are listed below. Source object names are diagnostic, not stable identifiers. Retained scoreboard rows may omit players who left earlier; capture fails if required player references are no longer valid.
+- Captures and reflection reports contain player names and local diagnostics. They stay outside the repository and are not bundled into the POC ZIP.
+- The mod checks a small local command file every 500 ms. Scoreboard reads happen only for a capture request; discovery runs only when explicitly requested. Worker/reader files are loaded per request for development; restart after changing `main.lua` or disabling the mod.
+
+## Validation recorded 2026-11-28
+
+Tested on the local P2P executable with file version `PortalWars2-CL-643074`, using the already installed UE4SS runtime. After relaunching the finalized mod, live tests exposed and fixed Windows PowerShell 5.1's null backup-path binding and incomplete `FindAllOf` enumeration. The corrected capture transport was exercised through **Windows PowerShell 5.1**.
+
+| Mode | Trigger | Result | Columns |
+| --- | --- | --- | --- |
+| Classic Team Deathmatch | Earlier manual postgame capture | One board, two teams, eight rows | XP, Kills, Damage, Deaths |
+| King of the Hill | Automatic `WatchEnd` | One board, two teams, eight rows (seven bots) | XP, Kills, Damage, Deaths, Hill Time |
+| FFA Deathmatch | Automatic `WatchEnd` | One board, eight rows (six bots), `isFreeForAll=true` | XP, Kills, Damage, Deaths |
+| Takedown (OG) | Automatic `WatchEnd` | One board, two teams, eight rows (six bots), final round 3 | XP, Kills, Damage, Deaths |
+
+All tests used Core with bots enabled. KOTH and FFA used 60-second rounds; Takedown used 30-second rounds with overtime disabled, retaining its best-of-five/first-to-three match structure. Live players joined the public FFA/Takedown tests. FFA retained seven native team groups for eight distinct player rows; it is not flattened or interpreted as a team mode.
+
+Each of the three corrected automatic runs captured on its first readiness attempt, roughly three seconds after the SERVER postgame event, **without opening the scoreboard or pressing F8**. Takedown passed through two intermissions and three gameplay rounds without a capture; one final snapshot was created only at match end. Each successful JSON had eight distinct stat-source references, matching cell/label counts, no unlabeled cells, and valid map/build metadata. Values were checked in the reflected JSON, including zero values, number separators and nonzero hill time. A visual comparison against the on-screen scoreboard and testing of other modes, disconnects and spectators remain pending.
+
+Local evidence under `%LOCALAPPDATA%\SGL\ScoreboardPoC`:
+
+- KOTH: `capture-20261128-225620-10.json`
+- FFA: `capture-20261128-230005-11.json`
+- Takedown: `capture-20261128-230451-12.json`
+
+These files contain real player names and are not committed or packaged.
+
+The 11 Python/Lua and Windows transport tests cover postgame selection, no in-play stat reads, ambiguous roots, host/world isolation, duplicate names, incomplete player data, unlabeled cells, array bounds, reflection enumeration, JSON encoding, atomic command replacement and complete SERVER event matching (including rejection of chat decoys):
+
+```powershell
+python -m pip install -r .\tests\scoreboard-poc-requirements.txt
+python -m unittest discover -s tests -p "test_scoreboard_poc*.py" -v
+```
+
+Tests use synthetic player names. Lua is executed through the development-only `lupa` package; players do not need Python.
+
+## Disable / backups
+
+Close Splitgate, then run (append the same custom `-GameFolder` if used during installation):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\disable-scoreboard-poc.ps1
+```
+
+This changes only the POC registration to zero. Source files, other mods and captures remain. Installation backups are in `%LOCALAPPDATA%\SGL\ScoreboardPoC\Backups\<timestamp>`. If restoring the complete old `mods.txt`, close the game first and check for other mod changes made since the backup; replacing the whole list would also restore those older registrations.

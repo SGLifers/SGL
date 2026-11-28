@@ -1,0 +1,52 @@
+-- Read-only scoreboard diagnostics. Requests trigger work; no scoreboard polling.
+local path = debug.getinfo(1, 'S').source:gsub('^@', ''):gsub('/', '\\')
+local scripts = assert(path:match('^(.*\\)'))
+local config = dofile(scripts .. 'config.lua')
+local json = dofile(scripts .. 'json_encode.lua')
+local sequence, last_request, busy = 0, '', false
+do
+    local f=io.open(config.output .. '\\request.txt','rb')
+    if f then last_request=f:read(160) or ''; f:close() end
+end
+local function write(name, value)
+    local body = json.encode(value)
+    assert(#body <= 8 * 1024 * 1024, 'Diagnostic output exceeds 8 MB')
+    local target = config.output .. '\\' .. name
+    local f = assert(io.open(target .. '.tmp', 'wb')); f:write(body); f:close()
+    os.remove(target)
+    assert(os.rename(target .. '.tmp', target))
+end
+local function run(command)
+    if busy then return end
+    busy = true
+    ExecuteInGameThread(function()
+        sequence = sequence + 1
+        local ok, result = pcall(function()
+            local worker = dofile(scripts .. 'worker.lua')
+            return worker(command, config)
+        end)
+        local report = {schemaVersion=1, modVersion='0.1.0-poc', command=command, sequence=sequence,
+            capturedAt=os.date('!%Y-%m-%dT%H:%M:%SZ'), success=ok}
+        if ok then report.data=result else report.error=tostring(result) end
+        local saved, err = pcall(write, command .. '-' .. os.date('!%Y%m%d-%H%M%S') .. '-' .. sequence .. '.json', report)
+        pcall(write, 'status.json', {ready=true, lastCommand=command, success=ok, saved=saved, error=not saved and tostring(err) or nil})
+        print('[SGLStatsPoC] ' .. command .. ': ' .. tostring(ok) .. '\n')
+        busy = false
+    end)
+end
+write('status.json', {ready=true, modVersion='0.1.0-poc', localOnly=true})
+-- Checking a tiny command file does not read player/scoreboard objects.
+LoopAsync(500, function()
+    local f = io.open(config.output .. '\\request.txt', 'rb')
+    if f then
+        local request = f:read(160); f:close()
+        if request ~= last_request then
+            last_request = request
+            local command = request:match('^(%a+)')
+            if command == 'discover' or command == 'capture' then run(command) end
+        end
+    end
+    return false
+end)
+RegisterKeyBind(Key.F6, function() run('discover') end)
+RegisterKeyBind(Key.F8, function() run('capture') end)
