@@ -24,7 +24,7 @@ class WindowsTransportTests(unittest.TestCase):
             root = Path(folder)
             output = root / 'SGL/ScoreboardPoC'
             output.mkdir(parents=True)
-            (output / 'status.json').write_text('{"ready":true}')
+            (output / 'status.json').write_text('{"ready":true,"protocolVersion":2,"runtimeSession":"test-runtime"}')
             (output / 'request.txt').write_text('capture stale-request')
             (output / 'capture-old.json').write_text('{"success":false}')
             log = root / 'game.log'
@@ -72,18 +72,20 @@ function Get-Process { [pscustomobject]@{Id=1} }
                         self.fail('Complete event did not request capture')
                     time.sleep(.05)
                 request = (output/'request.txt').read_text()
-                self.assertRegex(request, r'^capture [a-f0-9]{32}$')
+                self.assertRegex(request, r'^capture [a-f0-9]{32} test-runtime$')
                 self.assertEqual((output/'request.txt.previous').read_text(), 'capture stale-request')
                 # Match the mod's atomic rename of a complete JSON response.
                 temporary = output / 'response.tmp'
-                temporary.write_text(json.dumps({'success':True,'data':{'status':'captured','playerCount':8}}))
-                temporary.rename(output/'capture-new.json')
+                request_id = request.split()[1]
+                response_name = f'capture-{request_id}.json'
+                temporary.write_text(json.dumps({'success':True,'requestId':request_id,'runtimeSession':'test-runtime','data':{'status':'captured','playerCount':8}}))
+                temporary.rename(output/response_name)
                 self.assertEqual(process.wait(timeout=8), 0)
                 reader.join(timeout=2)
                 while not lines.empty():
                     transcript.append(lines.get_nowait())
                 self.assertIn('Captured 8 player rows.', ''.join(transcript))
-                self.assertIn('capture-new.json', ''.join(transcript))
+                self.assertIn(response_name, ''.join(transcript))
             finally:
                 if process.poll() is None:
                     process.kill()

@@ -4,6 +4,7 @@
     <Compile Include="../../src/SGL.Core/StatisticsLog.cs" Link="StatisticsLog.cs" />
     <Compile Include="../../src/SGL.Core/StatisticsJournal.cs" Link="StatisticsJournal.cs" />
     <Compile Include="../../src/SGL.Core/StatisticsCollection.cs" Link="StatisticsCollection.cs" />
+    <Compile Include="../../src/SGL.Core/StatisticsScoreboard.cs" Link="StatisticsScoreboard.cs" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
   </ItemGroup>

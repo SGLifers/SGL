@@ -34,7 +34,7 @@
                                 <StackPanel x:Name="HostingCustomMapPanel" Visibility="Collapsed" Margin="0,8,0,0"><TextBox x:Name="HostingLobbyMap" MaxLength="120" TextChanged="HostingGamemodeChanged" AutomationProperties.Name="Map"/></StackPanel>
                             </StackPanel>
                         </Grid>
-                        <CheckBox x:Name="HostingCollectStats" Content="Collect stats" IsChecked="True" Margin="0,12,0,0" AutomationProperties.Name="Collect stats for this lobby" ToolTip="Collect game-log stats for this lobby session; scoreboard and memory stats will be added later."/>
+                        <CheckBox x:Name="HostingCollectStats" Content="Collect stats" IsChecked="True" Margin="0,12,0,0" AutomationProperties.Name="Collect stats for this lobby" ToolTip="Collect game-log stats for this lobby. With the local scoreboard collector installed in Settings, final scoreboards are attached to local match records only."/>
                         <WrapPanel Margin="0,12,0,0">
                             <Button x:Name="HostingOpenLobbyButton" Content="Open Lobby" Click="HostingOpenLobby" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" MinWidth="130" Margin="0,0,10,0"/>
                             <Button x:Name="HostingCloseLobbyButton" Content="Close Lobby" Click="HostingCloseLobby" IsEnabled="False" MinWidth="130"/>
@@ -589,6 +589,11 @@
                         </DockPanel>
                         <TextBlock Text="Statistics game log" FontSize="18" Margin="0,12,0,4"/>
                         <TextBox x:Name="StatisticsLogPath" LostFocus="StatisticsPathSaved" AutomationProperties.Name="Statistics game log path" ToolTip="PortalWars2.log location. Changes apply to the next lobby."/>
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button x:Name="InstallScoreboardCollectorButton" Content="Install/update local scoreboard collector" Click="InstallScoreboardCollector" ToolTip="Close Splitgate first. Requires an existing UE4SS installation. A backup is created; changes apply on next game launch."/>
+                            <Button x:Name="OpenLocalMatchesButton" Content="Open local match records" Click="OpenLocalMatches"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="StatisticsSetupStatus" Text="Scoreboard preview: local match records only. Close Splitgate before installing or updating the collector." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,4,0,8"/>
                         <TextBlock Text="CloudSave folder" FontSize="18" Margin="0,12,0,0" />
                         <Grid Margin="0,8,0,20">
                             <Grid.ColumnDefinitions>

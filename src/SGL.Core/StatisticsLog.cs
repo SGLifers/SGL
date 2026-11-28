@@ -109,6 +109,7 @@ public sealed class StatisticsLog
     }
     public List<JsonObject> Interrupt(string reason = "stream_changed")
     {
+        State["scoreboardBoundary"] = null;
         var result = Finish(reason);
         State["authorityLost"] = true;
         State["authority"] = "unknown";
@@ -154,6 +155,7 @@ public sealed class StatisticsLog
         var results = new List<JsonObject>();
         if (category == "LogLoad" && message.StartsWith("LoadMap: ", StringComparison.Ordinal))
         {
+            State["scoreboardBoundary"] = null;
             if (Finish("map_changed") is JsonObject ended)
                 results.Add(ended);
             State["map"] = message[9..].Split('?')[0];
@@ -165,18 +167,25 @@ public sealed class StatisticsLog
         if (exp.Success)
         {
             string role = exp.Groups[1].Value.ToLowerInvariant(), experience = exp.Groups[2].Value;
+            if (experience != "PostGame_Generic" || role != "server") State["scoreboardBoundary"] = null;
             if ((string?)State["authority"] == "server" && role == "client")
                 State["authorityLost"] = true;
             State["authority"] = role;
             if (experience is "PostGame_Generic" or "PreGame_Generic")
             {
+                string? startedStamp = (string?)Match?["startedStamp"];
                 if (Finish(experience == "PostGame_Generic" ? "postgame" : "pregame") is JsonObject ended)
+                {
                     results.Add(ended);
+                    if (experience == "PostGame_Generic" && role == "server" && (string?)ended["completion"] == "complete")
+                        State["scoreboardBoundary"] = new JsonObject { ["observationId"] = (string)ended["observationId"]!, ["endOffset"] = startOffset,
+                            ["startedAtRaw"] = startedStamp, ["endedAtRaw"] = (string?)State["lastStamp"] };
+                }
             }
             else if (experience != "Intermission_Generic")
             {
                 if (Match is null)
-                    State["match"] = new JsonObject { ["startOffset"] = startOffset, ["sourceRole"] = role, ["map"] = (string?)State["map"], ["rounds"] = new JsonArray(), ["medals"] = new JsonArray(), ["modes"] = new JsonArray() };
+                    State["match"] = new JsonObject { ["startOffset"] = startOffset, ["startedStamp"] = (string?)State["lastStamp"], ["sourceRole"] = role, ["map"] = (string?)State["map"], ["rounds"] = new JsonArray(), ["medals"] = new JsonArray(), ["modes"] = new JsonArray() };
                 var evidence = Match!["experiences"] as JsonArray;
                 if (evidence is null) Match["experiences"] = evidence = new JsonArray();
                 if (!evidence.Any(n => (string?)n == experience))

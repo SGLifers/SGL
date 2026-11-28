@@ -35,6 +35,8 @@ static class HostingDesktopChecks
         string temp = Path.Combine(Path.GetTempPath(), "SGL-hosting-ui-" + Guid.NewGuid().ToString("N")), data = Path.Combine(temp, "Data"), cloud = Path.Combine(temp, "CloudSave");
         Directory.CreateDirectory(cloud); File.WriteAllText(Path.Combine(cloud, "CloudSaveManifest.json"), "{\"Files\":[]}");
         var w = new MainWindow(["--data", data, "--cloud-save", cloud, "--no-update", "--no-mod-refresh"]);
+        Control<TextBox>(w,"StatisticsLogPath").Text=Path.Combine(temp,"no-live-game.log");
+        Check(Control<Button>(w,"InstallScoreboardCollectorButton")!=null && Control<Button>(w,"OpenLocalMatchesButton")!=null,"Local scoreboard setup controls are missing");
         Set(w, "hostingEndpointOverride", "");
         Check(Control<TabControl>(w, "Tabs").Items.Count == 5 && ReferenceEquals(Control<TabControl>(w, "Tabs").Items[0], Control<TabItem>(w, "HostingTab")), "Hosting must be the first tab");
         Set(w, "changingContentView", true); Control<TabControl>(w, "ModeViews").SelectedIndex = 1; Set(w, "changingContentView", false); Control<TabItem>(w, "HostingTab").IsSelected = true;
@@ -100,8 +102,10 @@ static class HostingDesktopChecks
         await (Task)Call(w, "SendHostingAnnouncement", "open")!;
         Check(typeof(MainWindow).GetField("statisticsCollection", Flags)!.GetValue(w) != null, "Checked Open Lobby did not arm a statistics session");
         Check((string?)http.Calls[0]["requestId"] != (string?)http.Calls[2]["requestId"], "Reopening reused an old open request identity");
-        http.FailOnce = HttpStatusCode.NotFound;
-        await (Task)Call(w, "SendHostingAnnouncement", "close")!;
+        http.Hold=new TaskCompletionSource<HttpResponseMessage>();
+        var closingStats=(Task)Call(w,"SendHostingAnnouncement","close")!;await Task.Delay(20);
+        Check(typeof(MainWindow).GetField("statisticsCollection",Flags)!.GetValue(w)==null,"Closing lobby did not stop stats before the network response");
+        http.Hold.SetResult(new HttpResponseMessage(HttpStatusCode.NotFound){Content=new StringContent("{}")});await closingStats;http.Hold=null;
         Check(open.IsEnabled && !code.IsReadOnly && Control<TextBlock>(w, "HostingAnnouncementStatus").Text.Contains("No recent announcement"), "Expired server receipt left lobby details permanently locked");
         Session(new string('a', 32), 'u'); Check(code.Text == "" && lobbyName.Text == "" && !code.IsReadOnly, "Reauthentication retained lobby details from an old session");
         Session(new string('b', 32)); Check(code.Text == "", "Account switch retained another host's code");

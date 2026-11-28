@@ -118,6 +118,43 @@ class ScoreboardTests(unittest.TestCase):
         for file in ROOT.glob('*.lua'):
             self.lua.compile(file.read_text(), name=str(file))
 
+    def test_main_correlates_nonce_and_runtime_and_ignores_stale_requests(self):
+        self.lua.execute('''
+          files={['out\\\\request.txt']='capture stale-session'}; reads=0; bindings={}
+          io={open=function(path,mode)
+            if mode=='rb' and files[path]==nil then return nil end
+            return {read=function() return files[path] end,write=function(self,body) files[path]=body end,close=function() end}
+          end}
+          os.remove=function(path) files[path]=nil end
+          os.rename=function(from,to) files[to]=files[from];files[from]=nil;return true end
+          LoopAsync=function(interval,callback) commandLoop=callback end
+          ExecuteInGameThread=function(callback) callback() end
+          RegisterKeyBind=function(key,callback) bindings[key]=callback end
+          Key={F6=6,F8=8};print=function() end
+        ''')
+        def module(path):
+            if path.endswith('json_encode.lua'): return self.encoder
+            if path.endswith('config.lua'): return self.lua.table_from({'output':'out'})
+            if path.endswith('worker.lua'): return self.lua.eval("function() reads=reads+1;return {status='captured'} end")
+            raise RuntimeError(path)
+        self.lua.globals().dofile=module
+        self.lua.execute((ROOT/'main.lua').read_text(),name='@C:\\poc\\Scripts\\main.lua')
+        files=self.lua.globals().files
+        ready=json.loads(files['out\\status.json'])
+        self.assertEqual(ready['protocolVersion'],2)
+        runtime=ready['runtimeSession']
+        self.assertRegex(runtime,r'^[A-Za-z0-9_-]{1,96}$')
+        loop=self.lua.globals().commandLoop
+        loop();self.assertEqual(self.lua.globals().reads,0)
+        nonce='a'*32
+        files['out\\request.txt']=f'capture {nonce} other-runtime';loop()
+        self.assertEqual(self.lua.globals().reads,0)
+        files['out\\request.txt']=f'capture {nonce} {runtime}';loop()
+        report=json.loads(files[f'out\\capture-{nonce}.json'])
+        self.assertEqual(report['requestId'],nonce)
+        self.assertEqual(report['runtimeSession'],runtime)
+        loop();self.assertEqual(self.lua.globals().reads,1)
+
     def test_worker_scans_live_boards_when_findallof_would_miss_them(self):
         world, post, common, obj, _ = self.fixture('Experience.Name.PostGame')
         cls = obj(self.lua.table_from({'GetFullName':self.lua.eval(

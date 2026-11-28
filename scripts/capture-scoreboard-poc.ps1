@@ -8,17 +8,23 @@ if(-not (Get-Process -Name PortalWars2-Win64-Shipping,PortalWars2 -ErrorAction S
 $output=Join-Path $env:LOCALAPPDATA 'SGL/ScoreboardPoC'
 if(-not (Test-Path -LiteralPath (Join-Path $output 'status.json'))){throw 'Install the POC and launch Splitgate first.'}
 function Request-Capture([string]$Command){
- $existing=@(Get-ChildItem -LiteralPath $output -Filter ($Command+'-*.json')|ForEach-Object Name)
+ $ready=Get-Content -LiteralPath (Join-Path $output 'status.json') -Raw -Encoding UTF8|ConvertFrom-Json
+ if($ready.protocolVersion -ne 2 -or $ready.runtimeSession -notmatch '^[A-Za-z0-9_-]{1,96}$'){throw 'Update the local scoreboard collector, then restart Splitgate.'}
+ $id=[guid]::NewGuid().ToString('N')
  $request=Join-Path $output 'request.txt'
  $temp=$request+'.next'
- [IO.File]::WriteAllText($temp,($Command+' '+[guid]::NewGuid().ToString('N')),[Text.UTF8Encoding]::new($false))
+ [IO.File]::WriteAllText($temp,($Command+' '+$id+' '+$ready.runtimeSession),[Text.UTF8Encoding]::new($false))
  # File.Replace is available in Windows PowerShell 5.1 as well as PowerShell 7.
  # A real backup path avoids PowerShell 5.1 binding $null as an empty path.
  if([IO.File]::Exists($request)){[IO.File]::Replace($temp,$request,($request+'.previous'))}else{[IO.File]::Move($temp,$request)}
  $until=[DateTime]::UtcNow.AddSeconds(15)
  while([DateTime]::UtcNow -lt $until){
-  $file=Get-ChildItem -LiteralPath $output -Filter ($Command+'-*.json')|Where-Object Name -NotIn $existing|Sort-Object LastWriteTimeUtc -Descending|Select-Object -First 1
-  if($file){return @{Path=$file.FullName;Report=(Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8|ConvertFrom-Json)}}
+  $response=Join-Path $output ($Command+'-'+$id+'.json')
+  if(Test-Path -LiteralPath $response){
+   $report=Get-Content -LiteralPath $response -Raw -Encoding UTF8|ConvertFrom-Json
+   if($report.requestId -ne $id -or $report.runtimeSession -ne $ready.runtimeSession){throw 'Scoreboard response identity did not match.'}
+   return @{Path=$response;Report=$report}
+  }
   Start-Sleep -Milliseconds 150
  }
  throw 'The diagnostic mod did not respond within 15 seconds.'

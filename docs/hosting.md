@@ -32,6 +32,12 @@ Codes are not saved for startup replay. Signing in again, switching accounts or 
 
 Requests are sent only by button clicks. If a request fails, review the status and retry the same button after any displayed wait. Retries retain their request identity to avoid duplicates. A close retry stays bound to the original announcement even if the same code is reopened. An uncertain open delivery requires channel review and cannot be blindly retried outside the service's two-minute nonce window.
 
+## Statistics collection
+
+**Collect stats** is checked by default for a new lobby. A successful Open Lobby arms account-bound game-log collection; it waits for the next authoritative match rather than importing a match already in progress. Closing, signing out or switching accounts stops collection. A Close Lobby request stops it immediately, including when the network request fails.
+
+The development build also supports an optional read-only scoreboard collector installed from Settings. It adds one final postgame scoreboard to a local combined match record, continues across successive matches, and skips intermissions. Scoreboard data is not uploaded; the existing game-log uploads are unchanged. See [local scoreboard setup and limitations](scoreboard-local-preview.md).
+
 ## Deployment handoff
 
 Deploy/configure the separate bot using its README. It runs on demand through AWS Lambda and Discord REST, without an always-on Gateway connection. It defaults to announcements disabled until the operator configures the bot secret, destination and permitted hosts. Configure the bot token through its local secret-setup script; do not paste it into SGL or chat.

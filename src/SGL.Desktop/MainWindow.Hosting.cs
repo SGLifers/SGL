@@ -117,6 +117,7 @@ public partial class MainWindow
     async Task SendHostingAnnouncement(string action)
     {
         if (hostingLobbyBusy || action == "open" && hostingOpenCode != "" || action == "update" && (hostingOpenCode == "" || hostingAnnouncementId == null)) return;
+        if (action == "close") { StopStatistics(); StatisticsStatus.Text = "Stats collection stopped."; }
         int generation = hostingGeneration;
         string code, lobbyName, gamemode, map;
         try { code = HostingAnnouncements.Code(HostingLobbyCode.Text); lobbyName = HostingAnnouncements.LobbyName(HostingLobbyName.Text); gamemode = action == "close" ? "" : HostingGamemode; map = action == "close" ? "" : HostingMap; } catch { return; }

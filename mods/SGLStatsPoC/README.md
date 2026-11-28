@@ -1,6 +1,8 @@
 # Local scoreboard proof of concept
 
-Reads the host's existing Unreal scoreboard view model and saves a local JSON snapshot after a match. This is a developer POC, separate from SGL's released stats collector. It has no network or cloud submission code and does not modify game objects.
+Reads the host's existing Unreal scoreboard view model and saves a local JSON snapshot after a match. The development SGL build integrates it with Collect stats and local combined match records; it has not been published in a stable release. The collector has no network or cloud submission code and does not modify game objects. Existing game-log uploads are unchanged.
+
+For the app workflow, use **Settings → Install/update local scoreboard collector** with Splitgate closed, restart the game, then open a checked Collect stats lobby. **Open local match records** opens the account's combined JSON folder. Collection continues across matches and stops when hosting collection closes or the account changes. See the [preview guide](../../docs/scoreboard-local-preview.md). The standalone tools below remain available for diagnostics.
 
 ## Install and use
 
@@ -30,13 +32,15 @@ Results are saved to **`%LOCALAPPDATA%\SGL\ScoreboardPoC\capture-*.json`**. A `n
 
 ## Data and limitations
 
+Protocol 2 tags each request with a fresh nonce and the current mod runtime session. Requested output is named `capture-<nonce>.json`; replies carry both identities. Stale startup commands, other runtimes and manual captures cannot satisfy the app's request. Manual F6/F8 snapshots remain diagnostic files without a request identity. The app additionally checks the live process/log generation, executable hash, postgame boundary, map and row structure before accepting a snapshot. It stores one immutable final attachment per log observation, separately from the cloud outbox.
+
 The JSON envelope records schema/mod versions, UTC capture time, command and success. `data.status` must also equal `captured` before using a result. Data includes world/map asset, friendly map name, experience phase, installation-time game executable SHA-256/file version, scoreboard column labels, the game's FFA flag, team groups and player rows. Each row retains its observed name, bot/local flags, ordered display strings, and separately named raw game counters. FFA can still contain multiple underlying team groups; use `isFreeForAll`, not group count, to interpret it.
 
 - Names remain as exposed by the game, including truncation. `playerId` is a raw game value, **not a Steam/Discord identity**; all test bots had ID zero. `rowId` is unique only within one snapshot. Duplicate names are retained.
 - Display values are strings, including separators. A missing column label is omitted and `unlabeled` is true; no stat meaning is guessed. Raw `GameScore`, `RoundScore`, `Score`, and `KillPlusAssistCount` are retained under their source names, not assigned new meanings.
 - Only the scoreboard owned by `BPC_GS_VMC_PostGame_C_*` is selected. The common/in-match view model can reference the same players with fewer labels; including both would duplicate rows.
-- Capture runs on the game thread and requires host authority plus the postgame experience. A bounded reflection enumeration selects the exact scoreboard class; `FindAllOf` missed live controller-owned instances in this runtime. Arrays/output are bounded; errors produce a failed diagnostic rather than a partial successful result. Nothing is hooked into gameplay or the existing SGL uploader.
-- This is not yet a canonical match record: it has no durable match ID, Discord identity linkage, reliable winner/duration metadata, or verified support for disconnects, spectators or every mode. The validated FFA and multi-round paths are listed below. Source object names are diagnostic, not stable identifiers. Retained scoreboard rows may omit players who left earlier; capture fails if required player references are no longer valid.
+- Capture runs on the game thread and requires host authority plus the postgame experience. A bounded reflection enumeration selects the exact scoreboard class; `FindAllOf` missed live controller-owned instances in this runtime. Arrays/output are bounded; errors produce a failed diagnostic rather than a partial successful result. Nothing is hooked into gameplay, and scoreboard data is excluded from the existing SGL uploader.
+- The raw snapshot has no durable match ID or verified Discord identity. The app's local envelope associates it with a durable game-log observation and retains that log's outcome evidence and raw, unverified timestamps. Unique observed names can supply provisional row-to-log links, but never verify Discord ownership. Disconnects, spectators and every mode remain unvalidated. Source object names are diagnostic, not stable identifiers. Retained scoreboard rows may omit players who left earlier; capture fails if required player references are no longer valid.
 - Captures and reflection reports contain player names and local diagnostics. They stay outside the repository and are not bundled into the POC ZIP.
 - The mod checks a small local command file every 500 ms. Scoreboard reads happen only for a capture request; discovery runs only when explicitly requested. Worker/reader files are loaded per request for development; restart after changing `main.lua` or disabling the mod.
 
@@ -63,11 +67,14 @@ Local evidence under `%LOCALAPPDATA%\SGL\ScoreboardPoC`:
 
 These files contain real player names and are not committed or packaged.
 
-The 11 Python/Lua and Windows transport tests cover postgame selection, no in-play stat reads, ambiguous roots, host/world isolation, duplicate names, incomplete player data, unlabeled cells, array bounds, reflection enumeration, JSON encoding, atomic command replacement and complete SERVER event matching (including rejection of chat decoys):
+The protocol-2 app integration was also exercised through the production `StatisticsCollection` class with an empty upload endpoint: a 60-second KOTH game on Core produced exactly one attached local match, eight distinct rows (seven bots), and XP/Kills/Damage/Deaths/Hill Time labels. Request identity, process/log generation, executable hash and map checks passed. The sealed outbox observation remained equal to the envelope's `gameLog` and contained no scoreboard. Its raw log boundary interval was 78.271 seconds, including post-round transition time; that interval must not be treated as active gameplay duration. The pilot's player data is retained only in ignored local artifacts.
+
+The 12 Python/Lua and Windows transport tests cover postgame selection, no in-play stat reads, ambiguous roots, host/world isolation, duplicate names, incomplete player data, unlabeled cells, array bounds, reflection enumeration, JSON encoding, atomic command replacement, nonce/runtime correlation and complete SERVER event matching (including rejection of chat decoys). The .NET statistics suite also covers combined record persistence, unchanged cloud payloads, successive matches, intermissions, late cancellation and invalid attachment rejection:
 
 ```powershell
 python -m pip install -r .\tests\scoreboard-poc-requirements.txt
 python -m unittest discover -s tests -p "test_scoreboard_poc*.py" -v
+dotnet run --project tests/SGL.Statistics.Tests -c Release
 ```
 
 Tests use synthetic player names. Lua is executed through the development-only `lupa` package; players do not need Python.
@@ -80,4 +87,4 @@ Close Splitgate, then run (append the same custom `-GameFolder` if used during i
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\disable-scoreboard-poc.ps1
 ```
 
-This changes only the POC registration to zero. Source files, other mods and captures remain. Installation backups are in `%LOCALAPPDATA%\SGL\ScoreboardPoC\Backups\<timestamp>`. If restoring the complete old `mods.txt`, close the game first and check for other mod changes made since the backup; replacing the whole list would also restore those older registrations.
+This changes only the POC registration to zero. Source files, other mods and captures remain. Standalone-script backups are in `%LOCALAPPDATA%\SGL\ScoreboardPoC\Backups\<timestamp>`. App-installer backups are under `%LOCALAPPDATA%\SGL\Mods\<installation key>\Backups`. If restoring the complete old `mods.txt`, close the game first and check for other mod changes made since the backup; replacing the whole list would also restore those older registrations.

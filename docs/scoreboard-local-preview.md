@@ -1,0 +1,34 @@
+# Local scoreboard preview
+
+This development build attaches the host's final scoreboard to the game-log match on this PC. Scoreboard data is not submitted to AWS or included in existing statistics uploads.
+
+## Set up
+
+1. Close Splitgate. In SGL Settings, check **Splitgate game folder** points to your game's Win64 folder.
+2. A working UE4SS installation is required. SGL's Mods workspace can install the supported runtime when enabling a community mod. The scoreboard installer itself only installs Lua files and enables its registration; it does not replace runtime DLLs or change UE4SS settings.
+3. Under Settings, choose **Install/update local scoreboard collector**. SGL backs up affected files before installation and refuses to overwrite unrecognized local edits.
+4. Relaunch Splitgate. In Hosting, leave **Collect stats** checked and choose **Open Lobby**. A successful announcement arms collection for subsequent matches. The spinner and lobby announcement behavior are otherwise unchanged.
+5. Finish a hosted match and remain in postgame for a few seconds. Use **Settings → Open local match records** to view the combined JSON files.
+
+Collection continues for successive matches while the lobby's collection session remains active. Close Lobby stops collection immediately, even if the announcement cannot be closed online. Signing out or switching accounts also stops it. Opening a new checked lobby starts a fresh session; matches that finished before collection started are not captured retroactively.
+
+## Files and association
+
+- Combined records: `%LOCALAPPDATA%\SGL\Statistics\<account hash>\Matches\<observation ID>.json`.
+- The SQLite journal alongside Matches retains the local records and the separate original upload outbox.
+- Raw snapshots and transport status: `%LOCALAPPDATA%\SGL\ScoreboardPoC`.
+- App-installed collector backups: `%LOCALAPPDATA%\SGL\Mods\<installation key>\Backups`.
+
+Each combined record retains the original game-log observation under `gameLog`, raw log timing under `timing`, and capture state under `scoreboard`. The capture must match a fresh request, mod runtime, game executable hash, current process/log generation, final authoritative postgame boundary and map when the log supplies one. Manual or older snapshots cannot satisfy a new request. A later match or stopped session cancels outstanding work. A finalized attachment is immutable and repeated postgame events do not add another attachment.
+
+Only complete authoritative SERVER postgame matches qualify. Intermissions do not trigger captures. Missing or ambiguous scoreboard data leaves the game-log result intact, with a local unavailable/rejected/cancelled state. Check that the collector was installed and the game restarted, then test the next match. There are at most three readiness attempts for each match, rather than repeated scoreboard reads during gameplay.
+
+## Interpretation and limits
+
+Keep the supplied column labels, display strings, bot flags and FFA flag. Unlabeled values remain unlabeled. Underlying team groups in FFA are retained rather than interpreted as competitive teams.
+
+Name-based row links are provisional and require a unique match in both directions. Bots are excluded from those links. An observed name, truncated name or raw game player ID never proves a Discord identity. Cloud alias resolution is unchanged.
+
+Log timestamps are retained as raw strings with `clockStatus=unverified_game_log`. A duration is calculated only when those timestamps parse consistently; it is the interval between experience boundaries, can include transition time, and is not active gameplay duration or a verified UTC match time. Disconnects, spectators and every gamemode have not been validated. A scoreboard can omit players who left earlier.
+
+The read-only collector was tested with the local P2P game build `PortalWars2-CL-643074`. Rerun installation after a game update to refresh build metadata, and validate again before relying on new builds. See the [collector validation notes](../mods/SGLStatsPoC/README.md).

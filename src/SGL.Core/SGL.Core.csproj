@@ -5,5 +5,6 @@
         <PackageReference Include="LibGit2Sharp" Version="0.32.0" />
         <EmbeddedResource Include="Data\*.json;Data\*.txt" LogicalName="%(Filename)%(Extension)" />
         <EmbeddedResource Include="Data\Bases\*.json" LogicalName="base.%(Filename)%(Extension)" />
+        <EmbeddedResource Include="..\..\mods\SGLStatsPoC\Scripts\*.lua" LogicalName="scoreboard.%(Filename)%(Extension)" />
     </ItemGroup>
 </Project>

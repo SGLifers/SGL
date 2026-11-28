@@ -16,6 +16,7 @@ public sealed class StatisticsJournal : IDisposable
         db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWriteCreate }.ToString());
         db.Open();
         Execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS metadata(id INTEGER PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,body TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL DEFAULT 0); CREATE TRIGGER IF NOT EXISTS immutable_stats BEFORE UPDATE OF body ON outbox BEGIN SELECT RAISE(ABORT,'Statistics body is immutable'); END;");
+        Execute("CREATE TABLE IF NOT EXISTS local_matches(id TEXT PRIMARY KEY,body TEXT NOT NULL,state TEXT NOT NULL,end_offset INTEGER); CREATE TRIGGER IF NOT EXISTS immutable_local_scoreboard BEFORE UPDATE ON local_matches WHEN OLD.state='attached' BEGIN SELECT RAISE(ABORT,'Attached scoreboard is immutable'); END;");
         using var cmd = db.CreateCommand();
         cmd.CommandText = "INSERT OR IGNORE INTO metadata VALUES(1,$data)";
         cmd.Parameters.AddWithValue("$data", new JsonObject { ["collector"] = collector, ["generation"] = generation, ["offset"] = initialOffset, ["partial"] = "", ["parser"] = new StatisticsLog(collector, generation).State }.ToJsonString());
@@ -54,7 +55,10 @@ public sealed class StatisticsJournal : IDisposable
         {
             string line = new UTF8Encoding(false, true).GetString(pending, begin, i - begin).TrimEnd('\r');
             foreach (var body in parser.Line(line, lineOffset))
+            {
                 Queue(body, tx);
+                QueueLocal(body, parser.State["scoreboardBoundary"] as JsonObject, tx);
+            }
             lineOffset += i - begin + 1;
             begin = i + 1;
         }
@@ -63,6 +67,7 @@ public sealed class StatisticsJournal : IDisposable
         state["partial"] = Convert.ToBase64String(pending[begin..]);
         state["offset"] = offset + bytes.Length;
         Save(state, tx);
+        CancelObsolete((string?)parser.State["scoreboardBoundary"]?["observationId"], tx);
         tx.Commit();
     }
     public void Interrupt(string reason)
@@ -71,7 +76,11 @@ public sealed class StatisticsJournal : IDisposable
         var state = Checkpoint(tx);
         var parser = new StatisticsLog(collector, generation, state["parser"]!.AsObject());
         foreach (var body in parser.Interrupt(reason))
+        {
             Queue(body, tx);
+            QueueLocal(body, null, tx);
+        }
+        CancelObsolete(null, tx);
         Save(state, tx);
         tx.Commit();
     }
@@ -93,6 +102,71 @@ public sealed class StatisticsJournal : IDisposable
         cmd.Parameters.AddWithValue("$id", (string)body["observationId"]!);
         cmd.Parameters.AddWithValue("$body", body.ToJsonString());
         cmd.ExecuteNonQuery();
+    }
+    void QueueLocal(JsonObject log, JsonObject? boundary, SqliteTransaction tx)
+    {
+        string id = (string)log["observationId"]!;
+        bool eligible = (string?)boundary?["observationId"] == id;
+        string state = eligible ? "pending" : "not_requested";
+        var body = new JsonObject { ["schemaVersion"] = 1, ["localOnly"] = true, ["observationId"] = id,
+            ["matchKey"] = log["matchKey"]!.DeepClone(), ["gameLog"] = log.DeepClone(), ["timing"] = StatisticsScoreboard.LocalTiming(boundary),
+            ["scoreboard"] = new JsonObject { ["status"] = state, ["reason"] = eligible ? "Waiting for postgame scoreboard" : "No complete authoritative postgame boundary" } };
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "INSERT OR IGNORE INTO local_matches(id,body,state,end_offset) VALUES($id,$body,$state,$offset)";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$body", body.ToJsonString());
+        cmd.Parameters.AddWithValue("$state", state);
+        cmd.Parameters.AddWithValue("$offset", eligible ? (long)boundary!["endOffset"]! : DBNull.Value);
+        cmd.ExecuteNonQuery();
+    }
+    void CancelObsolete(string? active, SqliteTransaction tx)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE local_matches SET state='cancelled',body=json_set(body,'$.scoreboard',json($detail)) WHERE state IN ('pending','capturing') AND ($active IS NULL OR id<>$active)";
+        cmd.Parameters.AddWithValue("$active", (object?)active ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$detail", new JsonObject { ["status"] = "cancelled", ["reason"] = "The hosting session or postgame boundary changed" }.ToJsonString());
+        cmd.ExecuteNonQuery();
+    }
+    public (string Id, long EndOffset, JsonObject Log)? ScoreboardPending()
+    {
+        var boundary = Checkpoint()["parser"]?["scoreboardBoundary"];
+        if (boundary is null) return null;
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT id,end_offset,body FROM local_matches WHERE id=$id AND state IN ('pending','capturing')";
+        cmd.Parameters.AddWithValue("$id", (string)boundary["observationId"]!);
+        using var row = cmd.ExecuteReader();
+        return row.Read() ? (row.GetString(0), row.GetInt64(1), JsonNode.Parse(row.GetString(2))!["gameLog"]!.AsObject()) : null;
+    }
+    public bool SaveScoreboard(string id, JsonObject detail)
+    {
+        string state = (string)detail["status"]!;
+        if (state is not ("capturing" or "attached" or "unavailable" or "rejected" or "cancelled")) throw new InvalidDataException("Invalid local scoreboard state.");
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE local_matches SET state=$state,body=json_set(body,'$.scoreboard',json($detail)) WHERE id=$id AND state IN ('pending','capturing')";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$state", state);
+        cmd.Parameters.AddWithValue("$detail", detail.ToJsonString());
+        return cmd.ExecuteNonQuery() == 1;
+    }
+    public JsonObject? LocalMatch(string id)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT body FROM local_matches WHERE id=$id";
+        cmd.Parameters.AddWithValue("$id", id);
+        return cmd.ExecuteScalar() is string body ? JsonNode.Parse(body)!.AsObject() : null;
+    }
+    public string ExportLocalMatch(string id)
+    {
+        if (id.Length != 64 || id.Any(c => !char.IsAsciiHexDigit(c))) throw new InvalidDataException("Invalid local match identity.");
+        var body = LocalMatch(id) ?? throw new InvalidDataException("Local match is missing.");
+        string folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(db.DataSource))!, "Matches");
+        Directory.CreateDirectory(folder);
+        string path = Path.Combine(folder, id + ".json"), temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try { File.WriteAllText(temp, body.ToJsonString(new() { WriteIndented = true }), new UTF8Encoding(false)); File.Move(temp, path, true); }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+        return path;
     }
     public (string Id, string Body, string State, int Attempts)? Next(long now)
     {

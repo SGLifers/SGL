@@ -4,6 +4,7 @@ local scripts = assert(path:match('^(.*\\)'))
 local config = dofile(scripts .. 'config.lua')
 local json = dofile(scripts .. 'json_encode.lua')
 local sequence, last_request, busy = 0, '', false
+local runtime = os.date('!%Y%m%dT%H%M%S') .. '-' .. math.floor(os.clock()*1000000) .. '-' .. math.random(1,2147483647)
 do
     local f=io.open(config.output .. '\\request.txt','rb')
     if f then last_request=f:read(160) or ''; f:close() end
@@ -16,7 +17,7 @@ local function write(name, value)
     os.remove(target)
     assert(os.rename(target .. '.tmp', target))
 end
-local function run(command)
+local function run(command, request_id)
     if busy then return end
     busy = true
     ExecuteInGameThread(function()
@@ -25,25 +26,26 @@ local function run(command)
             local worker = dofile(scripts .. 'worker.lua')
             return worker(command, config)
         end)
-        local report = {schemaVersion=1, modVersion='0.1.0-poc', command=command, sequence=sequence,
+        local report = {schemaVersion=1, protocolVersion=2, modVersion='0.2.0-local', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
             capturedAt=os.date('!%Y-%m-%dT%H:%M:%SZ'), success=ok}
         if ok then report.data=result else report.error=tostring(result) end
-        local saved, err = pcall(write, command .. '-' .. os.date('!%Y%m%d-%H%M%S') .. '-' .. sequence .. '.json', report)
-        pcall(write, 'status.json', {ready=true, lastCommand=command, success=ok, saved=saved, error=not saved and tostring(err) or nil})
+        local filename = command .. '-' .. (request_id or (os.date('!%Y%m%d-%H%M%S') .. '-' .. sequence)) .. '.json'
+        local saved, err = pcall(write, filename, report)
+        pcall(write, 'status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, lastCommand=command, success=ok, saved=saved, error=not saved and tostring(err) or nil})
         print('[SGLStatsPoC] ' .. command .. ': ' .. tostring(ok) .. '\n')
         busy = false
     end)
 end
-write('status.json', {ready=true, modVersion='0.1.0-poc', localOnly=true})
+write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='0.2.0-local', localOnly=true})
 -- Checking a tiny command file does not read player/scoreboard objects.
 LoopAsync(500, function()
     local f = io.open(config.output .. '\\request.txt', 'rb')
     if f then
         local request = f:read(160); f:close()
-        if request ~= last_request then
+        if request ~= last_request and not busy then
             last_request = request
-            local command = request:match('^(%a+)')
-            if command == 'discover' or command == 'capture' then run(command) end
+            local command,id,session = request:match('^(%a+) ([a-f0-9]+) ([%w_-]+)$')
+            if (command == 'discover' or command == 'capture') and #id==32 and session==runtime then run(command,id) end
         end
     end
     return false

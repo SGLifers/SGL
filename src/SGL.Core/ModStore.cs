@@ -148,6 +148,40 @@ public sealed class ModStore
         return Commit(new(StringComparer.OrdinalIgnoreCase) { [ListPath] = Encoding.UTF8.GetBytes(SetFlag(text, id, enabled)), [marker] = null }, state, expected, (enabled ? "Enable " : "Disable ") + id,
             new(StringComparer.OrdinalIgnoreCase) { [ListPath] = listBytes == null ? null : Json.Hash(listBytes), [marker] = Hash(Target(marker)) });
     }
+    public string InstallLocalScoreboard()
+    {
+        Closed();
+        if (!File.Exists(Target("ue4ss/UE4SS.dll"))) throw new IOException("Enable a supported community mod in Mods to install UE4SS first. Then install the local scoreboard collector.");
+        var state = State();
+        string expected = Hash(StatePath) ?? "";
+        var incoming = StatisticsScoreboardMod.Files();
+        string exe = Path.Combine(Root, GameInstallation.Executable);
+        string version = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion ?? "";
+        incoming.Add("ue4ss/Mods/SGLStatsPoC/Scripts/installed-build.lua", Encoding.UTF8.GetBytes("return {gameExecutableSha256='" + Hash(exe) + "',fileVersion='" + version.Replace("'", "").Replace("\r", "").Replace("\n", "") + "'}"));
+        var changes = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
+        var observed = new Dictionary<string,string?>(StringComparer.OrdinalIgnoreCase);
+        var receipts = new JsonObject();
+        foreach (var file in incoming)
+        {
+            string target = Target(file.Key);
+            string? current = Hash(target), previous = (string?)state["scoreboardPreview"]?["files"]?[file.Key];
+            if (current is not null && current != previous && current != Json.Hash(file.Value))
+            {
+                string name = Path.GetFileName(target);
+                if (!StatisticsScoreboardMod.Legacy.TryGetValue(name, out string? legacy)
+                    || StatisticsScoreboardMod.NormalizedHash(File.ReadAllBytes(target)) != legacy)
+                    throw new IOException("Locally edited scoreboard collector file would be overwritten: " + name + ". Keep a copy and restore the original before updating.");
+            }
+            observed[file.Key] = current;
+            changes[file.Key] = file.Value;
+            receipts[file.Key] = Json.Hash(file.Value);
+        }
+        observed[ListPath] = Hash(Target(ListPath));
+        string list = File.Exists(Target(ListPath)) ? File.ReadAllText(Target(ListPath)) : "";
+        changes[ListPath] = Encoding.UTF8.GetBytes(SetFlag(list, "SGLStatsPoC", true));
+        state["scoreboardPreview"] = new JsonObject { ["version"] = StatisticsScoreboardMod.Version, ["files"] = receipts };
+        return Commit(changes, state, expected, "Install/update local scoreboard collector", observed);
+    }
     public ModConfiguration[] Configurations(string id)
     {
         if (!Mods.ValidId(id)) throw new InvalidDataException("Invalid mod identity.");

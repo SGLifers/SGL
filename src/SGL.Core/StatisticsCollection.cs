@@ -14,11 +14,13 @@ public sealed class StatisticsCollection : IAsyncDisposable
     readonly Action<string> status;
     readonly CancellationTokenSource stop = new();
     readonly HttpMessageHandler? transport;
+    readonly Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>> scoreboardCapture;
     Task? work;
     int deliveryCursor;
     bool uploadAuthorizationBlocked;
     public static string DefaultLog => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PortalWars2", "Saved", "Logs", "PortalWars2.log");
-    public StatisticsCollection(string root, string actor, string token, string endpoint, string path, Action<string> status, HttpMessageHandler? transport = null)
+    public StatisticsCollection(string root, string actor, string token, string endpoint, string path, Action<string> status, HttpMessageHandler? transport = null,
+        Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>>? scoreboardCapture = null)
     {
         this.root = root;
         this.actor = actor;
@@ -27,6 +29,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
         this.path = Path.GetFullPath(path);
         this.status = status;
         this.transport = transport;
+        this.scoreboardCapture = scoreboardCapture ?? new ScoreboardFileCapture().CaptureAsync;
     }
     public void Start() => work ??= Task.Run(Run);
     static Process? Game()
@@ -63,6 +66,8 @@ public sealed class StatisticsCollection : IAsyncDisposable
         DateTime processStart = default;
         byte[] prefixHash = [];
         long offset = 0;
+        StatisticsGameSession? gameSession = null;
+        var scoreboards = new StatisticsScoreboardSession(scoreboardCapture, status);
         try
         {
             stop.Token.ThrowIfCancellationRequested();
@@ -75,7 +80,10 @@ public sealed class StatisticsCollection : IAsyncDisposable
             foreach (string old in Directory.EnumerateFiles(directory, "*.sqlite"))
             {
                 using var journal = StatisticsJournal.OpenExisting(old);
+                var pending = journal.ScoreboardPending();
                 journal.Interrupt("collector_restart");
+                if (pending is { } previous)
+                    try { journal.ExportLocalMatch(previous.Id); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
                 journal.ResumeAuthorization();
             }
             while (!stop.IsCancellationRequested)
@@ -96,6 +104,14 @@ public sealed class StatisticsCollection : IAsyncDisposable
                             prefixHash = HashPrefix(source, offset);
                             string generation = StatisticsLog.Hash(identity + ":" + owner.Id + ":" + processStart.Ticks + ":" + Guid.NewGuid().ToString("N"));
                             current = new StatisticsJournal(Path.Combine(directory, generation + ".sqlite"), collector, generation, offset);
+                            string gameHash = "";
+                            try
+                            {
+                                using var executable = File.OpenRead(owner.MainModule!.FileName);
+                                gameHash = Convert.ToHexString(SHA256.HashData(executable));
+                            }
+                            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+                            gameSession = new(owner.Id, new DateTimeOffset(processStart), generation, gameHash);
                             status("Waiting for the next authoritative game match…");
                         }
                     }
@@ -134,8 +150,12 @@ public sealed class StatisticsCollection : IAsyncDisposable
                         current!.Ingest(bytes, offset);
                         offset += count;
                         prefixHash = nextHash;
-                        status("Collecting game-log stats. Combat stats await a later source.");
+                        status("Collecting game-log stats. Postgame scoreboards are saved locally.");
                     }
+                    // Never request or attach a scoreboard while catching up on
+                    // older bytes. Parse later boundaries before accepting it.
+                    if (source.Length == offset)
+                        await scoreboards.TickAsync(current!, gameSession!, stop.Token);
                 }
                 if (!string.IsNullOrWhiteSpace(endpoint) && !uploadAuthorizationBlocked)
                     await Upload(directory, stop.Token);
@@ -149,6 +169,8 @@ public sealed class StatisticsCollection : IAsyncDisposable
         }
         finally
         {
+            try { await scoreboards.DisposeAsync(); }
+            catch { status("Local scoreboard checkpoint needs review; game-log results were retained."); }
             try
             {
                 current?.Interrupt("collection_stopped");

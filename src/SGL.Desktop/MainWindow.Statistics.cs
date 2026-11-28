@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Windows;
+using System.Diagnostics;
 using SGL.Core;
 namespace SGL.Desktop;
 
@@ -40,6 +41,29 @@ public partial class MainWindow
     {
         statisticsGeneration++;var old=statisticsCollection;statisticsCollection=null;
         if(old!=null)_=Task.Run(async()=>await old.DisposeAsync());
+    }
+    async void InstallScoreboardCollector(object sender,RoutedEventArgs e)
+    {
+        if(modStore==null){StatisticsSetupStatus.Text="Choose the Splitgate game folder above first.";return;}
+        if(!CanLeaveModConfiguration())return;
+        InstallScoreboardCollectorButton.IsEnabled=false;
+        try
+        {
+            await ModOperation(target=>Task.Run(target.InstallLocalScoreboard));
+            StatisticsSetupStatus.Text=ModsStatus.Text;
+        }
+        finally {InstallScoreboardCollectorButton.IsEnabled=true;}
+    }
+    void OpenLocalMatches(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            string folder=Path.Combine(dataRoot,"Statistics");
+            if(hostingActor!=null)folder=Path.Combine(folder,StatisticsLog.Hash(hostingActor),"Matches");
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});
+        }
+        catch {StatisticsSetupStatus.Text="Local match records could not be opened.";}
     }
     void ResetStatisticsChoice()
     {
