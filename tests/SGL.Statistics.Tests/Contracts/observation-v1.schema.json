@@ -282,6 +282,15 @@
           }
         }
       }
+    },
+    "modeEvidence": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_-]{1,96}$"
+      },
+      "description": "Distinct gameplay experience identifiers observed in the game log; excludes pregame, intermission and postgame."
     }
   }
 }

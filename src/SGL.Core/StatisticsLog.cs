@@ -10,7 +10,7 @@ namespace SGL.Core;
 public sealed class StatisticsLog
 {
     static readonly Regex Stamp = new(@"^\[(\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}:\d{3,6})\]\[\s*\d+\]", RegexOptions.CultureInvariant);
-    static readonly Regex Experience = new(@"^Starting experience load \((SERVER|CLIENT)\): Default__EXP_(\w+)_C$", RegexOptions.CultureInvariant);
+    static readonly Regex Experience = new(@"^Starting experience load \((SERVER|CLIENT)\): Default__EXP_([a-zA-Z0-9_]{1,96})_C$", RegexOptions.CultureInvariant);
     static readonly Dictionary<string, string> Modes = new() { ["KOTH"] = "koth", ["Domination"] = "domination", ["Takedown"] = "takedown", ["Firecracker"] = "firecracker", ["GunGame"] = "gungame", ["Hotzone"] = "hotzone", ["TeabagConfirmed"] = "teabag_confirmed", ["Splitball"] = "splitball" };
     public JsonObject State
     {
@@ -78,7 +78,12 @@ public sealed class StatisticsLog
         foreach (var medal in medals)
             medal!["participantId"] = refs.GetValueOrDefault((string)medal["displayName"]!);
         var key = new JsonObject { ["collectorId"] = collector, ["sourceGenerationId"] = generation, ["matchStartOffset"] = (long)match["startOffset"]! };
-        var modes = match["modes"]!.AsArray().Select(n => (string)n!).Distinct().ToArray();
+        var modes = match["modes"]!.AsArray().Select(n => (string)n!).ToHashSet(StringComparer.Ordinal);
+        var experiences = match["experiences"] as JsonArray ?? new JsonArray();
+        bool takedown = rounds.Any(r => ((string?)r!["reason"])?.StartsWith("Experience.OutcomeReason.Takedown.", StringComparison.Ordinal) == true)
+            || medals.Any(m => (string?)m!["code"] == "MD_Takedown_TeamWipe");
+        if (takedown) modes.Add("takedown");
+        if (modes.Count == 0 && experiences.Any(e => (string?)e == "Deathmatch")) modes.Add("deathmatch");
         return new JsonObject
         {
             ["schemaVersion"] = 1,
@@ -92,7 +97,8 @@ public sealed class StatisticsLog
             ["sourceTimestampRaw"] = (string?)State["lastStamp"] ?? "unknown",
             ["completion"] = complete ? "complete" : "incomplete",
             ["sourceRole"] = (string?)match["sourceRole"] ?? "unknown",
-            ["mode"] = new JsonObject { ["family"] = modes.Length == 1 ? modes[0] : "unknown", ["rulesScope"] = "unknown" },
+            ["mode"] = new JsonObject { ["family"] = modes.Count == 1 ? modes.Single() : "unknown", ["rulesScope"] = "unknown" },
+            ["modeEvidence"] = experiences.DeepClone(),
             ["map"] = (string?)match["map"],
             ["participants"] = participants,
             ["rounds"] = rounds.DeepClone(),
@@ -121,8 +127,8 @@ public sealed class StatisticsLog
         {
             if (line.StartsWith("Tag: ", StringComparison.Ordinal))
                 outcome["outcome"] = line[5..].Trim();
-            else if (line.StartsWith("Reason: ", StringComparison.Ordinal))
-                outcome["reason"] = line[8..].Trim();
+            else if (line.StartsWith("Reason:", StringComparison.Ordinal))
+                outcome["reason"] = line[7..].Trim();
             else if (line is "Winners:" or "Scores:")
                 State["section"] = line[..^1];
             else if ((string?)State["section"] == "Winners" && line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
@@ -171,6 +177,13 @@ public sealed class StatisticsLog
             {
                 if (Match is null)
                     State["match"] = new JsonObject { ["startOffset"] = startOffset, ["sourceRole"] = role, ["map"] = (string?)State["map"], ["rounds"] = new JsonArray(), ["medals"] = new JsonArray(), ["modes"] = new JsonArray() };
+                var evidence = Match!["experiences"] as JsonArray;
+                if (evidence is null) Match["experiences"] = evidence = new JsonArray();
+                if (!evidence.Any(n => (string?)n == experience))
+                {
+                    if (evidence.Count >= 64) throw new InvalidDataException("Statistics experience limit exceeded.");
+                    evidence.Add(experience);
+                }
                 Match!["roundOpen"] = true;
                 if (Modes.TryGetValue(experience, out string? mode) && !Match["modes"]!.AsArray().Any(n => (string?)n == mode))
                     Match["modes"]!.AsArray().Add(mode);

@@ -6,6 +6,8 @@ This records the agreed design. The initial implementation is locally tested but
 
 ## Evidence and scope
 
+Collector 0.6.3 retains gameplay experience identifiers as optional `modeEvidence` and accepts outcome `Reason:` lines with or without a space. Explicit Takedown outcome tags or its team-wipe medal identify Takedown even when the experience is generic Deathmatch. Deathmatch alone establishes only that family; it cannot distinguish TDM, FFA, SWAT or loadout variants. The service normalizes map paths for display while retaining private raw observations. The offline `tools/SGL.Statistics.Replay` tool can prepare metadata-only higher revisions from an original log and retained observations; it verifies event facts, offsets and source status before writing corrections, and never uploads or edits journals.
+
 Reviewed SGL at `2ed34bd1524c29b2c314b8508d2d7e9622d51951` and SplitgateHost statistics code and documentation on its main branch, whose latest commit was `29a2ae2c2ffd1cecb291dad8824cd536b45ae024` on 2026-11-23. SplitgateHost is the current behavioral reference. Detailed findings and source links are in [the source review](stats-source-review.md).
 
 SplitgateHost is the accepted implementation reference. SplitStats and SplitStatsScoreboardReader are unavailable for direct review, and access is not a prerequisite for this work. SplitgateHost documents its own review of those projects at specific commits, including incompatible input schemas. Build SGL's collector and contract from the directly available evidence; do not assume access to, compatibility with or permission to copy the unavailable projects.

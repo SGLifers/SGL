@@ -25,7 +25,12 @@ Check((string?)result["mode"]?["family"] == "domination", "mode from experience"
 Check(!result.ToJsonString().Contains("kills"), "raw score never becomes kills");
 Check((string?)result["clockStatus"] == "unverified" && result["endedAt"] == null, "unverified log clock remains explicit");
 Check(result["medals"]!.AsArray().Count == 1 && result["medals"]![0]!["participantId"] != null, "medal unambiguously linked");
-Check((string?)Parse(Start(mode: "Deathmatch") + Outcome() + Start(4, "PostGame_Generic")).Single()["mode"]?["family"] == "unknown", "ambiguous deathmatch");
+Check((string?)Parse(Start(mode: "Deathmatch") + Outcome() + Start(4, "PostGame_Generic")).Single()["mode"]?["family"] == "deathmatch", "deathmatch family without guessing variant");
+var takedown = Parse(Start(mode: "Deathmatch") + Outcome().Replace("Reason: TimeLimit", "Reason:Experience.OutcomeReason.Takedown.TeamWipe") + Start(4, "PostGame_Generic")).Single();
+Check((string?)takedown["mode"]?["family"] == "takedown" && (string?)takedown["rounds"]?[0]?["reason"] == "Experience.OutcomeReason.Takedown.TeamWipe", "real no-space Takedown outcome identifies mode");
+Check(takedown["modeEvidence"]!.AsArray().Single()!.GetValue<string>() == "Deathmatch", "original experience retained as evidence");
+Check((string?)Parse(Start(mode: "FutureUnknown") + Outcome() + Start(4, "PostGame_Generic")).Single()["mode"]?["family"] == "unknown", "unrecognized experience stays unknown");
+Check((string?)Parse(Start(mode: "KOTH") + Outcome().Replace("Reason: TimeLimit", "Reason:Experience.OutcomeReason.Takedown.TeamWipe") + Start(4, "PostGame_Generic")).Single()["mode"]?["family"] == "unknown", "conflicting mode facts stay unknown");
 Check((string?)Parse(Start() + Start(4, "PostGame_Generic")).Single()["completion"] == "incomplete", "missing outcome");
 Check((string?)Parse(Start() + Start(2, role: "CLIENT") + Outcome() + Start(4, "PostGame_Generic", role: "CLIENT")).Single()["completion"] == "incomplete", "host authority loss");
 var multi = Parse(Start(mode: "Takedown") + Outcome() + Start(4, "Intermission_Generic") + Start(5, "Takedown") + Outcome(7) + Start(9, "PostGame_Generic"));
