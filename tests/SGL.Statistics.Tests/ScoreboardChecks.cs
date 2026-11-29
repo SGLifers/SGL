@@ -53,8 +53,17 @@ static class ScoreboardChecks
             r=>r["data"]!["build"]!["gameExecutableSha256"]=new string('B',64),
             r=>r["data"]!["boards"]![0]!["teams"]![0]!["name"]="invalid\nname",
             r=>r["data"]!["boards"]![0]!["teams"]![0]!["index"]=0,
+            r=>r["data"]!["boards"]![0]!["teams"]![0]!["gameTeamId"]=-1,
+            r=>r["data"]!["boards"]![0]!["teams"]![0]!["gameTeamId"]=32,
+            r=>r["data"]!["boards"]![0]!["teams"]![0]!["gameTeamId"]=true,
             r=>r["data"]!["boards"]![0]!["teams"]![0]!["players"]![1]!["sourceObject"]="stats-0" })
         { var bad=report.DeepClone().AsObject();change(bad);Reject(()=>StatisticsScoreboard.Attach(target.Log,request,bad),"stale/wrong nonce, map, phase, build or duplicate rows rejected"); }
+        var duplicateIds=report.DeepClone().AsObject();
+        var firstTeam=duplicateIds["data"]!["boards"]![0]!["teams"]![0]!;
+        firstTeam["gameTeamId"]=7;
+        var anotherTeam=firstTeam.DeepClone();anotherTeam["index"]=2;anotherTeam["players"]=new JsonArray();
+        duplicateIds["data"]!["boards"]![0]!["teams"]!.AsArray().Add(anotherTeam);
+        Reject(()=>StatisticsScoreboard.Attach(target.Log,request,duplicateIds),"same game team ID in different display groups is rejected");
         var duplicate=report.DeepClone().AsObject();
         duplicate["data"]!["boards"]![0]!["teams"]![0]!["players"]![1]!["gameName"]="Rénée";
         var ambiguous=StatisticsScoreboard.Attach(target.Log,request,duplicate);
@@ -70,10 +79,15 @@ static class ScoreboardChecks
         var cloudRequest=request with { ObservationId=cloudTarget.Id,EndOffset=cloudTarget.EndOffset,Game=game with { ExecutableSha256=StatisticsScoreboard.VerifiedGameBuild } };
         var cloudReport=Report(cloudRequest);
         cloudReport["data"]!["boards"]![0]!["teams"]![0]!["name"]="Équipe verte";
+        cloudReport["data"]!["boards"]![0]!["teams"]![0]!["gameTeamId"]=7;
         var cloudDetail=StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,cloudReport);
         Check(StatisticsScoreboard.SupportsUpload(cloudTarget.Log,cloudDetail),"cloud collection is limited to verified modes and builds");
         var cloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,cloudDetail);
         Check((string?)cloud["scoreboard"]?["rows"]?[0]?["teamName"]=="Équipe verte","native upload preserves the scoreboard team display name");
+        Check((int?)cloud["scoreboard"]?["rows"]?[0]?["gameTeamId"]==7,"game team identity is preserved independently of display group ordinal");
+        var ffaReport=cloudReport.DeepClone().AsObject();ffaReport["data"]!["boards"]![0]!["isFreeForAll"]=true;
+        var ffaCloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,ffaReport));
+        Check(ffaCloud["scoreboard"]!["rows"]![0]!["gameTeamId"]==null && ffaCloud["scoreboard"]!["rows"]![0]!["teamName"]==null,"FFA uploads omit team metadata");
         Check(cloud["participants"]!.AsArray().Count==0 && !cloud.ToJsonString().Contains("sourceObject") && !cloud.ToJsonString().Contains("gameProcessId"),"cloud projection contains bounded display evidence without local process diagnostics or claimed identities");
         Check(journal.SaveScoreboard(cloudTarget.Id,cloudDetail,true) && !journal.SaveScoreboard(cloudTarget.Id,cloudDetail,true),"one immutable cloud observation queued atomically with attachment");
         while(journal.Next(long.MaxValue) is {} queued && (string?)JsonNode.Parse(queued.Body)?["source"]!="scoreboard")

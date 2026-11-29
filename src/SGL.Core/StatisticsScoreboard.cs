@@ -98,6 +98,7 @@ public static class StatisticsScoreboard
                     ["cells"] = new JsonArray(player["cells"]!.AsArray().Select(c => (JsonNode?)JsonValue.Create((string?)c!["text"])).ToArray())
                 };
                 if ((bool?)board["isFreeForAll"] == false && (string?)team["name"] is { Length: > 0 } teamName) row["teamName"] = teamName;
+                if ((bool?)board["isFreeForAll"] == false && team["gameTeamId"] is not null) row["gameTeamId"] = team["gameTeamId"]!.DeepClone();
                 rows.Add(row);
             }
         var observation = new JsonObject {
@@ -170,6 +171,8 @@ public static class StatisticsScoreboard
             if (team?["index"] is not JsonValue index || !index.TryGetValue<int>(out int group) || group is < 1 or > 32
                 || team["name"] is not null && (team["name"] is not JsonValue named || !named.TryGetValue<string>(out string? teamName) || teamName.Length is < 1 or > 128 || teamName.Any(char.IsControl)))
                 throw new InvalidDataException("Invalid scoreboard team.");
+            if (team["gameTeamId"] is not null && (team["gameTeamId"] is not JsonValue teamId || !teamId.TryGetValue<int>(out int id) || id is < 0 or > 31))
+                throw new InvalidDataException("Invalid game team ID.");
             if (team?["players"] is not JsonArray { Count: <= 64 } players) throw new InvalidDataException("Invalid scoreboard roster.");
             foreach (var player in players)
             {
@@ -192,6 +195,8 @@ public static class StatisticsScoreboard
             || rows.Select(r => (string)r["rowId"]!).Distinct(StringComparer.Ordinal).Count() != rows.Count
             || rows.Select(r => (string)r["sourceObject"]!).Distinct(StringComparer.Ordinal).Count() != rows.Count)
             throw new InvalidDataException("Duplicate or inconsistent scoreboard rows.");
+        var gameTeamIds = teams.Where(t => t!["gameTeamId"] is not null).Select(t => (int)t!["gameTeamId"]!).ToArray();
+        if (gameTeamIds.Distinct().Count() != gameTeamIds.Length) throw new InvalidDataException("Duplicate game team IDs.");
         var links = new JsonArray();
         var participants = log["participants"]?.AsArray() ?? [];
         static bool NameMatches(string observed, string logged) => observed == logged || observed.Length == 20 && logged.StartsWith(observed, StringComparison.Ordinal);

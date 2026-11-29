@@ -78,6 +78,17 @@ class ScoreboardTests(unittest.TestCase):
             result = self.result([named],world)['boards'][0]['teams'][0]
             self.assertEqual(result.get('name'), name if name and '\n' not in name else None)
 
+    def test_actual_team_id_is_optional_bounded_and_independent_of_display_order(self):
+        world, board, _, obj, array = self.fixture('Experience.Name.PostGame')
+        players = self.lua.eval('function(a) local t; a:ForEach(function(i,e) t=e:get() end); return t.TeamPlayerVMs end')(board.TeamVMs)
+        for value in [7, 0, 31, -1, 32, True, '7', 1.5, None]:
+            team = obj(self.lua.table_from({'TeamID':self.lua.table_from({'TeamID':value}), 'TeamPlayerVMs':players}))
+            named = obj(self.lua.table_from({'GetWorld':board.GetWorld,'GetFullName':board.GetFullName,
+                'ScoreboardStatNames':board.ScoreboardStatNames,'TeamVMs':array(self.lua.table_from([team])), 'bIsFreeForAll':False}))
+            result = self.result([named],world)['boards'][0]['teams'][0]
+            self.assertEqual(result['index'],1)
+            self.assertEqual(result.get('gameTeamId'),value if type(value) is int and 0<=value<=31 else None)
+
     def test_two_postgame_boards_are_ambiguous(self):
         world, board, *_ = self.fixture('Experience.Name.PostGame')
         self.assertEqual(self.result([board, board], world)['status'], 'not_ready')
