@@ -30,6 +30,19 @@ var takedown = Parse(Start(mode: "Deathmatch") + Outcome().Replace("Reason: Time
 Check((string?)takedown["mode"]?["family"] == "takedown" && (string?)takedown["rounds"]?[0]?["reason"] == "Experience.OutcomeReason.Takedown.TeamWipe", "real no-space Takedown outcome identifies mode");
 Check(takedown["modeEvidence"]!.AsArray().Single()!.GetValue<string>() == "Deathmatch", "original experience retained as evidence");
 Check((string?)Parse(Start(mode: "FutureUnknown") + Outcome() + Start(4, "PostGame_Generic")).Single()["mode"]?["family"] == "unknown", "unrecognized experience stays unknown");
+var hotzone = Parse(Line(0,"LogLoad: LoadMap: /MAP_Fracture/MultiTeam_Fracture?listen") + Start(1,"MultiteamHotzone") + Outcome() + Start(4,"PostGame_Generic")).Single();
+Check((string?)hotzone["mode"]?["family"] == "multiteam_hotzone" && (string?)hotzone["completion"] == "complete", "explicit multi-team Hotzone has its own completed match family");
+Check(StatisticsStatus.Mode("multiteam_hotzone") == "Multi-team Hotzone" && StatisticsStatus.Map((string)hotzone["map"]!) == "Fracture", "multi-team Hotzone status uses readable mode and map names");
+var hotzoneRequest = new ScoreboardCaptureRequest(Guid.NewGuid().ToString("N"),(string)hotzone["observationId"]!,0,new(42,DateTimeOffset.UtcNow.AddMinutes(-1),"generation",StatisticsScoreboard.VerifiedGameBuild),DateTimeOffset.UtcNow);
+var hotzoneReport = ScoreboardChecks.Report(hotzoneRequest);
+hotzoneReport["data"]!["mapAsset"] = hotzone["map"]!.DeepClone();
+var hotzoneTeams = hotzoneReport["data"]!["boards"]![0]!["teams"]!.AsArray();
+var hotzoneExtra = hotzoneTeams[0]!.DeepClone().AsObject();
+hotzoneExtra["index"] = 6;
+foreach(var row in hotzoneExtra["players"]!.AsArray()) { row!["rowId"] = "extra-" + (string)row["rowId"]!; row["sourceObject"] = "extra-" + (string)row["sourceObject"]!; }
+hotzoneTeams.Add(hotzoneExtra); hotzoneReport["data"]!["playerCount"] = 4;
+var hotzoneAttachment = StatisticsScoreboard.Attach(hotzone,hotzoneRequest,hotzoneReport);
+Check(StatisticsScoreboard.SupportsUpload(hotzone,hotzoneAttachment) && StatisticsScoreboard.UploadObservation(hotzone,hotzoneAttachment)["scoreboard"]!["rows"]!.AsArray().Count == 4, "multi-team Hotzone capture accepts higher team indices and queues sanitized native evidence");
 var arenaOutcome = Line(3,"LogGF1047Experience: SetExperienceOutcome called:") + "Tag: Experience.Outcome.Winner\nReason:Experience.OutcomeReason.Takedown.TeamWipe\nWinners:\n  - Team_5\nScores:\n\n";
 var arenaText = Start(mode:"PreGame_Hangman") + Start(1,"Hangman") + Line(2,"LogGF1047Medal: Awarding MD_Takedown_TeamWipe to Rénée") + arenaOutcome + Start(4,"PostGame_Generic");
 var arena = Parse(arenaText).Single();

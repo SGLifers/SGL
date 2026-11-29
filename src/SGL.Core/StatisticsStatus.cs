@@ -116,13 +116,14 @@ public static class StatisticsStatus
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or FormatException)
         { return new("unreadable", "Collector status could not be verified", "Check the game folder and collector installation in Settings."); }
     }
-    public static string Mode(string value) => value switch { "tdm" => "Team Deathmatch", "deathmatch" => "Deathmatch", "koth" => "King of the Hill", "ffa" => "FFA Deathmatch", "takedown" => "Takedown", "arena_royale" => "Arena Royale", "domination" => "Domination", _ => "Unknown mode" };
+    public static string Mode(string value) => value switch { "tdm" => "Team Deathmatch", "deathmatch" => "Deathmatch", "koth" => "King of the Hill", "ffa" => "FFA Deathmatch", "takedown" => "Takedown", "arena_royale" => "Arena Royale", "multiteam_hotzone" => "Multi-team Hotzone", "domination" => "Domination", _ => "Unknown mode" };
     public static string Map(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return "Unknown map";
         if (!value.StartsWith('/')) return value == value.ToUpperInvariant() ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.ToLowerInvariant()) : value;
         string name = value.Split('?')[0].Split('/').Last().Split('.')[0];
         name = Regex.Replace(name, @"^(?:UEDPIE_\d+_)?(?:MAP_|Map_)?", "");
+        name = Regex.Replace(name, "^MultiTeam_", "");
         name = Regex.Replace(name, "_Main$", "").Replace('_', ' ');
         return Regex.Replace(name, @"([a-z0-9])([A-Z])", "$1 $2");
     }

@@ -11,7 +11,7 @@ public sealed class StatisticsLog
 {
     static readonly Regex Stamp = new(@"^\[(\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}:\d{3,6})\]\[\s*\d+\]", RegexOptions.CultureInvariant);
     static readonly Regex Experience = new(@"^Starting experience load \((SERVER|CLIENT)\): Default__EXP_([a-zA-Z0-9_]{1,96})_C$", RegexOptions.CultureInvariant);
-    static readonly Dictionary<string, string> Modes = new() { ["KOTH"] = "koth", ["Domination"] = "domination", ["Takedown"] = "takedown", ["Hangman"] = "arena_royale", ["Firecracker"] = "firecracker", ["GunGame"] = "gungame", ["Hotzone"] = "hotzone", ["TeabagConfirmed"] = "teabag_confirmed", ["Splitball"] = "splitball" };
+    static readonly Dictionary<string, string> Modes = new() { ["KOTH"] = "koth", ["Domination"] = "domination", ["Takedown"] = "takedown", ["Hangman"] = "arena_royale", ["MultiteamHotzone"] = "multiteam_hotzone", ["Firecracker"] = "firecracker", ["GunGame"] = "gungame", ["Hotzone"] = "hotzone", ["TeabagConfirmed"] = "teabag_confirmed", ["Splitball"] = "splitball" };
     public JsonObject State
     {
         get;

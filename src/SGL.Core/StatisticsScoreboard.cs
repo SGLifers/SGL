@@ -77,7 +77,7 @@ public static class StatisticsScoreboard
 {
     public const string VerifiedGameBuild = "619E4753E2F68C721764A19AFE61B01DAEE723BEAA946EF94EC6BB4E0C7C5747";
     public static bool SupportsUpload(JsonObject log, JsonObject attachment) =>
-        (string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown" or "arena_royale"
+        (string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown" or "arena_royale" or "multiteam_hotzone"
         && (string?)log["map"] is { Length: > 0 }
         && string.Equals((string?)attachment["capture"]?["data"]?["build"]?["gameExecutableSha256"], VerifiedGameBuild, StringComparison.OrdinalIgnoreCase)
         && Encoding.UTF8.GetByteCount(UploadObservation(log, attachment).ToJsonString()) <= 256 * 1024;
