@@ -139,16 +139,27 @@ public sealed class StatisticsJournal : IDisposable
         using var row = cmd.ExecuteReader();
         return row.Read() ? (row.GetString(0), row.GetInt64(1), JsonNode.Parse(row.GetString(2))!["gameLog"]!.AsObject()) : null;
     }
-    public bool SaveScoreboard(string id, JsonObject detail)
+    public bool SaveScoreboard(string id, JsonObject detail, bool queueUpload = false)
     {
         string state = (string)detail["status"]!;
         if (state is not ("capturing" or "attached" or "unavailable" or "rejected" or "cancelled")) throw new InvalidDataException("Invalid local scoreboard state.");
+        using var tx = db.BeginTransaction();
         using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "UPDATE local_matches SET state=$state,body=json_set(body,'$.scoreboard',json($detail)) WHERE id=$id AND state IN ('pending','capturing')";
         cmd.Parameters.AddWithValue("$id", id);
         cmd.Parameters.AddWithValue("$state", state);
         cmd.Parameters.AddWithValue("$detail", detail.ToJsonString());
-        return cmd.ExecuteNonQuery() == 1;
+        bool saved = cmd.ExecuteNonQuery() == 1;
+        if (saved && state == "attached" && queueUpload)
+        {
+            using var read = db.CreateCommand(); read.Transaction = tx;
+            read.CommandText = "SELECT body FROM local_matches WHERE id=$id"; read.Parameters.AddWithValue("$id", id);
+            var log = JsonNode.Parse((string)read.ExecuteScalar()!)!["gameLog"]!.AsObject();
+            Queue(StatisticsScoreboard.UploadObservation(log, detail), tx);
+        }
+        tx.Commit();
+        return saved;
     }
     public JsonObject? LocalMatch(string id)
     {

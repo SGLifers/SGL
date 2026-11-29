@@ -1,6 +1,6 @@
-# Local scoreboard preview
+# Postgame scoreboard collection
 
-This development build attaches the host's final scoreboard to the game-log match on this PC. Scoreboard data is not submitted to AWS or included in existing statistics uploads.
+SGL attaches the host's final scoreboard to the game-log match on this PC. With Collect stats enabled in a cloud-enabled build, a separate bounded observation submits supported display columns to the community statistics service. Original game-log observations stay immutable. Raw native diagnostics and combined JSON records remain local.
 
 ## Set up
 
@@ -22,6 +22,10 @@ Collection continues for successive matches while the lobby's collection session
 Each combined record retains the original game-log observation under `gameLog`, raw log timing under `timing`, and capture state under `scoreboard`. The capture must match a fresh request, mod runtime, game executable hash, current process/log generation, final authoritative postgame boundary and map when the log supplies one. Manual or older snapshots cannot satisfy a new request. A later match or stopped session cancels outstanding work. A finalized attachment is immutable and repeated postgame events do not add another attachment.
 
 Only complete authoritative SERVER postgame matches qualify. Intermissions do not trigger captures. Missing or ambiguous scoreboard data leaves the game-log result intact, with a local unavailable/rejected/cancelled state. Check that the collector was installed and the game restarted, then test the next match. There are at most three readiness attempts for each match, rather than repeated scoreboard reads during gameplay.
+
+Cloud interpretation initially supports TDM, FFA, KOTH and Takedown on the verified P2P build. XP, Kills, Damage and Deaths map by their labels; KOTH also retains Hill Time with its unit marked unverified. Zero remains a real zero; unknown columns/formats are excluded from totals and retained privately. Bot flags exclude bots from player totals. The server resolves humans using reviewed Discord aliases. Generic Deathmatch can become TDM or FFA, while the exact rules/loadout variant stays unknown.
+
+Previously captured local records are not automatically uploaded. Future checked hosting sessions submit the supported projection. Development builds without the cloud feature enabled continue saving scoreboards only on this PC. The dashboard supports season totals and the latest ten player/mode matches; Initial season includes all collected history until an admin starts another season.
 
 ## Interpretation and limits
 

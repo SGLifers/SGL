@@ -15,12 +15,13 @@ public sealed class StatisticsCollection : IAsyncDisposable
     readonly CancellationTokenSource stop = new();
     readonly HttpMessageHandler? transport;
     readonly Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>> scoreboardCapture;
+    readonly bool scoreboardUploadsEnabled;
     Task? work;
     int deliveryCursor;
     bool uploadAuthorizationBlocked;
     public static string DefaultLog => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PortalWars2", "Saved", "Logs", "PortalWars2.log");
     public StatisticsCollection(string root, string actor, string token, string endpoint, string path, Action<string> status, HttpMessageHandler? transport = null,
-        Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>>? scoreboardCapture = null)
+        Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>>? scoreboardCapture = null, bool scoreboardUploadsEnabled = false)
     {
         this.root = root;
         this.actor = actor;
@@ -30,6 +31,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
         this.status = status;
         this.transport = transport;
         this.scoreboardCapture = scoreboardCapture ?? new ScoreboardFileCapture().CaptureAsync;
+        this.scoreboardUploadsEnabled = scoreboardUploadsEnabled;
     }
     public void Start() => work ??= Task.Run(Run);
     static Process? Game()
@@ -67,7 +69,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
         byte[] prefixHash = [];
         long offset = 0;
         StatisticsGameSession? gameSession = null;
-        var scoreboards = new StatisticsScoreboardSession(scoreboardCapture, status);
+        var scoreboards = new StatisticsScoreboardSession(scoreboardCapture, status, uploadEnabled: scoreboardUploadsEnabled);
         try
         {
             stop.Token.ThrowIfCancellationRequested();
@@ -150,7 +152,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
                         current!.Ingest(bytes, offset);
                         offset += count;
                         prefixHash = nextHash;
-                        status("Collecting game-log stats. Postgame scoreboards are saved locally.");
+                        status(scoreboardUploadsEnabled ? "Collecting game-log stats and supported postgame scoreboard stats." : "Collecting game-log stats. Postgame scoreboards are saved locally.");
                     }
                     // Never request or attach a scoreboard while catching up on
                     // older bytes. Parse later boundaries before accepting it.

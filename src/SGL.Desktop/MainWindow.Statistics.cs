@@ -11,6 +11,12 @@ public partial class MainWindow
     readonly Dictionary<string,bool> statisticsOpenChoices=[];
     void InitializeStatistics()
     {
+        bool uploads=(bool?)SGL.Core.Json.Read(Modes.Resource("statistics-service.json"))["scoreboardUploadsEnabled"]==true;
+        if(uploads)
+        {
+            HostingCollectStats.ToolTip="Collect game-log stats and supported postgame scoreboard stats for this lobby. Discord aliases are resolved by the community statistics service.";
+            StatisticsSetupStatus.Text="With Collect stats enabled, supported scoreboard columns are submitted to community statistics. Raw diagnostics and combined match records stay on this PC. Close Splitgate before installing or updating the collector.";
+        }
         StatisticsLogPath.Text=(string?)Preferences()["statisticsLogPath"] ?? StatisticsCollection.DefaultLog;
         Closed+=(_,_)=>StopStatistics();
     }
@@ -29,12 +35,13 @@ public partial class MainWindow
     {
         if(statisticsCollection!=null)return;
         int generation=++statisticsGeneration;
-        string endpoint=(string?)SGL.Core.Json.Read(Modes.Resource("statistics-service.json"))["apiUrl"] ?? "";
+        var service=SGL.Core.Json.Read(Modes.Resource("statistics-service.json"));
+        string endpoint=(string?)service["apiUrl"] ?? "";
         statisticsCollection=new StatisticsCollection(dataRoot,actor,token,endpoint,StatisticsLogPath.Text,text=>
         {
             if(Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.InvokeAsync(()=>{if(generation==statisticsGeneration)StatisticsStatus.Text=text+(string.IsNullOrWhiteSpace(endpoint)?" Results stay local until the stats service is configured.":"");});
-        });
+        },scoreboardUploadsEnabled:(bool?)service["scoreboardUploadsEnabled"]==true);
         statisticsCollection.Start();StatisticsStatus.Text="Stats session armed. Waiting for verified hosting evidence…";
     }
     void StopStatistics()

@@ -142,7 +142,7 @@ try
     }
     if (args.Length > 0)
         File.WriteAllText(args[0], new JsonArray(result.DeepClone()).ToJsonString());
-    await ScoreboardChecks.Run(Path.Combine(directory,"scoreboards"));
+    await ScoreboardChecks.Run(Path.Combine(directory,"scoreboards"),args.Length>1?args[1]:null);
 }
 finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
 

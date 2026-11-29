@@ -26,9 +26,9 @@ static class ScoreboardChecks
             ["data"]=new JsonObject { ["status"]="captured",["localOnly"]=true,["hostAuthority"]=true,["phase"]="Experience.Name.PostGame",
                 ["mapAsset"]="/Game/Maps/Abyss",["playerCount"]=2,["build"]=new JsonObject { ["gameExecutableSha256"]=request.Game.ExecutableSha256 },
                 ["boards"]=new JsonArray(new JsonObject { ["columns"]=new JsonArray("XP","Kills","Damage","Deaths"),["isFreeForAll"]=false,
-                    ["teams"]=new JsonArray(new JsonObject { ["players"]=rows }) }) } };
+                    ["teams"]=new JsonArray(new JsonObject { ["index"]=1,["players"]=rows }) }) } };
     }
-    public static async Task Run(string folder)
+    public static async Task Run(string folder, string? export = null)
     {
         Directory.CreateDirectory(folder);
         var timing=StatisticsScoreboard.LocalTiming(new JsonObject { ["startedAtRaw"]="2026.11.28-23.30.00:123",["endedAtRaw"]="2026.11.28-23.31.02:623" });
@@ -62,6 +62,19 @@ static class ScoreboardChecks
         string exported=journal.ExportLocalMatch(target.Id);
         Check(File.Exists(exported) && (string?)JsonNode.Parse(File.ReadAllText(exported))?["scoreboard"]?["status"]=="attached","combined match is exported locally");
         Check(journal.Next(long.MaxValue)!.Value.Body==sealedBody && !sealedBody.Contains("scoreboard"),"local attachment never changes sealed cloud observation");
+        Ingest(Start("KOTH")+Outcome+Start("PostGame_Generic"));
+        var cloudTarget=journal.ScoreboardPending()!.Value;
+        var cloudRequest=request with { ObservationId=cloudTarget.Id,EndOffset=cloudTarget.EndOffset,Game=game with { ExecutableSha256=StatisticsScoreboard.VerifiedGameBuild } };
+        var cloudDetail=StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,Report(cloudRequest));
+        Check(StatisticsScoreboard.SupportsUpload(cloudTarget.Log,cloudDetail),"cloud collection is limited to verified modes and builds");
+        var cloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,cloudDetail);
+        Check(cloud["participants"]!.AsArray().Count==0 && !cloud.ToJsonString().Contains("sourceObject") && !cloud.ToJsonString().Contains("gameProcessId"),"cloud projection contains bounded display evidence without local process diagnostics or claimed identities");
+        Check(journal.SaveScoreboard(cloudTarget.Id,cloudDetail,true) && !journal.SaveScoreboard(cloudTarget.Id,cloudDetail,true),"one immutable cloud observation queued atomically with attachment");
+        while(journal.Next(long.MaxValue) is {} queued && (string?)JsonNode.Parse(queued.Body)?["source"]!="scoreboard")
+            journal.Delivery(queued.Id,"published",0,0);
+        var wire=journal.Next(long.MaxValue)!.Value;
+        Check(wire.Body==cloud.ToJsonString(),"retry uses the exact sealed native scoreboard payload");
+        if(export!=null)File.WriteAllText(export,new JsonArray(cloudTarget.Log.DeepClone(),cloud.DeepClone()).ToJsonString());
         Ingest(Start("PostGame_Generic"));
         Check(journal.ScoreboardPending()==null,"duplicate terminal event never queues another capture");
 

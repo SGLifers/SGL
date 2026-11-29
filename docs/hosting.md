@@ -36,7 +36,7 @@ Requests are sent only by button clicks. If a request fails, review the status a
 
 **Collect stats** is checked by default for a new lobby. A successful Open Lobby arms account-bound game-log collection; it waits for the next authoritative match rather than importing a match already in progress. Closing, signing out or switching accounts stops collection. A Close Lobby request stops it immediately, including when the network request fails.
 
-The development build also supports an optional read-only scoreboard collector installed from Settings. It adds one final postgame scoreboard to a local combined match record, continues across successive matches, and skips intermissions. Scoreboard data is not uploaded; the existing game-log uploads are unchanged. See [local scoreboard setup and limitations](scoreboard-local-preview.md).
+The optional read-only scoreboard collector is installed from Settings. It adds one final postgame scoreboard to a local combined match record, continues across successive matches, and skips intermissions. Cloud-enabled builds queue a separate bounded scoreboard observation for supported TDM, FFA, KOTH and Takedown matches; the original game-log payload stays unchanged. The server maps labeled cells, resolves reviewed Discord aliases and excludes bots. See [scoreboard setup and limitations](scoreboard-local-preview.md).
 
 ## Deployment handoff
 

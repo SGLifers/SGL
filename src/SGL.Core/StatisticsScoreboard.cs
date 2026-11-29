@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -74,6 +75,41 @@ public sealed class ScoreboardFileCapture
 /// <summary>Validates local evidence; names are never promoted to Discord identities.</summary>
 public static class StatisticsScoreboard
 {
+    public const string VerifiedGameBuild = "619E4753E2F68C721764A19AFE61B01DAEE723BEAA946EF94EC6BB4E0C7C5747";
+    public static bool SupportsUpload(JsonObject log, JsonObject attachment) =>
+        (string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown"
+        && (string?)log["map"] is { Length: > 0 }
+        && string.Equals((string?)attachment["capture"]?["data"]?["build"]?["gameExecutableSha256"], VerifiedGameBuild, StringComparison.OrdinalIgnoreCase)
+        && Encoding.UTF8.GetByteCount(UploadObservation(log, attachment).ToJsonString()) <= 256 * 1024;
+    /// <summary>Bounded cloud evidence; metrics and Discord identities are derived by the service.</summary>
+    public static JsonObject UploadObservation(JsonObject log, JsonObject attachment)
+    {
+        if ((string?)attachment["status"] != "attached") throw new InvalidDataException("Only validated attachments can be queued.");
+        var report = attachment["capture"]!;
+        var data = report["data"]!;
+        var board = data["boards"]![0]!;
+        var rows = new JsonArray();
+        foreach (var team in board["teams"]!.AsArray())
+            foreach (var player in team!["players"]!.AsArray())
+                rows.Add(new JsonObject {
+                    ["rowId"] = (string?)player!["rowId"], ["gameName"] = (string?)player["gameName"],
+                    ["isBot"] = (bool?)player["isBot"], ["teamIndex"] = (int?)team["index"],
+                    ["cells"] = new JsonArray(player["cells"]!.AsArray().Select(c => (JsonNode?)JsonValue.Create((string?)c!["text"])).ToArray())
+                });
+        return new JsonObject {
+            ["schemaVersion"] = 1, ["observationId"] = StatisticsLog.Hash((string)log["observationId"]! + ":scoreboard:1"),
+            ["matchKey"] = log["matchKey"]!.DeepClone(), ["source"] = "scoreboard", ["sourceRevision"] = 1,
+            ["startedAt"] = null, ["endedAt"] = null, ["clockStatus"] = "unverified",
+            ["completion"] = "complete", ["sourceRole"] = "server",
+            ["mode"] = new JsonObject { ["family"] = "unknown", ["rulesScope"] = "unknown" },
+            ["map"] = log["map"]?.DeepClone(), ["participants"] = new JsonArray(),
+            ["scoreboard"] = new JsonObject {
+                ["profile"] = "ue4ss-postgame-v1", ["gameBuild"] = (string?)data["build"]?["gameExecutableSha256"],
+                ["capturedAt"] = (string?)report["capturedAt"], ["isFreeForAll"] = (bool?)board["isFreeForAll"],
+                ["columns"] = board["columns"]!.DeepClone(), ["rows"] = rows
+            }
+        };
+    }
     public static JsonObject LocalTiming(JsonObject? boundary)
     {
         string? start = (string?)boundary?["startedAtRaw"], end = (string?)boundary?["endedAtRaw"];
@@ -166,16 +202,18 @@ public sealed class StatisticsScoreboardSession : IAsyncDisposable
     readonly Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>> capture;
     readonly Action<string> status;
     readonly TimeSpan settleDelay, retryDelay;
+    readonly bool uploadEnabled;
     CancellationTokenSource? activeCancel;
     Task<(ScoreboardCaptureRequest Request, JsonObject Report)>? active;
     string? activeId;
     StatisticsJournal? activeJournal;
     public StatisticsScoreboardSession(Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>> capture, Action<string> status,
-        TimeSpan? settleDelay = null, TimeSpan? retryDelay = null)
+        TimeSpan? settleDelay = null, TimeSpan? retryDelay = null, bool uploadEnabled = false)
     {
         this.capture = capture; this.status = status;
         this.settleDelay = settleDelay ?? TimeSpan.FromSeconds(2);
         this.retryDelay = retryDelay ?? TimeSpan.FromSeconds(2);
+        this.uploadEnabled = uploadEnabled;
     }
     async Task<(ScoreboardCaptureRequest, JsonObject)> Capture((string Id, long EndOffset, JsonObject Log) target, StatisticsGameSession game, CancellationToken cancel)
     {
@@ -204,10 +242,11 @@ public sealed class StatisticsScoreboardSession : IAsyncDisposable
                 cancel.ThrowIfCancellationRequested();
                 if (target is null || target.Value.Id != id || result.Request.EndOffset != target.Value.EndOffset || result.Request.Game != game) throw new InvalidDataException("Capture session changed.");
                 var merged = StatisticsScoreboard.Attach(target.Value.Log, result.Request, result.Report);
-                if (journal.SaveScoreboard(id, merged))
+                bool queueUpload = uploadEnabled && StatisticsScoreboard.SupportsUpload(target.Value.Log, merged);
+                if (journal.SaveScoreboard(id, merged, queueUpload))
                 {
                     Export(journal, id);
-                    status("Scoreboard attached to the local match record. Scoreboard data is not uploaded.");
+                    status(queueUpload ? "Scoreboard saved locally and queued for community statistics." : "Scoreboard attached locally. Cloud scoreboard collection is disabled or this mode/build is not supported.");
                 }
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
