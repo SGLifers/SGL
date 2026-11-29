@@ -48,3 +48,9 @@ The read-only collector was tested with the local P2P game build `PortalWars2-CL
 The 0.6.5 preview also recognizes the explicit `MultiteamHotzone` experience and permits its verified automatic native scoreboard uploads. `MultiTeam_Fracture` displays as Fracture. The observed postgame board has XP, Kills, Damage, Deaths and Captures across three teams; the service interprets Captures only for this mode. The 2026-11-28 live capture retained 23 rows (21 humans and two bots). Bots remain excluded from public totals.
 
 The separate `artifacts/hotzone-preview/app/SGL.exe` build includes this support. Switch builds at a break; collection still starts with the next match boundary. No in-progress recovery or general historical upload feature was added.
+
+## Team names and Domination
+
+The team preview (`artifacts/teams-preview/app/SGL.exe`) adds Domination native uploads and carries the scoreboard's `TeamData.Name` into the cloud projection. Names are optional, bounded and read only at postgame; FFA uploads omit them. Native group indices remain separate from names. The service distinguishes Multi-team Domination from regular Domination when more than two nonempty groups are captured, and maps the displayed Captures column.
+
+The automatic 2026-11-28 Erosion pilot captured Alpha, Bravo and Charlie, with 22 humans and one bot. Public rows retained every observed team name and metric; the bot was excluded. The local per-request reader was updated atomically with a backup, without controlling or restarting the game. The already-running older preview retained the capture locally; this single pilot was queued under its original identity after validation. Future automatic uploads require the team preview. In-progress recovery and general historical upload remain unavailable.

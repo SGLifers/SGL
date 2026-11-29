@@ -43,6 +43,7 @@ static class ScoreboardChecks
         var request=new ScoreboardCaptureRequest(Guid.NewGuid().ToString("N"),target.Id,target.EndOffset,Game(),DateTimeOffset.UtcNow);
         string sealedBody=journal.Next(long.MaxValue)!.Value.Body;
         var report=Report(request);
+        report["data"]!["boards"]![0]!["teams"]![0]!["name"]="Green";
         var attached=StatisticsScoreboard.Attach(target.Log,request,report);
         Check((string?)attached["participantLinks"]?[0]?["logParticipantId"]!=null,"unique local name evidence links without a Discord claim");
         Check((bool?)attached["participantLinks"]?[0]?["discordIdentityVerified"]==false,"observed game name never verifies Discord identity");
@@ -50,6 +51,8 @@ static class ScoreboardChecks
             r=>r["requestId"]=Guid.NewGuid().ToString("N"),r=>r["capturedAt"]="2020-01-01T00:00:00Z",
             r=>r["data"]!["mapAsset"]="/Different/Map",r=>r["data"]!["phase"]="Experience.Name.Primary",
             r=>r["data"]!["build"]!["gameExecutableSha256"]=new string('B',64),
+            r=>r["data"]!["boards"]![0]!["teams"]![0]!["name"]="invalid\nname",
+            r=>r["data"]!["boards"]![0]!["teams"]![0]!["index"]=0,
             r=>r["data"]!["boards"]![0]!["teams"]![0]!["players"]![1]!["sourceObject"]="stats-0" })
         { var bad=report.DeepClone().AsObject();change(bad);Reject(()=>StatisticsScoreboard.Attach(target.Log,request,bad),"stale/wrong nonce, map, phase, build or duplicate rows rejected"); }
         var duplicate=report.DeepClone().AsObject();
@@ -65,9 +68,12 @@ static class ScoreboardChecks
         Ingest(Start("KOTH")+Outcome+Start("PostGame_Generic"));
         var cloudTarget=journal.ScoreboardPending()!.Value;
         var cloudRequest=request with { ObservationId=cloudTarget.Id,EndOffset=cloudTarget.EndOffset,Game=game with { ExecutableSha256=StatisticsScoreboard.VerifiedGameBuild } };
-        var cloudDetail=StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,Report(cloudRequest));
+        var cloudReport=Report(cloudRequest);
+        cloudReport["data"]!["boards"]![0]!["teams"]![0]!["name"]="Équipe verte";
+        var cloudDetail=StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,cloudReport);
         Check(StatisticsScoreboard.SupportsUpload(cloudTarget.Log,cloudDetail),"cloud collection is limited to verified modes and builds");
         var cloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,cloudDetail);
+        Check((string?)cloud["scoreboard"]?["rows"]?[0]?["teamName"]=="Équipe verte","native upload preserves the scoreboard team display name");
         Check(cloud["participants"]!.AsArray().Count==0 && !cloud.ToJsonString().Contains("sourceObject") && !cloud.ToJsonString().Contains("gameProcessId"),"cloud projection contains bounded display evidence without local process diagnostics or claimed identities");
         Check(journal.SaveScoreboard(cloudTarget.Id,cloudDetail,true) && !journal.SaveScoreboard(cloudTarget.Id,cloudDetail,true),"one immutable cloud observation queued atomically with attachment");
         while(journal.Next(long.MaxValue) is {} queued && (string?)JsonNode.Parse(queued.Body)?["source"]!="scoreboard")

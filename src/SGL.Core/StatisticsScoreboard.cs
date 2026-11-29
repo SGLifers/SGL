@@ -77,7 +77,7 @@ public static class StatisticsScoreboard
 {
     public const string VerifiedGameBuild = "619E4753E2F68C721764A19AFE61B01DAEE723BEAA946EF94EC6BB4E0C7C5747";
     public static bool SupportsUpload(JsonObject log, JsonObject attachment) =>
-        (string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown" or "arena_royale" or "multiteam_hotzone"
+        (string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown" or "arena_royale" or "multiteam_hotzone" or "domination"
         && (string?)log["map"] is { Length: > 0 }
         && string.Equals((string?)attachment["capture"]?["data"]?["build"]?["gameExecutableSha256"], VerifiedGameBuild, StringComparison.OrdinalIgnoreCase)
         && Encoding.UTF8.GetByteCount(UploadObservation(log, attachment).ToJsonString()) <= 256 * 1024;
@@ -91,11 +91,15 @@ public static class StatisticsScoreboard
         var rows = new JsonArray();
         foreach (var team in board["teams"]!.AsArray())
             foreach (var player in team!["players"]!.AsArray())
-                rows.Add(new JsonObject {
+            {
+                var row = new JsonObject {
                     ["rowId"] = (string?)player!["rowId"], ["gameName"] = (string?)player["gameName"],
                     ["isBot"] = (bool?)player["isBot"], ["teamIndex"] = (int?)team["index"],
                     ["cells"] = new JsonArray(player["cells"]!.AsArray().Select(c => (JsonNode?)JsonValue.Create((string?)c!["text"])).ToArray())
-                });
+                };
+                if ((bool?)board["isFreeForAll"] == false && (string?)team["name"] is { Length: > 0 } teamName) row["teamName"] = teamName;
+                rows.Add(row);
+            }
         var observation = new JsonObject {
             ["schemaVersion"] = 1, ["observationId"] = StatisticsLog.Hash((string)log["observationId"]! + ":scoreboard:1"),
             ["matchKey"] = log["matchKey"]!.DeepClone(), ["source"] = "scoreboard", ["sourceRevision"] = 1,
@@ -163,6 +167,9 @@ public static class StatisticsScoreboard
         var rows = new List<JsonObject>();
         foreach (var team in teams)
         {
+            if (team?["index"] is not JsonValue index || !index.TryGetValue<int>(out int group) || group is < 1 or > 32
+                || team["name"] is not null && (team["name"] is not JsonValue named || !named.TryGetValue<string>(out string? teamName) || teamName.Length is < 1 or > 128 || teamName.Any(char.IsControl)))
+                throw new InvalidDataException("Invalid scoreboard team.");
             if (team?["players"] is not JsonArray { Count: <= 64 } players) throw new InvalidDataException("Invalid scoreboard roster.");
             foreach (var player in players)
             {
@@ -181,7 +188,7 @@ public static class StatisticsScoreboard
                 rows.Add(row);
             }
         }
-        if (rows.Count is < 1 or > 64 || rows.Count != (int?)data["playerCount"]
+        if (teams.Select(t => (int)t!["index"]!).Distinct().Count() != teams.Count || rows.Count is < 1 or > 64 || rows.Count != (int?)data["playerCount"]
             || rows.Select(r => (string)r["rowId"]!).Distinct(StringComparer.Ordinal).Count() != rows.Count
             || rows.Select(r => (string)r["sourceObject"]!).Distinct(StringComparer.Ordinal).Count() != rows.Count)
             throw new InvalidDataException("Duplicate or inconsistent scoreboard rows.");

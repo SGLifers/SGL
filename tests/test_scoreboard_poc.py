@@ -67,6 +67,17 @@ class ScoreboardTests(unittest.TestCase):
         self.assertEqual(data['status'], 'not_ready')
         self.assertEqual(data['boards'], [])
 
+    def test_team_names_are_read_from_display_data_and_missing_names_stay_optional(self):
+        world, board, _, obj, array = self.fixture('Experience.Name.PostGame')
+        players = self.lua.eval('function(a) local t; a:ForEach(function(i,e) t=e:get() end); return t.TeamPlayerVMs end')(board.TeamVMs)
+        for name in ['Green', 'Équipe bleue', '', 'bad\nname', None]:
+            team = obj(self.lua.table_from({'TeamData': self.lua.table_from({'Name':name}),
+                'TeamPlayerVMs':players}))
+            named = obj(self.lua.table_from({'GetWorld':board.GetWorld,'GetFullName':board.GetFullName,
+                'ScoreboardStatNames':board.ScoreboardStatNames,'TeamVMs':array(self.lua.table_from([team])), 'bIsFreeForAll':False}))
+            result = self.result([named],world)['boards'][0]['teams'][0]
+            self.assertEqual(result.get('name'), name if name and '\n' not in name else None)
+
     def test_two_postgame_boards_are_ambiguous(self):
         world, board, *_ = self.fixture('Experience.Name.PostGame')
         self.assertEqual(self.result([board, board], world)['status'], 'not_ready')

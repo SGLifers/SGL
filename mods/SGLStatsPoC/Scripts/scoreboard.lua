@@ -58,7 +58,12 @@ return function(boards, world, json)
                         rawCounters={GameScore=player.GameScore, RoundScore=player.RoundScore,
                             Score=stats.Score, KillPlusAssistCount=stats.KillPlusAssistCount}}
                 end)
-                teams[#teams+1]={index=#teams+1, players=players,
+                local team_name
+                pcall(function()
+                    local value=text(team.TeamData.Name)
+                    if #value>0 and #value<=128 and not value:find('[%c]') then team_name=value end
+                end)
+                teams[#teams+1]={index=#teams+1, name=team_name, players=players,
                     rawCounters={GameScore=team.GameScore, RoundScore=team.RoundScore}, sourceObject=full(team)}
             end)
             if #teams>0 then
