@@ -42,9 +42,9 @@ Name-based row links are provisional and require a unique match in both directio
 Log timestamps are retained as raw strings with `clockStatus=unverified_game_log`. A duration is calculated only when those timestamps parse consistently; it is the interval between experience boundaries, can include transition time, and is not active gameplay duration or a verified UTC match time. Disconnects, spectators and every gamemode have not been validated. A scoreboard can omit players who left earlier.
 
 The read-only collector was tested with the local P2P game build `PortalWars2-CL-643074`. Rerun installation after a game update to refresh build metadata, and validate again before relying on new builds. See the [collector validation notes](../mods/SGLStatsPoC/README.md).
-# Multi-team Hotzone validation
+
+## Multi-team Hotzone validation
 
 The 0.6.5 preview also recognizes the explicit `MultiteamHotzone` experience and permits its verified automatic native scoreboard uploads. `MultiTeam_Fracture` displays as Fracture. The observed postgame board has XP, Kills, Damage, Deaths and Captures across three teams; the service interprets Captures only for this mode. The 2026-11-28 live capture retained 23 rows (21 humans and two bots). Bots remain excluded from public totals.
 
 The separate `artifacts/hotzone-preview/app/SGL.exe` build includes this support. Switch builds at a break; collection still starts with the next match boundary. No in-progress recovery or general historical upload feature was added.
-
