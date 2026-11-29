@@ -3,9 +3,10 @@ namespace SGL.Core;
 
 public static class StatisticsScoreboardMod
 {
-    public const string Version = "0.2.0-local";
+    public const string Version = "0.3.0-arena";
     internal static readonly Dictionary<string,string> Legacy = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["arena.lua"] = "51D97D0264CE534E261E9254154CBE2E790445D5F2415234C9AF6E469DB6D3FC",
         ["config.lua"] = "1E51CE78E5959FE5188733B14A0A8BEA4E3E5383279842087E982B06A9DD9531",
         ["json_encode.lua"] = "20F479AA9D7EC2893938AA97348B405C1B155294284B0124AF8894676546F7EB",
         ["main.lua"] = "F422C09D1AA1203AB218171289063CA429042E990575DEE2F79A175659C030CC",

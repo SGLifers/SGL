@@ -25,11 +25,15 @@ Each combined record retains the original game-log observation under `gameLog`, 
 
 Only complete authoritative SERVER postgame matches qualify. Intermissions do not trigger captures. Missing or ambiguous scoreboard data leaves the game-log result intact, with a local unavailable/rejected/cancelled state. Check that the collector was installed and the game restarted, then test the next match. There are at most three readiness attempts for each match, rather than repeated scoreboard reads during gameplay.
 
-Cloud interpretation initially supports TDM, FFA, KOTH and Takedown on the verified P2P build. XP, Kills, Damage and Deaths map by their labels; KOTH also retains Hill Time with its unit marked unverified. Zero remains a real zero; unknown columns/formats are excluded from totals and retained privately. Bot flags exclude bots from player totals. The server resolves humans using reviewed Discord aliases. Generic Deathmatch can become TDM or FFA, while the exact rules/loadout variant stays unknown.
+Cloud interpretation supports TDM, FFA, KOTH, Takedown and Arena Royale on the verified P2P build. XP, Kills, Damage and Deaths map by their labels; KOTH also retains Hill Time with its unit marked unverified. Zero remains a real zero; unknown columns/formats are excluded from totals and retained privately. Bot flags exclude bots from player totals. The server resolves humans using reviewed Discord aliases. Generic Deathmatch can become TDM or FFA, while the exact rules/loadout variant stays unknown.
 
 Previously captured local records are not automatically uploaded. Future checked hosting sessions submit the supported projection. Development builds without the cloud feature enabled continue saving scoreboards only on this PC. The dashboard supports season totals and the latest ten player/mode matches; Initial season includes all collected history until an admin starts another season.
 
 ## Interpretation and limits
+
+Arena Royale is identified by the server's `Hangman` experience. Its scoreless winning-team outcome can complete a match only with explicit Arena mode evidence and a final server postgame boundary. The shared Takedown outcome/medal does not change its mode. The postgame Lua reader resolves a unique voted zone, or a unique current-player zone when no voted selection exists. It checks the world object's address, excluding stale objects with identical world names. Ties and missing metadata remain unknown. The parent world, such as Split Worlds, remains available for capture validation.
+
+The Arena scoreboard may name humans missing from its scoreless log roster. These become observed participants with explicit bot flags; names do not verify a Discord identity. Missing log medals remain unknown. Only the arena name/source and displayed scoreboard values are uploaded. Exact placement, wins, assists and revives are not inferred from the four verified scoreboard columns or Top 3/Top 5 medals.
 
 Keep the supplied column labels, display strings, bot flags and FFA flag. Unlabeled values remain unlabeled. Underlying team groups in FFA are retained rather than interpreted as competitive teams.
 

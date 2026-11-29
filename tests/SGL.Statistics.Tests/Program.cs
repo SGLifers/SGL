@@ -30,6 +30,14 @@ var takedown = Parse(Start(mode: "Deathmatch") + Outcome().Replace("Reason: Time
 Check((string?)takedown["mode"]?["family"] == "takedown" && (string?)takedown["rounds"]?[0]?["reason"] == "Experience.OutcomeReason.Takedown.TeamWipe", "real no-space Takedown outcome identifies mode");
 Check(takedown["modeEvidence"]!.AsArray().Single()!.GetValue<string>() == "Deathmatch", "original experience retained as evidence");
 Check((string?)Parse(Start(mode: "FutureUnknown") + Outcome() + Start(4, "PostGame_Generic")).Single()["mode"]?["family"] == "unknown", "unrecognized experience stays unknown");
+var arenaOutcome = Line(3,"LogGF1047Experience: SetExperienceOutcome called:") + "Tag: Experience.Outcome.Winner\nReason:Experience.OutcomeReason.Takedown.TeamWipe\nWinners:\n  - Team_5\nScores:\n\n";
+var arenaText = Start(mode:"PreGame_Hangman") + Start(1,"Hangman") + Line(2,"LogGF1047Medal: Awarding MD_Takedown_TeamWipe to Rénée") + arenaOutcome + Start(4,"PostGame_Generic");
+var arena = Parse(arenaText).Single();
+Check((string?)arena["mode"]?["family"] == "arena_royale" && (string?)arena["completion"] == "complete", "explicit Hangman supports scoreless winner outcomes without becoming Takedown");
+Check(arena["rounds"]![0]!["scores"]!.AsArray().Count == 0 && !arena["modeEvidence"]!.AsArray().Any(v => (string?)v=="PreGame_Hangman"), "Arena pregame is excluded and missing numeric scores are retained as missing");
+Check((string?)Parse(arenaText.Replace("EXP_Hangman_C","EXP_Deathmatch_C")).Single()["completion"] == "incomplete", "scoreless completion is exclusive to explicit Arena Royale");
+Check((string?)Parse(arenaText.Replace("- Team_5","- UnknownWinner")).Single()["completion"] == "incomplete", "Arena scoreless completion requires a valid winning-team identifier");
+Check((string?)Parse(Start(mode:"Hangman") + Start(1,"KOTH") + arenaOutcome + Start(4,"PostGame_Generic")).Single()["completion"] == "incomplete", "conflicting Arena mode evidence cannot relax outcome validation");
 Check((string?)Parse(Start(mode: "KOTH") + Outcome().Replace("Reason: TimeLimit", "Reason:Experience.OutcomeReason.Takedown.TeamWipe") + Start(4, "PostGame_Generic")).Single()["mode"]?["family"] == "unknown", "conflicting mode facts stay unknown");
 Check((string?)Parse(Start() + Start(4, "PostGame_Generic")).Single()["completion"] == "incomplete", "missing outcome");
 Check((string?)Parse(Start() + Start(2, role: "CLIENT") + Outcome() + Start(4, "PostGame_Generic", role: "CLIENT")).Single()["completion"] == "incomplete", "host authority loss");
@@ -144,6 +152,7 @@ try
         File.WriteAllText(args[0], new JsonArray(result.DeepClone()).ToJsonString());
     await ScoreboardChecks.Run(Path.Combine(directory,"scoreboards"),args.Length>1?args[1]:null);
     await StatusChecks.Run(Path.Combine(directory,"status"),bytes);
+    ArenaChecks.Run(Path.Combine(directory,"arena"),args.Length>2?args[2]:null);
 }
 finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
 

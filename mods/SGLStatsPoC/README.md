@@ -1,5 +1,7 @@
 # Local scoreboard proof of concept
 
+The Arena Royale extension reads the selected/current zone in the same postgame request as the scoreboard. It distinguishes the arena from the parent Split Worlds map, rejects ambiguous selections and stale world objects, and adds no gameplay polling. Run `python -m pip install lupa==2.8` then `python tests/arena_lua_checks.py` from the repository root for the isolated resolver and Lua syntax checks. Parser/attachment tests run in `tests/SGL.Statistics.Tests`.
+
 Reads the host's existing Unreal scoreboard view model and saves a local JSON snapshot after a match. SGL integrates it with Collect stats and local combined match records. The Lua collector has no network code and does not modify game objects. Cloud-enabled SGL builds can submit a separate bounded display projection for supported modes; native object paths, raw game IDs and process diagnostics remain local. Existing game-log observations stay unchanged.
 
 For the app workflow, use **Settings → Install/update local scoreboard collector** with Splitgate closed, restart the game, then open a checked Collect stats lobby. **Open local match records** opens the account's combined JSON folder. Collection continues across matches and stops when hosting collection closes or the account changes. See the [preview guide](../../docs/scoreboard-local-preview.md). The standalone tools below remain available for diagnostics.

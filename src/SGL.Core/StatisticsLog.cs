@@ -11,7 +11,7 @@ public sealed class StatisticsLog
 {
     static readonly Regex Stamp = new(@"^\[(\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}:\d{3,6})\]\[\s*\d+\]", RegexOptions.CultureInvariant);
     static readonly Regex Experience = new(@"^Starting experience load \((SERVER|CLIENT)\): Default__EXP_([a-zA-Z0-9_]{1,96})_C$", RegexOptions.CultureInvariant);
-    static readonly Dictionary<string, string> Modes = new() { ["KOTH"] = "koth", ["Domination"] = "domination", ["Takedown"] = "takedown", ["Firecracker"] = "firecracker", ["GunGame"] = "gungame", ["Hotzone"] = "hotzone", ["TeabagConfirmed"] = "teabag_confirmed", ["Splitball"] = "splitball" };
+    static readonly Dictionary<string, string> Modes = new() { ["KOTH"] = "koth", ["Domination"] = "domination", ["Takedown"] = "takedown", ["Hangman"] = "arena_royale", ["Firecracker"] = "firecracker", ["GunGame"] = "gungame", ["Hotzone"] = "hotzone", ["TeabagConfirmed"] = "teabag_confirmed", ["Splitball"] = "splitball" };
     public JsonObject State
     {
         get;
@@ -51,7 +51,13 @@ public sealed class StatisticsLog
             return null;
         State["match"] = null;
         var rounds = match["rounds"]!.AsArray();
-        bool valid = rounds.Count > 0 && !(bool)match["roundOpen"]! && rounds.All(r => (string?)r!["outcome"] is "Experience.Outcome.Winner" or "Experience.Outcome.Draw" && r["scores"]!.AsArray().Count > 0 && ((string?)r["outcome"] == "Experience.Outcome.Draw" || r["winners"]!.AsArray().Count > 0 && r["winners"]!.AsArray().All(w => r["scores"]!.AsArray().Any(s => (string?)s!["label"] == (string?)w))));
+        bool arena = match["experiences"]?.AsArray().Any(e => (string?)e == "Hangman") == true
+            && match["modes"]!.AsArray().All(m => (string?)m == "arena_royale");
+        bool valid = rounds.Count > 0 && !(bool)match["roundOpen"]! && rounds.All(r =>
+            arena && r!["scores"]!.AsArray().Count == 0
+                ? (string?)r["outcome"] == "Experience.Outcome.Winner" && (string?)r["reason"] == "Experience.OutcomeReason.Takedown.TeamWipe"
+                    && r["winners"]!.AsArray().Count > 0 && r["winners"]!.AsArray().All(w => Regex.IsMatch((string?)w ?? "", @"\ATeam_[0-9]{1,2}\z"))
+                : (string?)r!["outcome"] is "Experience.Outcome.Winner" or "Experience.Outcome.Draw" && r["scores"]!.AsArray().Count > 0 && ((string?)r["outcome"] == "Experience.Outcome.Draw" || r["winners"]!.AsArray().Count > 0 && r["winners"]!.AsArray().All(w => r["scores"]!.AsArray().Any(s => (string?)s!["label"] == (string?)w))));
         bool complete = reason == "postgame" && valid && (string?)match["sourceRole"] == "server" && !(bool)State["authorityLost"]!;
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var r in rounds)
@@ -82,7 +88,7 @@ public sealed class StatisticsLog
         var experiences = match["experiences"] as JsonArray ?? new JsonArray();
         bool takedown = rounds.Any(r => ((string?)r!["reason"])?.StartsWith("Experience.OutcomeReason.Takedown.", StringComparison.Ordinal) == true)
             || medals.Any(m => (string?)m!["code"] == "MD_Takedown_TeamWipe");
-        if (takedown) modes.Add("takedown");
+        if (takedown && !experiences.Any(e => (string?)e == "Hangman")) modes.Add("takedown");
         if (modes.Count == 0 && experiences.Any(e => (string?)e == "Deathmatch")) modes.Add("deathmatch");
         return new JsonObject
         {
@@ -171,7 +177,7 @@ public sealed class StatisticsLog
             if ((string?)State["authority"] == "server" && role == "client")
                 State["authorityLost"] = true;
             State["authority"] = role;
-            if (experience is "PostGame_Generic" or "PreGame_Generic")
+            if (experience is "PostGame_Generic" or "PreGame_Generic" or "PreGame_Hangman")
             {
                 string? startedStamp = (string?)Match?["startedStamp"];
                 if (Finish(experience == "PostGame_Generic" ? "postgame" : "pregame") is JsonObject ended)

@@ -15,6 +15,7 @@ return function(boards, world, json)
     if not valid(world.AuthorityGameMode) then result.reason='Not a host world'; return result end
     result.hostAuthority=true
     local state=world.GameState
+    result.gameState=full(state)
     local phase
     pcall(function() phase=text(state.CurrentExperienceBlock.TagName) end)
     result.phase=phase
@@ -67,6 +68,14 @@ return function(boards, world, json)
         end
     end
     result.playerCount=count
-    if count>0 then result.status='captured'; result.interpretation='Raw displayed values; unlabeled cells omit label and set unlabeled=true.' end
+    if count>0 then
+        result.status='captured'; result.interpretation='Raw displayed values; unlabeled cells omit label and set unlabeled=true.'
+        if asset and asset:find('/MAP_Hangman',1,true)==1 then
+            local path=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
+            local dir=assert(path:match('^(.*\\)'))
+            local ok,arena=pcall(function() return dofile(dir..'arena.lua')(world) end)
+            result.arena=ok and arena or {status='unavailable',reason='Arena metadata could not be read'}
+        end
+    end
     return result
 end

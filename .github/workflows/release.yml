@@ -22,6 +22,12 @@ jobs:
         run: dotnet build src/SGL.Desktop/SGL.Desktop.csproj -c Release
       - name: Test statistics parser and durable outbox
         run: dotnet run --project tests/SGL.Statistics.Tests -c Release
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - name: Test Arena Royale memory metadata resolver
+        run: |
+          python -m pip install lupa==2.8
+          python tests/arena_lua_checks.py
       - name: Test core and history
         run: dotnet run --project tests/SGL.Tests -c Release
       - name: Test all audited gamemode controls in isolated folders

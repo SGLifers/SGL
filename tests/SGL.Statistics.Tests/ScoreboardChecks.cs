@@ -11,7 +11,7 @@ static class ScoreboardChecks
     static string Outcome => Line("LogGF1047Experience: SetExperienceOutcome called:")+"Tag: Experience.Outcome.Winner\nReason:TimeLimit\nWinners:\n- Team_0\nScores:\nTeam_0 = 7\nRénée = 1200\nTeam_1 = 4\nOther = 900\n";
     static string Match => Line("LogLoad: LoadMap: /Game/Maps/Abyss?listen")+Start()+Outcome+Start("PostGame_Generic");
     static StatisticsGameSession Game(string generation="generation") => new(42,DateTimeOffset.UtcNow.AddMinutes(-1),generation,new string('A',64));
-    static JsonObject Report(ScoreboardCaptureRequest request)
+    public static JsonObject Report(ScoreboardCaptureRequest request)
     {
         var rows=new JsonArray();
         foreach(string name in new[]{"Rénée","Other"})

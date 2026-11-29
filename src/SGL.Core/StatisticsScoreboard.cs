@@ -77,7 +77,7 @@ public static class StatisticsScoreboard
 {
     public const string VerifiedGameBuild = "619E4753E2F68C721764A19AFE61B01DAEE723BEAA946EF94EC6BB4E0C7C5747";
     public static bool SupportsUpload(JsonObject log, JsonObject attachment) =>
-        (string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown"
+        (string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown" or "arena_royale"
         && (string?)log["map"] is { Length: > 0 }
         && string.Equals((string?)attachment["capture"]?["data"]?["build"]?["gameExecutableSha256"], VerifiedGameBuild, StringComparison.OrdinalIgnoreCase)
         && Encoding.UTF8.GetByteCount(UploadObservation(log, attachment).ToJsonString()) <= 256 * 1024;
@@ -96,7 +96,7 @@ public static class StatisticsScoreboard
                     ["isBot"] = (bool?)player["isBot"], ["teamIndex"] = (int?)team["index"],
                     ["cells"] = new JsonArray(player["cells"]!.AsArray().Select(c => (JsonNode?)JsonValue.Create((string?)c!["text"])).ToArray())
                 });
-        return new JsonObject {
+        var observation = new JsonObject {
             ["schemaVersion"] = 1, ["observationId"] = StatisticsLog.Hash((string)log["observationId"]! + ":scoreboard:1"),
             ["matchKey"] = log["matchKey"]!.DeepClone(), ["source"] = "scoreboard", ["sourceRevision"] = 1,
             ["startedAt"] = null, ["endedAt"] = null, ["clockStatus"] = "unverified",
@@ -109,6 +109,9 @@ public static class StatisticsScoreboard
                 ["columns"] = board["columns"]!.DeepClone(), ["rows"] = rows
             }
         };
+        if ((string?)log["mode"]?["family"] == "arena_royale" && (string?)data["arena"]?["status"] == "resolved")
+            observation["scoreboard"]!["arena"] = new JsonObject { ["name"]=(string?)data["arena"]?["name"], ["source"]=(string?)data["arena"]?["source"] };
+        return observation;
     }
     public static JsonObject LocalTiming(JsonObject? boundary)
     {
@@ -146,6 +149,12 @@ public static class StatisticsScoreboard
         string? asset = (string?)data["mapAsset"];
         if (map is not null && (asset is null || !string.Equals(MapAsset(map), MapAsset(asset), StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Scoreboard map does not match the log match.");
+        if ((string?)data["arena"]?["status"] == "resolved" &&
+            ((string?)log["mode"]?["family"] != "arena_royale" || (string?)data["arena"]?["name"] is not { Length: > 0 and <= 128 } arenaName
+             || arenaName.Any(char.IsControl) || (string?)data["arena"]?["source"] is not ("voted_zone" or "current_zone")
+             || (string?)data["arena"]?["world"] != "World " + asset + "." + asset!.Split('/').Last()
+             || (string?)data["gameState"] is not { Length: > 0 } || (string?)data["arena"]?["gameState"] != (string?)data["gameState"]))
+            throw new InvalidDataException("Arena metadata does not match this postgame world.");
         if (data["boards"] is not JsonArray { Count: 1 } boards || boards[0] is not JsonObject board
             || board["columns"] is not JsonArray { Count: > 0 and <= 32 } columns
             || board["teams"] is not JsonArray { Count: > 0 and <= 32 } teams || board["isFreeForAll"] is not JsonValue ffa || !ffa.TryGetValue<bool>(out _)
