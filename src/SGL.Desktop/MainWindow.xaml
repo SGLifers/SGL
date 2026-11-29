@@ -39,10 +39,25 @@
                             <Button x:Name="HostingOpenLobbyButton" Content="Open Lobby" Click="HostingOpenLobby" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" MinWidth="130" Margin="0,0,10,0"/>
                             <Button x:Name="HostingCloseLobbyButton" Content="Close Lobby" Click="HostingCloseLobby" IsEnabled="False" MinWidth="130"/>
                             <Button x:Name="HostingUpdateGamemodeButton" Content="Update details" Click="HostingUpdateGamemode" Visibility="Collapsed" IsEnabled="False"/>
+                            <Button x:Name="HostingReconnectButton" Content="Reconnect lobby" Click="HostingReconnect" ToolTip="Restore your recent open Discord announcement without posting a new message."/>
                         </WrapPanel>
                         <TextBlock Text="Open Lobby posts to Discord. Close Lobby marks that announcement closed. These buttons do not control the lobby in-game." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,6,0,0"/>
                         <TextBlock x:Name="HostingAnnouncementStatus" TextWrapping="Wrap" Foreground="#F3BE4F" Margin="0,6,0,8"/>
-                        <TextBlock x:Name="StatisticsStatus" Text="Collect stats is enabled by default for a new lobby." TextWrapping="Wrap" Foreground="#B9B7D6" Margin="0,0,0,24"/>
+                        <Expander Header="Collection status" IsExpanded="True" Margin="0,4,0,20" Foreground="#B9B7D6">
+                            <Border BorderBrush="#393653" BorderThickness="1" Background="#171A32" CornerRadius="8" Padding="14" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="StatisticsStatus" Text="Collection is not running." FontWeight="SemiBold" Foreground="#F3BE4F" TextWrapping="Wrap"/>
+                                    <Grid Margin="0,10,0,8">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <StackPanel><TextBlock Text="Collector" Foreground="#B9B7D6"/><TextBlock x:Name="StatisticsCollectorStatus" Text="Checking…" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="White"/><TextBlock x:Name="StatisticsCollectorDetail" TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0"/></StackPanel>
+                                        <StackPanel Grid.Column="2"><TextBlock Text="Uploads · this account" Foreground="#B9B7D6"/><TextBlock x:Name="StatisticsUploadStatus" Text="Checking…" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="White"/><TextBlock x:Name="StatisticsUploadDetail" TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0"/></StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="Last recorded match"/><TextBlock x:Name="StatisticsLastMatch" Text="No local matches yet." Foreground="White" TextWrapping="Wrap" Margin="0,3,0,0"/><TextBlock x:Name="StatisticsLastMatchDetail" TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0"/>
+                                    <TextBlock x:Name="StatisticsAttention" Foreground="#FFC99A" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                                    <WrapPanel Margin="0,8,0,0"><Button x:Name="StatisticsRefreshButton" Content="Refresh status" Click="RefreshStatisticsStatus"/><Button x:Name="StatisticsResumeButton" Content="Resume collection" Click="ResumeStatistics" Visibility="Collapsed" ToolTip="Collect subsequent matches and resume queued uploads. Matches already in progress cannot be captured retroactively."/><Button Content="Open local match records" Click="OpenLocalMatches"/><Button Content="Collector setup" Click="ShowStatisticsSetup"/></WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </Expander>
                         <TextBlock Text="SpinGate" FontSize="22" Margin="0,0,0,10"/>
                         <TextBlock Text="Rotation preset" Margin="0,0,0,5"/>
                         <ComboBox x:Name="HostingPreset" SelectionChanged="HostingPresetChanged"/>

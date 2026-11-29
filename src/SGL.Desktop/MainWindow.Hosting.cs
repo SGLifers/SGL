@@ -54,7 +54,7 @@ public partial class MainWindow
         renderingHosting = false; hostingReady = true;
         InitializeStatistics(); RenderHostingRotation(); RefreshHostingAccount();
         if (notice != null) HostingSpinStatus.Text = notice;
-        Closed += (_, _) => hostingAnnouncementRequest?.Cancel();
+        Closed += (_, _) => {hostingAnnouncementRequest?.Cancel();hostingRecoveryCancel?.Cancel();};
     }
     void RefreshHostingAccount()
     {
@@ -62,8 +62,10 @@ public partial class MainWindow
         var session = Session(LibraryRoot).Load();
         string? actor = (string?)session?["user"]?["id"];
         string? sessionKey = (string?)session?["token"] is string token ? SGL.Core.Json.Hash(System.Text.Encoding.UTF8.GetBytes(token)) : null;
-        if (actor != hostingActor || sessionKey != hostingSessionKey)
+        bool changed=actor != hostingActor || sessionKey != hostingSessionKey;
+        if (changed)
         {
+            hostingRecoveryCancel?.Cancel();hostingRecoveryCancel=null;hostingRecovering=false;
             ResetStatisticsChoice();
             hostingActor = actor; hostingSessionKey = sessionKey; hostingRequestIds.Clear(); hostingOpenCode = ""; hostingAnnouncementId = null;
             hostingGeneration++; hostingAnnouncementRequest?.Cancel(); hostingAnnouncementRequest = null; hostingLobbyBusy = false;
@@ -75,6 +77,7 @@ public partial class MainWindow
         HostingSignInButton.Visibility = actor == null ? Visibility.Visible : Visibility.Collapsed;
         if (HostingLobbyCode.Text.Length == 0) HostingAnnouncementStatus.Text = string.IsNullOrWhiteSpace(HostingEndpoint) ? "Lobby announcements will be available after the bot is deployed." : actor == null ? "Sign in with Discord to announce your lobby." : "Enter your lobby code, then choose Open Lobby.";
         RefreshHostingLobbyButtons();
+        if(changed && actor!=null && Arg("--no-host-reconnect")==null)_=ReconnectHostingLobby();
     }
     async void HostingSignIn(object sender, RoutedEventArgs e)
     {
@@ -84,7 +87,7 @@ public partial class MainWindow
     }
     void HostingCodeChanged(object sender, TextChangedEventArgs e)
     {
-        if (!hostingReady) return;
+        if (!hostingReady || renderingHosting) return;
         hostingGeneration++; hostingAnnouncementRequest?.Cancel();
         RefreshHostingLobbyButtons();
         if (string.IsNullOrWhiteSpace(HostingLobbyCode.Text)) { HostingAnnouncementStatus.Text = "Enter your lobby code, then choose Open Lobby. Existing Discord announcements are unchanged."; return; }
@@ -97,7 +100,8 @@ public partial class MainWindow
     {
         bool valid = false;
         try { HostingAnnouncements.Code(HostingLobbyCode.Text); HostingAnnouncements.LobbyName(HostingLobbyName.Text); _ = HostingGamemode; _ = HostingMap; valid = true; } catch { }
-        bool available = valid && hostingActor != null && !string.IsNullOrWhiteSpace(HostingEndpoint) && !hostingLobbyBusy;
+        bool available = valid && hostingActor != null && !string.IsNullOrWhiteSpace(HostingEndpoint) && !hostingLobbyBusy && !hostingRecovering;
+        HostingReconnectButton.IsEnabled=hostingActor!=null && !hostingLobbyBusy && !hostingRecovering && !string.IsNullOrWhiteSpace(HostingEndpoint);
         HostingOpenLobbyButton.IsEnabled = available && hostingOpenCode == "";
         HostingCollectStats.IsEnabled = !hostingLobbyBusy && hostingOpenCode == "" && statisticsOpenChoices.Count == 0;
         StatisticsLogPath.IsEnabled = statisticsCollection == null;
@@ -156,6 +160,7 @@ public partial class MainWindow
                 if (action == "update") hostingRequestIds.Remove(key);
                 HostingAnnouncementStatus.Text = action == "update" ? "Lobby details updated in Discord." : "Lobby open in Discord. Choose Close Lobby when you finish hosting.";
             }
+            SaveHostingRecovery();
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         catch (HostingApiException error) when (error.Status == HttpStatusCode.Unauthorized)
@@ -170,6 +175,7 @@ public partial class MainWindow
             if (action is "close" or "update" && error is HostingApiException { Status: HttpStatusCode.NotFound })
             {
                 hostingOpenCode = ""; hostingAnnouncementId = null; ResetStatisticsChoice();
+                SaveHostingRecovery();
                 foreach (string old in hostingRequestIds.Keys.Where(k => k.StartsWith(actor + ":open:" + code + ":", StringComparison.Ordinal)).ToArray()) hostingRequestIds.Remove(old);
                 HostingAnnouncementStatus.Text += " Check Discord; you can edit the lobby details.";
             }

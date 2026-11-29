@@ -14,6 +14,8 @@ Collection continues for successive matches while the lobby's collection session
 
 ## Files and association
 
+The Hosting tab's **Collection status** panel shows current collection activity, collector readiness, local upload receipts and the last recorded match. Inspecting status never requests a scoreboard or resubmits statistics. After an app restart, reconnecting the Discord announcement leaves collection paused; choose **Resume collection** to process queued uploads and collect subsequent matches. Matches already in progress are not imported. See [Hosting](hosting.md#statistics-collection).
+
 - Combined records: `%LOCALAPPDATA%\SGL\Statistics\<account hash>\Matches\<observation ID>.json`.
 - The SQLite journal alongside Matches retains the local records and the separate original upload outbox.
 - Raw snapshots and transport status: `%LOCALAPPDATA%\SGL\ScoreboardPoC`.

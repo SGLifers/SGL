@@ -37,6 +37,7 @@ static class HostingDesktopChecks
         var w = new MainWindow(["--data", data, "--cloud-save", cloud, "--no-update", "--no-mod-refresh"]);
         Control<TextBox>(w,"StatisticsLogPath").Text=Path.Combine(temp,"no-live-game.log");
         Check(Control<Button>(w,"InstallScoreboardCollectorButton")!=null && Control<Button>(w,"OpenLocalMatchesButton")!=null,"Local scoreboard setup controls are missing");
+        Check(Control<Button>(w,"StatisticsRefreshButton")!=null && Control<TextBlock>(w,"StatisticsCollectorStatus")!=null && Control<TextBlock>(w,"StatisticsUploadStatus")!=null,"Collection status panel is missing");
         Set(w, "hostingEndpointOverride", "");
         Check(Control<TabControl>(w, "Tabs").Items.Count == 5 && ReferenceEquals(Control<TabControl>(w, "Tabs").Items[0], Control<TabItem>(w, "HostingTab")), "Hosting must be the first tab");
         Set(w, "changingContentView", true); Control<TabControl>(w, "ModeViews").SelectedIndex = 1; Set(w, "changingContentView", false); Control<TabItem>(w, "HostingTab").IsSelected = true;
@@ -72,11 +73,12 @@ static class HostingDesktopChecks
         code.Text = "ABC123";
         Check(!Control<Button>(w, "HostingOpenLobbyButton").IsEnabled && !Control<Button>(w, "HostingCloseLobbyButton").IsEnabled, "Unconfigured app enabled lobby controls");
         using var http = new FakeHosting(); Set(w, "hostingTransport", http); Set(w, "hostingEndpointOverride", "https://bot.example/");
-        void Session(string actor, char tokenLetter = 't')
+        void Session(string actor, char tokenLetter = 't',MainWindow? window=null)
         {
-            string root = Get<string>(w, "LibraryRoot"); var session = Call(w, "Session", root)!;
+            var target=window??w;
+            string root = Get<string>(target, "LibraryRoot"); var session = Call(target, "Session", root)!;
             Call(session, "Save", new JsonObject { ["token"] = new string(tokenLetter, 43), ["expiresAt"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600, ["user"] = new JsonObject { ["id"] = actor, ["displayName"] = "Fixture Host", ["discordId"] = "123456789012345678" } });
-            Call(w, "RefreshSharingAccount");
+            Call(target, "RefreshSharingAccount");
         }
         Session(new string('a', 32)); Check(code.Text == "", "Sign-in replayed an old lobby code");
         var open = Control<Button>(w, "HostingOpenLobbyButton");
@@ -174,13 +176,37 @@ static class HostingDesktopChecks
         render.Measure(new Size(1000, 700)); render.Arrange(new Rect(0, 0, 1000, 700)); render.UpdateLayout();
         Check(code.ActualWidth == 160 && lobbyName.ActualWidth > 350 && lobbyName.ActualWidth + code.ActualWidth < 850, "Lobby inputs exceed narrow workspace or the code box stretches");
         Check(Math.Abs(customMode.TranslatePoint(new Point(0, 0), render).Y - mapInput.TranslatePoint(new Point(0, 0), render).Y) < 1 && customMode.ActualWidth > 200 && mapInput.ActualWidth > 200, "Gamemode and Map inputs must share a row at narrow width");
-        render.Child = null; w.Content = rootElement; w.Close();
+        render.Child = null; w.Content = rootElement;
+        Set(w,"hostingOpenCode","RECO12");Set(w,"hostingAnnouncementId",new string('e',32));
+        modeSource.SelectedIndex=mapSource.SelectedIndex=1;collectStats.IsChecked=false;Call(w,"SaveHostingRecovery");
+        w.Close();
+        http.CurrentAnnouncement=new string('e',32);
+        http.Recovery=new JsonObject{["status"]="open",["code"]="RECO12",["announcementId"]=http.CurrentAnnouncement,["lobbyName"]="Restored lobby",["gamemode"]="Custom A",["map"]="Map B"};
+        var restored=new MainWindow(["--data",data,"--cloud-save",cloud,"--no-update","--no-mod-refresh","--no-host-reconnect"]);
+        Set(restored,"hostingTransport",http);Set(restored,"hostingEndpointOverride","https://bot.example/");
+        int beforeReconnect=http.Calls.Count;
+        await (Task)Call(restored,"ReconnectHostingLobby")!;
+        Check(Control<TextBox>(restored,"HostingLobbyCode").Text=="RECO12" && Control<TextBox>(restored,"HostingLobbyCode").IsReadOnly,"Restart did not restore the open lobby");
+        Check(Control<Button>(restored,"HostingUpdateGamemodeButton").IsEnabled && Control<ComboBox>(restored,"HostingGamemodeSource").SelectedIndex==1 && Control<ComboBox>(restored,"HostingMapSource").SelectedIndex==1,"Restart lost update controls or SpinGate source preferences");
+        Check(http.Calls.Count==beforeReconnect && typeof(MainWindow).GetField("statisticsCollection",Flags)!.GetValue(restored)==null && Control<CheckBox>(restored,"HostingCollectStats").IsChecked==false,"Recovery posted another announcement or silently enabled statistics");
+        await (Task)Call(restored,"SendHostingAnnouncement","update")!;
+        Check((string?)http.Calls[^1]["announcementId"]==new string('e',32) && (string?)http.Calls[^1]["action"]=="update","Recovered lobby update did not target the original announcement");
+        await (Task)Call(restored,"SendHostingAnnouncement","close")!;
+        Check(Get<string>(restored,"hostingOpenCode")=="","Recovered lobby did not close");
+        http.GetHold=new TaskCompletionSource<HttpResponseMessage>();
+        var reconnect=(Task)Call(restored,"ReconnectHostingLobby")!;
+        Session(new string('z',32),window:restored);
+        http.GetHold.SetResult(new(HttpStatusCode.OK){Content=new StringContent(http.Recovery.ToJsonString())});
+        await reconnect;http.GetHold=null;
+        Check(Control<TextBox>(restored,"HostingLobbyCode").Text=="" && Get<string>(restored,"hostingOpenCode")=="","Late recovery response crossed an account change");
+        restored.Close();
     }
     sealed class FakeHosting : HttpMessageHandler
     {
-        public List<JsonObject> Calls = []; public string? CurrentAnnouncement; public bool RateLimitOnce; public HttpStatusCode? FailOnce; public TaskCompletionSource<HttpResponseMessage>? Hold;
+        public List<JsonObject> Calls = []; public string? CurrentAnnouncement; public bool RateLimitOnce; public HttpStatusCode? FailOnce; public TaskCompletionSource<HttpResponseMessage>? Hold,GetHold; public JsonObject? Recovery;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if(request.Method==HttpMethod.Get)return GetHold!=null?await GetHold.Task:new(HttpStatusCode.OK){Content=new StringContent(Recovery?.ToJsonString()??"{\"status\":\"none\"}")};
             Calls.Add(Json.Read(await request.Content!.ReadAsStringAsync()).AsObject());
             if (Hold != null) return await Hold.Task;
             if (FailOnce is HttpStatusCode status) { FailOnce = null; return new(status) { Content = new StringContent("{}") }; }

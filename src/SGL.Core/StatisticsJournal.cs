@@ -17,6 +17,7 @@ public sealed class StatisticsJournal : IDisposable
         db.Open();
         Execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS metadata(id INTEGER PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,body TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL DEFAULT 0); CREATE TRIGGER IF NOT EXISTS immutable_stats BEFORE UPDATE OF body ON outbox BEGIN SELECT RAISE(ABORT,'Statistics body is immutable'); END;");
         Execute("CREATE TABLE IF NOT EXISTS local_matches(id TEXT PRIMARY KEY,body TEXT NOT NULL,state TEXT NOT NULL,end_offset INTEGER); CREATE TRIGGER IF NOT EXISTS immutable_local_scoreboard BEFORE UPDATE ON local_matches WHEN OLD.state='attached' BEGIN SELECT RAISE(ABORT,'Attached scoreboard is immutable'); END;");
+        Execute("CREATE TABLE IF NOT EXISTS delivery_status(id TEXT PRIMARY KEY,updated_at TEXT NOT NULL,issue TEXT);");
         using var cmd = db.CreateCommand();
         cmd.CommandText = "INSERT OR IGNORE INTO metadata VALUES(1,$data)";
         cmd.Parameters.AddWithValue("$data", new JsonObject { ["collector"] = collector, ["generation"] = generation, ["offset"] = initialOffset, ["partial"] = "", ["parser"] = new StatisticsLog(collector, generation).State }.ToJsonString());
@@ -108,7 +109,7 @@ public sealed class StatisticsJournal : IDisposable
         string id = (string)log["observationId"]!;
         bool eligible = (string?)boundary?["observationId"] == id;
         string state = eligible ? "pending" : "not_requested";
-        var body = new JsonObject { ["schemaVersion"] = 1, ["localOnly"] = true, ["observationId"] = id,
+        var body = new JsonObject { ["schemaVersion"] = 1, ["localOnly"] = true, ["observationId"] = id, ["recordedAt"] = DateTimeOffset.UtcNow.ToString("O"),
             ["matchKey"] = log["matchKey"]!.DeepClone(), ["gameLog"] = log.DeepClone(), ["timing"] = StatisticsScoreboard.LocalTiming(boundary),
             ["scoreboard"] = new JsonObject { ["status"] = state, ["reason"] = eligible ? "Waiting for postgame scoreboard" : "No complete authoritative postgame boundary" } };
         using var cmd = db.CreateCommand();
@@ -187,17 +188,23 @@ public sealed class StatisticsJournal : IDisposable
         using var r = cmd.ExecuteReader();
         return r.Read() ? (r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt32(3)) : null;
     }
-    public void Delivery(string id, string state, long nextAttempt, int attempts)
+    public void Delivery(string id, string state, long nextAttempt, int attempts, string? issue = null)
     {
+        using var tx = db.BeginTransaction();
         using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "UPDATE outbox SET state=$state,next_attempt=$next,attempts=$attempts WHERE id=$id";
         cmd.Parameters.AddWithValue("$id", id);
         cmd.Parameters.AddWithValue("$state", state);
         cmd.Parameters.AddWithValue("$next", nextAttempt);
         cmd.Parameters.AddWithValue("$attempts", attempts);
         cmd.ExecuteNonQuery();
+        using var detail = db.CreateCommand(); detail.Transaction = tx;
+        detail.CommandText = "INSERT INTO delivery_status(id,updated_at,issue) VALUES($id,$time,$issue) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,issue=excluded.issue";
+        detail.Parameters.AddWithValue("$id", id); detail.Parameters.AddWithValue("$time", DateTimeOffset.UtcNow.ToString("O")); detail.Parameters.AddWithValue("$issue", (object?)issue ?? DBNull.Value);
+        detail.ExecuteNonQuery(); tx.Commit();
     }
-    public void ResumeAuthorization() => Execute("UPDATE outbox SET state='pending',next_attempt=0 WHERE state='auth_blocked';");
+    public void ResumeAuthorization() => Execute("UPDATE delivery_status SET issue=NULL WHERE id IN (SELECT id FROM outbox WHERE state='auth_blocked'); UPDATE outbox SET state='pending',next_attempt=0 WHERE state='auth_blocked';");
     public static StatisticsJournal OpenExisting(string path)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());

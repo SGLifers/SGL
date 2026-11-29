@@ -42,6 +42,24 @@ public static class HostingAnnouncements
         if (!Uri.TryCreate(url.TrimEnd('/') + "/", UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.UserInfo != "" || uri.Query != "" || uri.Fragment != "" || !uri.IsDefaultPort) throw new InvalidDataException("The hosting service must use HTTPS without credentials, query parameters or a custom port.");
         return uri;
     }
+    public static async Task<JsonObject?> Current(string endpoint,string token,CancellationToken cancel=default,HttpMessageHandler? handler=null)
+    {
+        if(!Regex.IsMatch(token,@"\A[A-Za-z0-9_-]{32,512}\z"))throw new InvalidDataException("Invalid hosting session.");
+        using var client=handler==null?new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}):new HttpClient(handler,false);
+        client.Timeout=TimeSpan.FromSeconds(20);
+        using var request=new HttpRequestMessage(HttpMethod.Get,new Uri(Endpoint(endpoint),"announcements/current"));
+        request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+        using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel);
+        if(!response.IsSuccessStatusCode)throw new HostingApiException(response.StatusCode,response.StatusCode==HttpStatusCode.Unauthorized?"Sign in with Discord again.":"Your open lobby could not be reconnected. Check Discord, then retry Reconnect lobby.");
+        using var stream=await response.Content.ReadAsStreamAsync(cancel);
+        using var bytes=new MemoryStream();byte[] buffer=new byte[1024];int read;
+        while((read=await stream.ReadAsync(buffer,cancel))>0){if(bytes.Length+read>8192)throw new IOException("Invalid lobby recovery response.");bytes.Write(buffer,0,read);}
+        var body=Json.Read(Encoding.UTF8.GetString(bytes.ToArray())).AsObject();
+        if((string?)body["status"]=="none")return null;
+        if((string?)body["status"]!="open" || !Regex.IsMatch((string?)body["announcementId"]??"",@"\A[a-f0-9]{32}\z"))throw new IOException("Invalid open lobby response.");
+        _=Code((string?)body["code"]??"");_=LobbyName((string?)body["lobbyName"]??"");_=Gamemode((string?)body["gamemode"]??"");_=MapName((string?)body["map"]??"");
+        return body;
+    }
     public static async Task<JsonObject> Announce(string endpoint, string token, string code, string requestId, CancellationToken cancel = default, HttpMessageHandler? handler = null, string lobbyName = "", string action = "open", string gamemode = "", string? announcementId = null, string map = "")
     {
         Uri root = Endpoint(endpoint);

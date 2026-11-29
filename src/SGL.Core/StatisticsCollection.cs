@@ -19,6 +19,9 @@ public sealed class StatisticsCollection : IAsyncDisposable
     Task? work;
     int deliveryCursor;
     bool uploadAuthorizationBlocked;
+    StatisticsActivity activity = new("inactive", "Collection is not running.");
+    public StatisticsActivity Activity => Volatile.Read(ref activity);
+    void ActivityChanged(string phase, string text) { Volatile.Write(ref activity, new(phase, text)); status(text); }
     public static string DefaultLog => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PortalWars2", "Saved", "Logs", "PortalWars2.log");
     public StatisticsCollection(string root, string actor, string token, string endpoint, string path, Action<string> status, HttpMessageHandler? transport = null,
         Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>>? scoreboardCapture = null, bool scoreboardUploadsEnabled = false)
@@ -33,7 +36,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
         this.scoreboardCapture = scoreboardCapture ?? new ScoreboardFileCapture().CaptureAsync;
         this.scoreboardUploadsEnabled = scoreboardUploadsEnabled;
     }
-    public void Start() => work ??= Task.Run(Run);
+    public void Start() { if (work is not null) return; ActivityChanged("starting", "Starting collection…"); work = Task.Run(Run); }
     static Process? Game()
     {
         var games = new[] { "PortalWars2-Win64-Shipping", "PortalWars2" }.SelectMany(Process.GetProcessesByName).ToArray();
@@ -114,14 +117,14 @@ public sealed class StatisticsCollection : IAsyncDisposable
                             }
                             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
                             gameSession = new(owner.Id, new DateTimeOffset(processStart), generation, gameHash);
-                            status("Waiting for the next authoritative game match…");
+                            ActivityChanged("waiting_match", "Waiting for the next authoritative game match. Matches already in progress are not captured retroactively.");
                         }
                     }
                     if (source is null)
                     {
                         owner?.Dispose();
                         owner = null;
-                        status("Waiting for Splitgate and its current game log…");
+                        ActivityChanged("waiting_game", "Waiting for Splitgate and its current game log…");
                     }
                 }
                 else
@@ -158,6 +161,9 @@ public sealed class StatisticsCollection : IAsyncDisposable
                     // older bytes. Parse later boundaries before accepting it.
                     if (source.Length == offset)
                         await scoreboards.TickAsync(current!, gameSession!, stop.Token);
+                    var parser = current!.Checkpoint()["parser"];
+                    ActivityChanged(parser?["match"] is not null ? "collecting" : current.ScoreboardPending() is not null ? "capturing" : "waiting_match",
+                        parser?["match"] is not null ? "Collecting the hosted match." : current.ScoreboardPending() is not null ? "Capturing the postgame scoreboard…" : "Waiting for the next authoritative game match.");
                 }
                 if (!string.IsNullOrWhiteSpace(endpoint) && !uploadAuthorizationBlocked)
                     await Upload(directory, stop.Token);
@@ -167,7 +173,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or Microsoft.Data.Sqlite.SqliteException or System.Text.Json.JsonException)
         {
-            status("Stats collection stopped: the current game/log could not be verified. Reopen the lobby to start a new session.");
+            ActivityChanged("faulted", "Collection stopped: the current game/log could not be verified. Resume collection to start a new session.");
         }
         finally
         {
@@ -181,6 +187,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
             current?.Dispose();
             source?.Dispose();
             owner?.Dispose();
+            if (Activity.Phase != "faulted") ActivityChanged("inactive", "Collection stopped. Queued uploads resume with collection.");
         }
     }
     static byte[] HashPrefix(FileStream source, long count)
@@ -226,6 +233,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
                 deadline.CancelAfter(TimeSpan.FromSeconds(15));
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
                 string state = "pending";
+                string? issue = null;
                 long retry = now + Math.Min(300, 5 * (1L << Math.Min(item.Attempts, 5)));
                 if (response.IsSuccessStatusCode)
                 {
@@ -249,25 +257,28 @@ public sealed class StatisticsCollection : IAsyncDisposable
                     if (receiptId != item.Id || server is not ("received" or "processing" or "published" or "needs_review" or "rejected"))
                         throw new IOException("Invalid statistics receipt.");
                     state = server is "published" or "rejected" or "needs_review" ? server : "received";
+                    issue = server == "rejected" ? "The service rejected this observation." : server == "needs_review" ? "The service requires administrator review." : null;
                     retry = now + 30;
                 }
                 else if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
                     state = "auth_blocked";
                     uploadAuthorizationBlocked = true;
+                    issue = "Uploads paused: sign in with a permitted host account.";
                     status("Stats uploads paused. Sign in with a permitted host account to resume.");
                 }
                 else if ((int)response.StatusCode is >= 300 and < 400 || (int)response.StatusCode is >= 400 and < 500 && (int)response.StatusCode is not (408 or 425 or 429))
-                    state = "rejected";
+                { state = "rejected"; issue = "The upload was rejected. Check the stats service configuration."; }
+                else issue = response.StatusCode == HttpStatusCode.TooManyRequests ? "Service busy; upload will retry." : "Service unavailable; upload will retry.";
                 if (response.Headers.RetryAfter?.Delta is TimeSpan delay)
                     retry = Math.Max(retry, now + (long)Math.Clamp(delay.TotalSeconds, 1, 900));
-                journal.Delivery(item.Id, state, retry + Random.Shared.Next(0, 5), item.Attempts + 1);
+                journal.Delivery(item.Id, state, retry + Random.Shared.Next(0, 5), item.Attempts + 1, issue);
                 if (uploadAuthorizationBlocked)
                     return;
             }
             catch (Exception error) when (error is HttpRequestException or IOException or System.Text.Json.JsonException or OperationCanceledException && !cancel.IsCancellationRequested)
             {
-                journal.Delivery(item.Id, item.State, now + 30, item.Attempts + 1);
+                journal.Delivery(item.Id, item.State, now + 30, item.Attempts + 1, "Upload could not be confirmed; it will retry.");
                 status("Stats queued locally; upload will retry.");
             }
         }
