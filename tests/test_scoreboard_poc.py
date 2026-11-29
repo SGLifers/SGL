@@ -88,6 +88,9 @@ class ScoreboardTests(unittest.TestCase):
             result = self.result([named],world)['boards'][0]['teams'][0]
             self.assertEqual(result['index'],1)
             self.assertEqual(result.get('gameTeamId'),value if type(value) is int and 0<=value<=31 else None)
+            ffa = obj(self.lua.table_from({'GetWorld':board.GetWorld,'GetFullName':board.GetFullName,
+                'ScoreboardStatNames':board.ScoreboardStatNames,'TeamVMs':array(self.lua.table_from([team])), 'bIsFreeForAll':True}))
+            self.assertNotIn('gameTeamId', self.result([ffa],world)['boards'][0]['teams'][0])
 
     def test_two_postgame_boards_are_ambiguous(self):
         world, board, *_ = self.fixture('Experience.Name.PostGame')

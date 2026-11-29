@@ -64,10 +64,12 @@ return function(boards, world, json)
                     if #value>0 and #value<=128 and not value:find('[%c]') then team_name=value end
                 end)
                 local game_team_id
-                pcall(function()
-                    local value=team.TeamID.TeamID
-                    if type(value)=='number' and value%1==0 and value>=0 and value<=31 then game_team_id=value end
-                end)
+                if board.bIsFreeForAll==false then
+                    pcall(function()
+                        local value=team.TeamID.TeamID
+                        if type(value)=='number' and value%1==0 and value>=0 and value<=31 then game_team_id=value end
+                    end)
+                end
                 teams[#teams+1]={index=#teams+1, name=team_name, gameTeamId=game_team_id, players=players,
                     rawCounters={GameScore=team.GameScore, RoundScore=team.RoundScore}, sourceObject=full(team)}
             end)
