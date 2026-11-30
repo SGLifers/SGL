@@ -12,6 +12,16 @@ SGL attaches the host's final scoreboard to the game-log match on this PC. With 
 
 Collection continues for successive matches while the lobby's collection session remains active. Close Lobby stops collection immediately, even if the announcement cannot be closed online. Signing out or switching accounts also stops it. Opening a new checked lobby starts a fresh session; matches that finished before collection started are not captured retroactively.
 
+### First-install startup issue in 0.6.5
+
+The 0.6.5 app installer did not create `%LOCALAPPDATA%\SGL\ScoreboardPoC`. On a fresh PC, the Lua collector can fail to write its startup status and SGL then shows **Collector not loaded in this game session**, even after a restart. Create that folder in File Explorer, or run the following in PowerShell, then restart Splitgate:
+
+```powershell
+New-Item -ItemType Directory -Force -Path "$env:LOCALAPPDATA\SGL\ScoreboardPoC" | Out-Null
+```
+
+The source fix creates and checks this output directory before enabling the collector; installations running 0.6.5 still need the workaround above. Reinstallation preserves existing captures and runtime status. If the warning remains after creating the folder and restarting, inspect `<Win64>\ue4ss\UE4SS.log` for the SGLStatsPoC startup error; a missing status alone does not identify every possible loading failure.
+
 ## Files and association
 
 The Hosting tab's **Collection status** panel shows current collection activity, collector readiness, local upload receipts and the last recorded match. Inspecting status never requests a scoreboard or resubmits statistics. After an app restart, reconnecting the Discord announcement leaves collection paused; choose **Resume collection** to process queued uploads and collect subsequent matches. Matches already in progress are not imported. See [Hosting](hosting.md#statistics-collection).

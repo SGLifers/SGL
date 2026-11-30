@@ -148,10 +148,19 @@ public sealed class ModStore
         return Commit(new(StringComparer.OrdinalIgnoreCase) { [ListPath] = Encoding.UTF8.GetBytes(SetFlag(text, id, enabled)), [marker] = null }, state, expected, (enabled ? "Enable " : "Disable ") + id,
             new(StringComparer.OrdinalIgnoreCase) { [ListPath] = listBytes == null ? null : Json.Hash(listBytes), [marker] = Hash(Target(marker)) });
     }
-    public string InstallLocalScoreboard()
+    public string InstallLocalScoreboard() => InstallLocalScoreboard(ScoreboardFileCapture.DefaultDirectory);
+    // An explicit directory keeps installer checks isolated from the real user's data.
+    public string InstallLocalScoreboard(string outputDirectory)
     {
         Closed();
         if (!File.Exists(Target("ue4ss/UE4SS.dll"))) throw new IOException("Enable a supported community mod in Mods to install UE4SS first. Then install the local scoreboard collector.");
+        outputDirectory = Path.GetFullPath(outputDirectory);
+        SafeAbsolute(outputDirectory);
+        Directory.CreateDirectory(outputDirectory);
+        // main.lua writes status.json before registering its command loop. Fail setup
+        // here if its output cannot be written, rather than enabling a mod that cannot start.
+        using (var probe = new FileStream(Path.Combine(outputDirectory, ".sgl-write-check-" + Guid.NewGuid().ToString("N")),
+            FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
         var state = State();
         string expected = Hash(StatePath) ?? "";
         var incoming = StatisticsScoreboardMod.Files();
