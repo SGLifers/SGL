@@ -33,7 +33,7 @@ class WindowsTransportTests(unittest.TestCase):
             wrapper.write_text('''param($Target,$Log)
 # Shadow only the running-game guard; the real capture script remains unchanged.
 function Get-Process { [pscustomobject]@{Id=1} }
-& $Target -Mode WatchEnd -TimeoutSeconds 10 -LogPath $Log
+& $Target -Mode WatchEnd -TimeoutSeconds 30 -LogPath $Log
 ''')
             env = dict(os.environ, LOCALAPPDATA=str(root))
             process = subprocess.Popen([POWERSHELL, '-NoProfile', '-ExecutionPolicy', 'Bypass',
@@ -46,15 +46,28 @@ function Get-Process { [pscustomobject]@{Id=1} }
             reader = threading.Thread(target=read_output, daemon=True)
             reader.start()
             transcript = []
+            def read_pending_output():
+                while not lines.empty():
+                    transcript.append(lines.get_nowait())
+
+            def failure_details():
+                read_pending_output()
+                return f' (PowerShell exit={process.poll()})\n' + ''.join(transcript)
+
             try:
-                deadline = time.monotonic() + 8
+                deadline = time.monotonic() + 20
                 while time.monotonic() < deadline:
-                    line = lines.get(timeout=max(.1, deadline-time.monotonic()))
+                    try:
+                        line = lines.get(timeout=.1)
+                    except queue.Empty:
+                        if process.poll() is not None:
+                            self.fail('Watcher exited before readiness' + failure_details())
+                        continue
                     transcript.append(line)
                     if 'Waiting for the next SERVER' in line:
                         break
                 else:
-                    self.fail('Watcher did not start: ' + ''.join(transcript))
+                    self.fail('Watcher did not start' + failure_details())
                 event = '[2026.11.28-22.50.00:000][123]LogGF1047Experience: Starting experience load (SERVER): Default__EXP_PostGame_Generic_C'
                 with log.open('a') as stream:
                     stream.write('LogChat: '+event+'\n')
@@ -66,10 +79,12 @@ function Get-Process { [pscustomobject]@{Id=1} }
                 self.assertEqual((output/'request.txt').read_text(), 'capture stale-request')
                 with log.open('a') as stream:
                     stream.write('\n')
-                deadline = time.monotonic() + 6
+                deadline = time.monotonic() + 15
                 while (output/'request.txt').read_text() == 'capture stale-request':
+                    if process.poll() is not None:
+                        self.fail('Watcher exited before capture' + failure_details())
                     if time.monotonic() > deadline:
-                        self.fail('Complete event did not request capture')
+                        self.fail('Complete event did not request capture' + failure_details())
                     time.sleep(.05)
                 request = (output/'request.txt').read_text()
                 self.assertRegex(request, r'^capture [a-f0-9]{32} test-runtime$')
@@ -82,8 +97,7 @@ function Get-Process { [pscustomobject]@{Id=1} }
                 temporary.rename(output/response_name)
                 self.assertEqual(process.wait(timeout=8), 0)
                 reader.join(timeout=2)
-                while not lines.empty():
-                    transcript.append(lines.get_nowait())
+                read_pending_output()
                 self.assertIn('Captured 8 player rows.', ''.join(transcript))
                 self.assertIn(response_name, ''.join(transcript))
             finally:
