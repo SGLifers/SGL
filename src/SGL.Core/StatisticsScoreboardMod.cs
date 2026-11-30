@@ -3,7 +3,7 @@ namespace SGL.Core;
 
 public static class StatisticsScoreboardMod
 {
-    public const string Version = "0.3.2-team-ids";
+    public const string Version = "0.4.0-memory-labels";
     internal static readonly Dictionary<string,string> Legacy = new(StringComparer.OrdinalIgnoreCase)
     {
         ["arena.lua"] = "51D97D0264CE534E261E9254154CBE2E790445D5F2415234C9AF6E469DB6D3FC",
@@ -14,10 +14,23 @@ public static class StatisticsScoreboardMod
         ["worker.lua"] = "4BBA6185986811A0668E2E49E1818BF057334236E5DB43AD2A88F447E4372643"
     };
     internal static string NormalizedHash(byte[] bytes) => Json.Hash(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Replace("\r\n", "\n")));
+    internal static bool KnownPrevious(string name, byte[] bytes)
+    {
+        string hash = NormalizedHash(bytes);
+        if (Legacy.TryGetValue(name, out string? legacy) && hash == legacy) return true;
+        // Audited readers from a1674b9, 58af4ab, 283c2e1 and 01057b1 were also
+        // installed by local preview tooling before installation receipts existed.
+        return name.Equals("scoreboard.lua", StringComparison.OrdinalIgnoreCase) && new[] {
+            "509BDC907EBDFCBEF0F1B96348AA4116A450410BABF1CE43A7106260C8224BC5",
+            "79CD940B66AB3BD2A8A99576A1FB80691982AB4C9A94A2EE49BBF2753AF03154",
+            "7DCD7B63DA69F40D45D95CCCA323DABEEBF909173645A8D2449881C78D1F2F6A",
+            "8B9F1013BF7AED46A830048FAA14955D70F3F710735D8C487F75ABFC2067511D"
+        }.Contains(hash, StringComparer.OrdinalIgnoreCase);
+    }
     public static Dictionary<string,byte[]> Files()
     {
         var files = new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (string name in Legacy.Keys)
+        foreach (string name in Legacy.Keys.Append("metadata.lua"))
         {
             using var input = typeof(StatisticsScoreboardMod).Assembly.GetManifestResourceStream("scoreboard." + name)
                 ?? throw new InvalidDataException("Bundled scoreboard collector is missing.");

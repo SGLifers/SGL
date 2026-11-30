@@ -21,7 +21,7 @@ class ScoreboardTests(unittest.TestCase):
             return object({GetArrayNum=function() return #items end,
               ForEach=function(self,callback) for i,value in ipairs(items) do callback(i,{get=function() return value end}) end end})
           end
-          local world=object({GetFullName=function() return 'World /MAP_Core/Core_Main.Core_Main' end,
+          local world=object({GetAddress=function() return 1 end,GetFullName=function() return 'World /MAP_Core/Core_Main.Core_Main' end,
             AuthorityGameMode=object({}),GameState=object({CurrentExperienceBlock={TagName=phase}})})
           local function player(name,bot)
             return object({InternalPlayerState=object({PlayerNamePrivate=name,PlayerId=0,bIsABot=bot}),
@@ -95,6 +95,13 @@ class ScoreboardTests(unittest.TestCase):
     def test_two_postgame_boards_are_ambiguous(self):
         world, board, *_ = self.fixture('Experience.Name.PostGame')
         self.assertEqual(self.result([board, board], world)['status'], 'not_ready')
+
+    def test_same_name_world_from_an_earlier_match_cannot_supply_a_scoreboard(self):
+        world, board, _, obj, _ = self.fixture('Experience.Name.PostGame')
+        stale=obj(self.lua.table_from({'GetFullName':world.GetFullName,'GetAddress':self.lua.eval('function() return 2 end')}))
+        old_board=obj(self.lua.table_from({'GetWorld':self.lua.eval('function(w) return function() return w end end')(stale),
+            'GetFullName':board.GetFullName}))
+        self.assertEqual(self.result([old_board],world)['status'],'not_ready')
 
     def test_unlabeled_extra_value_is_preserved_without_guessing(self):
         world, board, _, obj, array = self.fixture('Experience.Name.PostGame')

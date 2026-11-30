@@ -77,7 +77,8 @@ public static class StatisticsScoreboard
 {
     public const string VerifiedGameBuild = "619E4753E2F68C721764A19AFE61B01DAEE723BEAA946EF94EC6BB4E0C7C5747";
     public static bool SupportsUpload(JsonObject log, JsonObject attachment) =>
-        (string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown" or "arena_royale" or "multiteam_hotzone" or "domination"
+        ((string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown" or "arena_royale" or "multiteam_hotzone" or "domination"
+         || (string?)attachment["capture"]?["data"]?["modeInfo"]?["name"] is { Length: > 0 })
         && (string?)log["map"] is { Length: > 0 }
         && string.Equals((string?)attachment["capture"]?["data"]?["build"]?["gameExecutableSha256"], VerifiedGameBuild, StringComparison.OrdinalIgnoreCase)
         && Encoding.UTF8.GetByteCount(UploadObservation(log, attachment).ToJsonString()) <= 256 * 1024;
@@ -116,7 +117,36 @@ public static class StatisticsScoreboard
         };
         if ((string?)log["mode"]?["family"] == "arena_royale" && (string?)data["arena"]?["status"] == "resolved")
             observation["scoreboard"]!["arena"] = new JsonObject { ["name"]=(string?)data["arena"]?["name"], ["source"]=(string?)data["arena"]?["source"] };
+        if ((string?)data["modeInfo"]?["name"] is { Length: > 0 } modeName)
+            observation["scoreboard"]!["modeName"] = modeName;
+        if ((string?)data["customMap"]?["status"] == "resolved")
+        {
+            var map = data["customMap"]!;
+            var projected = new JsonObject { ["name"]=(string?)map["name"], ["fileId"]=(string?)map["fileId"],
+                ["saveId"]=(string?)map["saveId"], ["source"]=(string?)map["source"] };
+            if ((string?)map["author"] is { Length: > 0 } author) projected["author"] = author;
+            observation["scoreboard"]!["customMap"] = projected;
+        }
         return observation;
+    }
+    static void ValidateLabels(JsonObject data)
+    {
+        static bool Label(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s)
+            && s.Length is > 0 and <= 128 && !s.Any(char.IsControl);
+        bool SameWorld(JsonNode node) => (string?)data["world"] is { Length: > 0 } world
+            && (string?)data["gameState"] is { Length: > 0 } state
+            && (string?)node["world"] == world && (string?)node["gameState"] == state;
+        if (data["modeInfo"] is JsonNode mode && (!Label(mode["name"]) || !SameWorld(mode)
+            || (string?)mode["source"] != "game_state_variant"))
+            throw new InvalidDataException("Gamemode label does not match this postgame world.");
+        if ((string?)data["customMap"]?["status"] != "resolved") return;
+        var map = data["customMap"]!;
+        bool Id(string key) => (string?)map[key] is string s && Guid.TryParseExact(s,"D",out var id) && id != Guid.Empty;
+        if (!Label(map["name"]) || map["author"] is not null && !Label(map["author"]) || !SameWorld(map)
+            || (string?)map["source"] != "host_lobby_map_file_ids" || !Id("fileId") || !Id("saveId")
+            || new[] { "selectedFileId", "loadedFileId" }.Any(k => !string.Equals((string?)map[k],(string?)map["fileId"],StringComparison.OrdinalIgnoreCase))
+            || new[] { "selectedSaveId", "loadedSaveId" }.Any(k => !string.Equals((string?)map[k],(string?)map["saveId"],StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Custom map title does not match the loaded map file and save IDs.");
     }
     public static JsonObject LocalTiming(JsonObject? boundary)
     {
@@ -154,6 +184,7 @@ public static class StatisticsScoreboard
         string? asset = (string?)data["mapAsset"];
         if (map is not null && (asset is null || !string.Equals(MapAsset(map), MapAsset(asset), StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Scoreboard map does not match the log match.");
+        ValidateLabels(data);
         if ((string?)data["arena"]?["status"] == "resolved" &&
             ((string?)log["mode"]?["family"] != "arena_royale" || (string?)data["arena"]?["name"] is not { Length: > 0 and <= 128 } arenaName
              || arenaName.Any(char.IsControl) || (string?)data["arena"]?["source"] is not ("voted_zone" or "current_zone")

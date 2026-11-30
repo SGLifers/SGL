@@ -46,7 +46,7 @@ return function(command, config)
             local worlds={}
             for _,board in ipairs(boards) do
                 local candidate=board:GetWorld()
-                if valid(candidate) then worlds[name(candidate)]=candidate end
+                if valid(candidate) then worlds[candidate:GetAddress()]=candidate end
             end
             local count=0
             for _,candidate in pairs(worlds) do count=count+1; world=candidate end

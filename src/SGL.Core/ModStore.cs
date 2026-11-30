@@ -168,8 +168,7 @@ public sealed class ModStore
             if (current is not null && current != previous && current != Json.Hash(file.Value))
             {
                 string name = Path.GetFileName(target);
-                if (!StatisticsScoreboardMod.Legacy.TryGetValue(name, out string? legacy)
-                    || StatisticsScoreboardMod.NormalizedHash(File.ReadAllBytes(target)) != legacy)
+                if (!StatisticsScoreboardMod.KnownPrevious(name, File.ReadAllBytes(target)))
                     throw new IOException("Locally edited scoreboard collector file would be overwritten: " + name + ". Keep a copy and restore the original before updating.");
             }
             observed[file.Key] = current;

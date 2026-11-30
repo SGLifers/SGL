@@ -85,6 +85,24 @@ static class ScoreboardChecks
         var cloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,cloudDetail);
         Check((string?)cloud["scoreboard"]?["rows"]?[0]?["teamName"]=="Équipe verte","native upload preserves the scoreboard team display name");
         Check((int?)cloud["scoreboard"]?["rows"]?[0]?["gameTeamId"]==7,"game team identity is preserved independently of display group ordinal");
+        var labeled=cloudReport.DeepClone().AsObject();var labeledData=labeled["data"]!;
+        labeledData["world"]="world";labeledData["gameState"]="state";
+        labeledData["modeInfo"]=new JsonObject { ["name"]="King of the Hill",["source"]="game_state_variant",["world"]="world",["gameState"]="state" };
+        const string fileId="eeabb1c1-7bbc-4c1d-aad3-03bbbe10030f",saveId="06ddbb6c-95e3-4541-80c4-ae059e31641c";
+        labeledData["customMap"]=new JsonObject { ["status"]="resolved",["name"]="PORTALTOWN",["author"]="CXG PLAYS",
+            ["fileId"]=fileId,["loadedFileId"]=fileId,["selectedFileId"]=fileId,["saveId"]=saveId,["loadedSaveId"]=saveId,["selectedSaveId"]=saveId,
+            ["world"]="world",["gameState"]="state",["source"]="host_lobby_map_file_ids" };
+        var labeledCloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,labeled));
+        Check((string?)labeledCloud["scoreboard"]?["modeName"]=="King of the Hill" && (string?)labeledCloud["scoreboard"]?["customMap"]?["name"]=="PORTALTOWN",
+            "memory mode and custom map labels survive bounded upload projection");
+        Check(!labeledCloud.ToJsonString().Contains("selectedFileId") && !labeledCloud.ToJsonString().Contains("gameState"),"world diagnostics remain local");
+        foreach(string key in new[]{"selectedFileId","loadedSaveId","world","gameState"})
+        {
+            var stale=labeled.DeepClone().AsObject();stale["data"]!["customMap"]![key]="mismatch";
+            Reject(()=>StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,stale),"stale custom-map metadata rejected: "+key);
+        }
+        var staleMode=labeled.DeepClone().AsObject();staleMode["data"]!["modeInfo"]!["world"]="other-world";
+        Reject(()=>StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,staleMode),"mode label belongs to the captured world");
         var ffaReport=cloudReport.DeepClone().AsObject();ffaReport["data"]!["boards"]![0]!["isFreeForAll"]=true;
         var ffaCloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,ffaReport));
         Check(ffaCloud["scoreboard"]!["rows"]![0]!["gameTeamId"]==null && ffaCloud["scoreboard"]!["rows"]![0]!["teamName"]==null,"FFA uploads omit team metadata");
@@ -94,7 +112,11 @@ static class ScoreboardChecks
             journal.Delivery(queued.Id,"published",0,0);
         var wire=journal.Next(long.MaxValue)!.Value;
         Check(wire.Body==cloud.ToJsonString(),"retry uses the exact sealed native scoreboard payload");
-        if(export!=null)File.WriteAllText(export,new JsonArray(cloudTarget.Log.DeepClone(),cloud.DeepClone()).ToJsonString());
+        if(export!=null)
+        {
+            File.WriteAllText(export,new JsonArray(cloudTarget.Log.DeepClone(),cloud.DeepClone()).ToJsonString());
+            File.WriteAllText(export+".metadata.json",new JsonArray(cloudTarget.Log.DeepClone(),labeledCloud.DeepClone()).ToJsonString());
+        }
         Ingest(Start("PostGame_Generic"));
         Check(journal.ScoreboardPending()==null,"duplicate terminal event never queues another capture");
 

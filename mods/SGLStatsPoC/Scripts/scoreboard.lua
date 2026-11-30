@@ -24,7 +24,9 @@ return function(boards, world, json)
     end
     local candidates={}
     for _,board in ipairs(boards) do
-        if valid(board) and full(board:GetWorld())==result.world
+        local same_world=false
+        pcall(function() same_world=valid(board:GetWorld()) and board:GetWorld():GetAddress()==world:GetAddress() end)
+        if valid(board) and same_world
             and (full(board) or ''):find('.BPC_GS_VMC_PostGame_C_',1,true) then candidates[#candidates+1]=board end
     end
     if #candidates~=1 then
@@ -82,6 +84,10 @@ return function(boards, world, json)
     result.playerCount=count
     if count>0 then
         result.status='captured'; result.interpretation='Raw displayed values; unlabeled cells omit label and set unlabeled=true.'
+        local path=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
+        local dir=path:match('^(.*\\)')
+        local ok,metadata=pcall(function() return dofile(assert(dir)..'metadata.lua')(world) end)
+        if ok then result.modeInfo=metadata.modeInfo;result.customMap=metadata.customMap end
         if asset and asset:find('/MAP_Hangman',1,true)==1 then
             local path=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
             local dir=assert(path:match('^(.*\\)'))
