@@ -17,6 +17,32 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/capture-scoreboard-poc.p
 POWERSHELL = shutil.which('powershell.exe')
 
 
+def read_request(path):
+    """Allow the writer's atomic replace while observing its tiny command file."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                  wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.ReadFile.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+                               ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    # Python's ordinary text open does not share DELETE on Windows, and can
+    # block File.Replace or race its rename on a busy hosted runner.
+    handle = kernel.CreateFileW(str(path), 0x80000000, 7, None, 3, 0x80, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        buffer = ctypes.create_string_buffer(1024)
+        size = wintypes.DWORD()
+        if not kernel.ReadFile(handle, buffer, len(buffer), ctypes.byref(size), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return buffer.raw[:size.value].decode('utf-8-sig')
+    finally:
+        kernel.CloseHandle(handle)
+
+
 @unittest.skipUnless(os.name == 'nt' and POWERSHELL, 'Requires Windows PowerShell 5.1')
 class WindowsTransportTests(unittest.TestCase):
     def test_replaces_request_and_only_complete_server_postgame_line_triggers(self):
@@ -72,21 +98,26 @@ function Get-Process { [pscustomobject]@{Id=1} }
                 with log.open('a') as stream:
                     stream.write('LogChat: '+event+'\n')
                 time.sleep(.4)
-                self.assertEqual((output/'request.txt').read_text(), 'capture stale-request')
+                self.assertEqual(read_request(output/'request.txt'), 'capture stale-request')
                 with log.open('a') as stream:
                     stream.write(event)
                 time.sleep(.4)
-                self.assertEqual((output/'request.txt').read_text(), 'capture stale-request')
+                self.assertEqual(read_request(output/'request.txt'), 'capture stale-request')
                 with log.open('a') as stream:
                     stream.write('\n')
                 deadline = time.monotonic() + 15
-                while (output/'request.txt').read_text() == 'capture stale-request':
+                request = 'capture stale-request'
+                while request == 'capture stale-request':
                     if process.poll() is not None:
                         self.fail('Watcher exited before capture' + failure_details())
                     if time.monotonic() > deadline:
                         self.fail('Complete event did not request capture' + failure_details())
                     time.sleep(.05)
-                request = (output/'request.txt').read_text()
+                    try:
+                        request = read_request(output/'request.txt')
+                    except OSError as error:
+                        if getattr(error, 'winerror', None) not in (2, 5, 32, 33):
+                            raise
                 self.assertRegex(request, r'^capture [a-f0-9]{32} test-runtime$')
                 self.assertEqual((output/'request.txt.previous').read_text(), 'capture stale-request')
                 # Match the mod's atomic rename of a complete JSON response.
