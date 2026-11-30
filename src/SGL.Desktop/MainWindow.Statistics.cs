@@ -24,6 +24,16 @@ public partial class MainWindow
             HostingCollectStats.ToolTip="Collect game-log stats and supported postgame scoreboard stats for this lobby. Discord aliases are resolved by the community statistics service.";
             StatisticsSetupStatus.Text="With Collect stats enabled, supported scoreboard columns are submitted to community statistics. Raw diagnostics and combined match records stay on this PC. Close Splitgate before installing or updating the collector.";
         }
+        try
+        {
+            // Repair existing installations on app update as well as preparing a
+            // fresh setup. --data keeps desktop checks inside their own fixture.
+            Directory.CreateDirectory(Path.Combine(dataRoot,"ScoreboardPoC"));
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+        {
+            StatisticsSetupStatus.Text="The scoreboard output folder could not be created. Check your SGL data folder permissions, then restart SGL.";
+        }
         StatisticsLogPath.Text=(string?)Preferences()["statisticsLogPath"] ?? StatisticsCollection.DefaultLog;
         statisticsStatusTimer = new DispatcherTimer { Interval=TimeSpan.FromSeconds(3) };
         statisticsStatusTimer.Tick += async (_,_)=>await RefreshStatisticsView();

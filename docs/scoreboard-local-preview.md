@@ -20,7 +20,7 @@ The 0.6.5 app installer did not create `%LOCALAPPDATA%\SGL\ScoreboardPoC`. On a 
 New-Item -ItemType Directory -Force -Path "$env:LOCALAPPDATA\SGL\ScoreboardPoC" | Out-Null
 ```
 
-The source fix creates and checks this output directory before enabling the collector; installations running 0.6.5 still need the workaround above. Reinstallation preserves existing captures and runtime status. If the warning remains after creating the folder and restarting, inspect `<Win64>\ue4ss\UE4SS.log` for the SGLStatsPoC startup error; a missing status alone does not identify every possible loading failure.
+SGL 0.6.6 creates this folder automatically at app startup, repairing existing installations, and creates and checks it during collector installation. Update SGL, let the new app open, then restart Splitgate; no PowerShell command or collector reinstallation is needed for this folder issue. Existing captures and runtime status are preserved. If the warning remains after the update and restart, inspect `<Win64>\ue4ss\UE4SS.log` for the SGLStatsPoC startup error; a missing status alone does not identify every possible loading failure.
 
 ## Files and association
 

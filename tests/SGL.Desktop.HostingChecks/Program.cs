@@ -35,6 +35,10 @@ static class HostingDesktopChecks
         string temp = Path.Combine(Path.GetTempPath(), "SGL-hosting-ui-" + Guid.NewGuid().ToString("N")), data = Path.Combine(temp, "Data"), cloud = Path.Combine(temp, "CloudSave");
         Directory.CreateDirectory(cloud); File.WriteAllText(Path.Combine(cloud, "CloudSaveManifest.json"), "{\"Files\":[]}");
         var w = new MainWindow(["--data", data, "--cloud-save", cloud, "--no-update", "--no-mod-refresh"]);
+        string scoreboardOutput=Path.Combine(data,"ScoreboardPoC");
+        Check(Directory.Exists(scoreboardOutput),"Startup did not prepare a fresh scoreboard output folder");
+        string existingScoreboardStatus=Path.Combine(scoreboardOutput,"status.json");
+        File.WriteAllText(existingScoreboardStatus,"retained collector runtime status");
         Control<TextBox>(w,"StatisticsLogPath").Text=Path.Combine(temp,"no-live-game.log");
         Check(Control<Button>(w,"InstallScoreboardCollectorButton")!=null && Control<Button>(w,"OpenLocalMatchesButton")!=null,"Local scoreboard setup controls are missing");
         Check(Control<Button>(w,"StatisticsRefreshButton")!=null && Control<TextBlock>(w,"StatisticsCollectorStatus")!=null && Control<TextBlock>(w,"StatisticsUploadStatus")!=null,"Collection status panel is missing");
@@ -183,6 +187,7 @@ static class HostingDesktopChecks
         http.CurrentAnnouncement=new string('e',32);
         http.Recovery=new JsonObject{["status"]="open",["code"]="RECO12",["announcementId"]=http.CurrentAnnouncement,["lobbyName"]="Restored lobby",["gamemode"]="Custom A",["map"]="Map B"};
         var restored=new MainWindow(["--data",data,"--cloud-save",cloud,"--no-update","--no-mod-refresh","--no-host-reconnect"]);
+        Check(File.ReadAllText(existingScoreboardStatus)=="retained collector runtime status","Startup repair replaced existing collector status");
         Set(restored,"hostingTransport",http);Set(restored,"hostingEndpointOverride","https://bot.example/");
         int beforeReconnect=http.Calls.Count;
         await (Task)Call(restored,"ReconnectHostingLobby")!;
