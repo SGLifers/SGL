@@ -24,7 +24,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
     void ActivityChanged(string phase, string text) { Volatile.Write(ref activity, new(phase, text)); status(text); }
     public static string DefaultLog => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PortalWars2", "Saved", "Logs", "PortalWars2.log");
     public StatisticsCollection(string root, string actor, string token, string endpoint, string path, Action<string> status, HttpMessageHandler? transport = null,
-        Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>>? scoreboardCapture = null, bool scoreboardUploadsEnabled = false)
+        Func<ScoreboardCaptureRequest, CancellationToken, Task<JsonObject>>? scoreboardCapture = null, bool scoreboardUploadsEnabled = false, bool nativeCounterPilot = false)
     {
         this.root = root;
         this.actor = actor;
@@ -33,7 +33,7 @@ public sealed class StatisticsCollection : IAsyncDisposable
         this.path = Path.GetFullPath(path);
         this.status = status;
         this.transport = transport;
-        this.scoreboardCapture = scoreboardCapture ?? new ScoreboardFileCapture().CaptureAsync;
+        this.scoreboardCapture = scoreboardCapture ?? new ScoreboardFileCapture(nativeCounterPilot:nativeCounterPilot).CaptureAsync;
         this.scoreboardUploadsEnabled = scoreboardUploadsEnabled;
     }
     public void Start() { if (work is not null) return; ActivityChanged("starting", "Starting collection…"); work = Task.Run(Run); }

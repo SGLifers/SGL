@@ -163,6 +163,7 @@ try
     }
     if (args.Length > 0)
         File.WriteAllText(args[0], new JsonArray(result.DeepClone()).ToJsonString());
+    NativeCounterChecks.Run();
     await ScoreboardChecks.Run(Path.Combine(directory,"scoreboards"),args.Length>1?args[1]:null);
     await StatusChecks.Run(Path.Combine(directory,"status"),bytes);
     ArenaChecks.Run(Path.Combine(directory,"arena"),args.Length>2?args[2]:null);

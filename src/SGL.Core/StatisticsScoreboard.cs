@@ -15,10 +15,12 @@ public sealed class ScoreboardFileCapture
     public static string DefaultDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SGL", "ScoreboardPoC");
     readonly string directory;
     readonly TimeSpan timeout;
-    public ScoreboardFileCapture(string? directory = null, TimeSpan? timeout = null)
+    readonly bool nativeCounterPilot;
+    public ScoreboardFileCapture(string? directory = null, TimeSpan? timeout = null, bool nativeCounterPilot = false)
     {
         this.directory = Path.GetFullPath(directory ?? DefaultDirectory);
         this.timeout = timeout ?? TimeSpan.FromSeconds(12);
+        this.nativeCounterPilot = nativeCounterPilot;
     }
     internal static JsonObject Read(string path)
     {
@@ -62,6 +64,7 @@ public sealed class ScoreboardFileCapture
                     var report = Read(response);
                     if ((string?)report["requestId"] != request.Id || (string?)report["runtimeSession"] != runtime)
                         throw new InvalidDataException("Scoreboard response belongs to a different request or game runtime.");
+                    if (nativeCounterPilot) report["nativeCounters"] = StatisticsNativeCounters.Capture(request,report);
                     return report;
                 }
                 await Task.Delay(150, deadline.Token);

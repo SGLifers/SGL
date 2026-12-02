@@ -81,6 +81,12 @@ static class ScoreboardChecks
         cloudReport["data"]!["boards"]![0]!["teams"]![0]!["name"]="Équipe verte";
         cloudReport["data"]!["boards"]![0]!["teams"]![0]!["gameTeamId"]=7;
         var cloudDetail=StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,cloudReport);
+        cloudReport["nativeCounters"]=new JsonObject{["localOnly"]=true,["privateCounterSample"]="GameStats.Player.ShotsFired"};
+        cloudReport["data"]!["nativeCounterSchema"]=new JsonObject{["contextPropertyAddress"]=123456};
+        cloudReport["data"]!["boards"]![0]!["teams"]![0]!["players"]![0]!["nativeCounterLocator"]=new JsonObject{["address"]=987654};
+        var counterCloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,cloudReport));
+        Check(!counterCloud.ToJsonString().Contains("nativeCounter") && !counterCloud.ToJsonString().Contains("GameStats.Player.ShotsFired")
+            && !counterCloud.ToJsonString().Contains("123456") && !counterCloud.ToJsonString().Contains("987654"),"experimental counter values contexts and addresses are excluded from cloud uploads");
         Check(StatisticsScoreboard.SupportsUpload(cloudTarget.Log,cloudDetail),"cloud collection is limited to verified modes and builds");
         var cloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,cloudDetail);
         Check((string?)cloud["scoreboard"]?["rows"]?[0]?["teamName"]=="Équipe verte","native upload preserves the scoreboard team display name");

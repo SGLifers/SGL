@@ -37,6 +37,12 @@ return function(boards, world, json)
         for _,board in ipairs(boards) do result.boardCandidates[#result.boardCandidates+1]={object=full(board),world=full(board:GetWorld())} end
         return result
     end
+    local counters
+    pcall(function()
+        local path=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
+        counters=dofile(assert(path:match('^(.*\\)'))..'counters.lua')
+        result.nativeCounterSchema=counters.schema()
+    end)
     local count=0
     for _,board in ipairs(candidates) do
         if valid(board) then
@@ -59,6 +65,9 @@ return function(boards, world, json)
                         isLocalPlayer=player.bIsLocalPlayer, cells=cells, sourceObject=full(stats),
                         rawCounters={GameScore=player.GameScore, RoundScore=player.RoundScore,
                             Score=stats.Score, KillPlusAssistCount=stats.KillPlusAssistCount}}
+                    if counters and result.nativeCounterSchema then
+                        pcall(function()players[#players].nativeCounterLocator=counters.locator(ps,world)end)
+                    end
                 end)
                 local team_name
                 pcall(function()
