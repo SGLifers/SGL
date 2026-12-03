@@ -23,6 +23,20 @@ var result = Parse(MatchText()).Single();
 Check((string?)result["completion"] == "complete", "natural complete match");
 Check((string?)result["mode"]?["family"] == "domination", "mode from experience");
 Check(!result.ToJsonString().Contains("kills"), "raw score never becomes kills");
+var timedTieOutcome = Line(3,"LogGF1047Experience: SetExperienceOutcome called:")
+    + "Tag: Experience.Outcome.Tie.AllParticipants\nReason:Experience.OutcomeReason.Timeout.Normal\nWinners:\n- Team_0\n- Team_1\nScores:\nTeam_1 = 0\nExample Player = 0\nTeam_0 = 0\n";
+var timedTieText = Line(0,"LogLoad: LoadMap: /Game/Maps/Abyss?listen") + Start(1,"Deathmatch") + timedTieOutcome + Start(4,"PostGame_Generic");
+var timedTie = Parse(timedTieText).Single();
+Check((string?)timedTie["completion"] == "complete" && (string?)timedTie["rounds"]![0]!["outcome"] == "Experience.Outcome.Tie.AllParticipants", "natural timed team tie completes without rewriting the native tag");
+Check((string?)Parse(timedTieText.Replace("Team_1 = 0","Team_1 = 1")).Single()["completion"] == "incomplete", "unequal team scores cannot validate an all-participants tie");
+Check((string?)Parse(timedTieText.Replace("- Team_1\n", "- Team_0\n")).Single()["completion"] == "incomplete", "duplicate tie winner cannot hide a missing team");
+Check((string?)Parse(timedTieText.Replace("- Team_1\n", "- Team_9\n")).Single()["completion"] == "incomplete", "tie requires every winning team to occur in scores");
+Check((string?)Parse(timedTieText.Replace("Experience.OutcomeReason.Timeout.Normal", "Future.Unknown")).Single()["completion"] == "incomplete", "unverified tie reason remains incomplete");
+Check((string?)Parse(timedTieText.Replace("EXP_PostGame_Generic_C", "EXP_PreGame_Generic_C")).Single()["completion"] == "incomplete", "tie cannot complete at pregame instead of postgame");
+Check((string?)Parse(timedTieText.Replace("(SERVER)", "(CLIENT)")).Single()["completion"] == "incomplete", "client timed tie cannot establish host completion");
+var timedTieRequest = new ScoreboardCaptureRequest(Guid.NewGuid().ToString("N"),(string)timedTie["observationId"]!,0,new(42,DateTimeOffset.UtcNow.AddMinutes(-1),"generation",StatisticsScoreboard.VerifiedGameBuild),DateTimeOffset.UtcNow);
+var timedTieAttachment = StatisticsScoreboard.Attach(timedTie,timedTieRequest,ScoreboardChecks.Report(timedTieRequest));
+Check((string?)timedTieAttachment["status"] == "attached" && !StatisticsScoreboard.SupportsUpload(timedTie,timedTieAttachment), "timed tie permits validated local capture without unsupported cloud scoreboard upload");
 Check((string?)result["clockStatus"] == "unverified" && result["endedAt"] == null, "unverified log clock remains explicit");
 Check(result["medals"]!.AsArray().Count == 1 && result["medals"]![0]!["participantId"] != null, "medal unambiguously linked");
 Check((string?)Parse(Start(mode: "Deathmatch") + Outcome() + Start(4, "PostGame_Generic")).Single()["mode"]?["family"] == "deathmatch", "deathmatch family without guessing variant");
@@ -163,6 +177,17 @@ try
     }
     if (args.Length > 0)
         File.WriteAllText(args[0], new JsonArray(result.DeepClone()).ToJsonString());
+    using (var tieJournal = new StatisticsJournal(Path.Combine(directory,"timed-tie.sqlite"),"collector","generation"))
+    {
+        var tieBytes = Encoding.UTF8.GetBytes(timedTieText);
+        int split = timedTieText.IndexOf("EXP_PostGame_Generic_C",StringComparison.Ordinal);
+        tieJournal.Ingest(tieBytes[..split],0);
+        Check(tieJournal.ScoreboardPending() is null,"timed tie waits for the complete authoritative postgame line");
+        tieJournal.Ingest(tieBytes[split..],split);
+        var pendingTie = tieJournal.ScoreboardPending();
+        Check(pendingTie is not null && (string?)pendingTie.Value.Log["rounds"]?[0]?["outcome"] == "Experience.Outcome.Tie.AllParticipants",
+            "real-format timed tie arms automatic scoreboard capture through fragmented journal ingestion");
+    }
     NativeCounterChecks.Run();
     await ScoreboardChecks.Run(Path.Combine(directory,"scoreboards"),args.Length>1?args[1]:null);
     await StatusChecks.Run(Path.Combine(directory,"status"),bytes);

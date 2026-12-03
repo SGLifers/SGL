@@ -8,6 +8,10 @@ Launch the preview with `--native-counter-pilot --no-update`. The prepared previ
 
 Host a new match with Collect stats enabled. Collection remains limited to final authoritative postgame captures. Joining someone else's lobby does not expose the host's full native stat store. In-progress recovery and periodic gameplay sampling are not added.
 
+Natural timed team ties using `Experience.Outcome.Tie.AllParticipants` and `Experience.OutcomeReason.Timeout.Normal` are eligible for local capture when every scored team is listed once and team scores agree. The native tag is preserved. Cloud scoreboard upload remains disabled for this outcome until its contract supports the tag.
+
+The first 60-second Cadence test exposed this missing outcome case: automatic capture was skipped, and the subsequent manual read found that the postgame phase had cleared. No native counts were recovered or verified from that trial. Repeat the controlled test with the corrected preview; no historical recovery is performed.
+
 ## Local evidence
 
 Open local match records in Settings or Hosting. Each combined JSON record retains the experimental evidence at `scoreboard.capture.nativeCounters`. Every player row has separately named stat entries, their context identifiers and context key/value FName indices. Indices are scoped to that game runtime; they are not portable identities. Multiple contexts are retained separately and never summed. Missing tags remain missing; they do not become zero.

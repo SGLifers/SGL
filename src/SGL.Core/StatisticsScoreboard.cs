@@ -80,6 +80,9 @@ public static class StatisticsScoreboard
 {
     public const string VerifiedGameBuild = "619E4753E2F68C721764A19AFE61B01DAEE723BEAA946EF94EC6BB4E0C7C5747";
     public static bool SupportsUpload(JsonObject log, JsonObject attachment) =>
+        // Native timed ties can be inspected locally before the cloud contract supports their tag.
+        (log["rounds"] as JsonArray)?.Any(r => (string?)r?["outcome"] == "Experience.Outcome.Tie.AllParticipants") != true
+        &&
         ((string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown" or "arena_royale" or "multiteam_hotzone" or "domination"
          || (string?)attachment["capture"]?["data"]?["modeInfo"]?["name"] is { Length: > 0 })
         && (string?)log["map"] is { Length: > 0 }

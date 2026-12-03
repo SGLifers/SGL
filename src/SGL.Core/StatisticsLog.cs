@@ -44,6 +44,21 @@ public sealed class StatisticsLog
             match["roundOpen"] = false;
         }
     }
+    static bool TimedTeamTie(JsonNode? outcome)
+    {
+        if ((string?)outcome?["outcome"] != "Experience.Outcome.Tie.AllParticipants"
+            || (string?)outcome["reason"] != "Experience.OutcomeReason.Timeout.Normal"
+            || outcome["scores"] is not JsonArray scores || outcome["winners"] is not JsonArray winners)
+            return false;
+        var teams = scores.Where(s => (string?)s?["kind"] == "team").ToArray();
+        if (teams.Length is < 2 or > 32 || winners.Count != teams.Length)
+            return false;
+        var labels = teams.Select(s => (string)s!["label"]!).ToHashSet(StringComparer.Ordinal);
+        return labels.Count == teams.Length && labels.All(label => Regex.IsMatch(label, @"\ATeam_(?:[0-9]|[12][0-9]|3[01])\z"))
+            && winners.Select(w => (string?)w).Distinct(StringComparer.Ordinal).Count() == winners.Count
+            && winners.All(w => labels.Contains((string?)w ?? ""))
+            && teams.All(s => (double)s!["value"]! == (double)teams[0]!["value"]!);
+    }
     JsonObject? Finish(string reason)
     {
         CloseRound();
@@ -54,10 +69,10 @@ public sealed class StatisticsLog
         bool arena = match["experiences"]?.AsArray().Any(e => (string?)e == "Hangman") == true
             && match["modes"]!.AsArray().All(m => (string?)m == "arena_royale");
         bool valid = rounds.Count > 0 && !(bool)match["roundOpen"]! && rounds.All(r =>
-            arena && r!["scores"]!.AsArray().Count == 0
+            TimedTeamTie(r) || (arena && r!["scores"]!.AsArray().Count == 0
                 ? (string?)r["outcome"] == "Experience.Outcome.Winner" && (string?)r["reason"] == "Experience.OutcomeReason.Takedown.TeamWipe"
                     && r["winners"]!.AsArray().Count > 0 && r["winners"]!.AsArray().All(w => Regex.IsMatch((string?)w ?? "", @"\ATeam_[0-9]{1,2}\z"))
-                : (string?)r!["outcome"] is "Experience.Outcome.Winner" or "Experience.Outcome.Draw" && r["scores"]!.AsArray().Count > 0 && ((string?)r["outcome"] == "Experience.Outcome.Draw" || r["winners"]!.AsArray().Count > 0 && r["winners"]!.AsArray().All(w => r["scores"]!.AsArray().Any(s => (string?)s!["label"] == (string?)w))));
+                : (string?)r!["outcome"] is "Experience.Outcome.Winner" or "Experience.Outcome.Draw" && r["scores"]!.AsArray().Count > 0 && ((string?)r["outcome"] == "Experience.Outcome.Draw" || r["winners"]!.AsArray().Count > 0 && r["winners"]!.AsArray().All(w => r["scores"]!.AsArray().Any(s => (string?)s!["label"] == (string?)w)))));
         bool complete = reason == "postgame" && valid && (string?)match["sourceRole"] == "server" && !(bool)State["authorityLost"]!;
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var r in rounds)
