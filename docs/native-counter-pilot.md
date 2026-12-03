@@ -24,6 +24,14 @@ All experimental values, contexts, locators and addresses are excluded from clou
 
 ## Verification sequence
 
+### First successful controlled trial: December 2, 2026
+
+Collector 0.5.1 automatically captured the naturally completed solo TDM trial on Abyss. The host reported ten Cadence shots, one completed reload and two successful portal placements. Native entries matched exactly: ShotsFired 10, Reloads 1, PortalsFired 2 and PortalsPlaced 2. Assists, Hits and PrecisionHits were absent, not established zeros.
+
+Read-only name resolution in the same runtime identified eight context dimensions: Player.Team, Player.Platform, Match.GameMode, Match.VariantCategory, Match.Map, Match.MapCategory, Event.Weapon and Player.Faction, each under `GameStatsContext`. Shot/reload entries identify Cadence (`loadoutItem:706B0E254A33CC7E50D537B0C3C004DF`); portal entries identify the portal launcher (`DependentLoadoutItem:4D03CE0C4BBF47170EAC59B50990D25F`). The entries differed only in Event.Weapon in this trial. Named context metadata does not yet establish reset behavior across lives, rounds or weapon changes.
+
+Raw local evidence and the comparison are retained under ignored `artifacts/native-counters-20261202/`; no player values or runtime indices are committed. This confirms the four controlled counts for one scenario, not full semantics or public-metric readiness. Subsequent tests will use bots only: body/precision hits first, then a teammate-assisted elimination.
+
 Start with a short hosted match using one weapon that fires one projectile per shot. Record the weapon and ammo settings, shots deliberately missed, body hits, precision hits, reloads, portal shots and successful portal placements. Avoid deaths and weapon switching in the first trial. Finish the match and remain in postgame for a few seconds.
 
 Compare those counts with each captured context. Subsequent trials should add a weapon switch, a death/respawn and a round boundary to establish which entries represent a match, life, round or weapon. Assists require a controlled teammate-assisted elimination and comparison against the game's own feedback. Do not equate an assist medal, precision hit or failed portal shot with a different statistic without observing it.
