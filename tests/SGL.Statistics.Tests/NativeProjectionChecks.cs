@@ -40,6 +40,21 @@ static class NativeProjectionChecks
     }
     public static void Run()
     {
+        var arena=Fixture();
+        foreach(var entry in arena["rows"]![0]!["entries"]!.AsArray())
+        {
+            var context=entry!["context"]!.AsArray();
+            context[2]!["valueName"]="PortalWarsGameVariant:GV_Hangman_Team_1BiomeVote";
+            context[3]!["valueName"]="VariantCategory.Hangman";context[4]!["valueName"]="GF1047MapData:MapData_HangmanR3";context[5]!["valueName"]="MapCategory.Hangman";
+            context.Add(new JsonObject{["keyIndex"]=108,["keyNumber"]=0,["valueIndex"]=208,["valueNumber"]=0,["keyName"]="GameStatsContext.Player.Biome",["valueName"]="North"});
+        }
+        var arenaWire=StatisticsNativeCounters.ProjectRow(arena,"row-0",false,0);
+        Check((string?)arenaWire?["context"]?["biome"]=="North" && arenaWire["weapons"]![0]!["counts"]!.AsObject().Count==7,"Arena Royale retains its biome context and all seven counters");
+        arena["rows"]![0]!["entries"]![0]!["context"]![8]!["valueName"]="South";
+        Check(StatisticsNativeCounters.ProjectRow(arena,"row-0",false,0)==null,"different biome contexts are withheld rather than merged");
+        arena["rows"]![0]!["entries"]![0]!["context"]![8]!["valueName"]="North";
+        arena["rows"]![0]!["entries"]![0]!["context"]![2]!["valueName"]="PortalWarsGameVariant:GV_Deathmatch_Team_1round_Default";
+        Check(StatisticsNativeCounters.ProjectRow(arena,"row-0",false,0)==null,"biome metadata cannot be applied to unrelated modes");
         var f=Fixture();var wire=StatisticsNativeCounters.ProjectRow(f,"row-0",false,0)!;
         Check(wire["weapons"]![0]!["counts"]!.AsObject().Count==7 && (long?)wire["weapons"]![0]!["counts"]!["assists"]==0,"all seven counts preserve explicit zero");
         Check(!wire.ToJsonString().Contains("Index")&&!wire.ToJsonString().Contains("contextId")&&!wire.ToJsonString().Contains("private-runtime"),"wire contains readable dimensions without runtime identifiers");

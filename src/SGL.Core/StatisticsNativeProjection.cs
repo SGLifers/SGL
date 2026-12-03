@@ -17,7 +17,8 @@ public static partial class StatisticsNativeCounters
         ["GameStatsContext.Player.Team"]="team",["GameStatsContext.Player.Platform"]="platform",
         ["GameStatsContext.Match.GameMode"]="gameMode",["GameStatsContext.Match.VariantCategory"]="variantCategory",
         ["GameStatsContext.Match.Map"]="map",["GameStatsContext.Match.MapCategory"]="mapCategory",
-        ["GameStatsContext.Event.Weapon"]="weapon",["GameStatsContext.Player.Faction"]="faction"
+        ["GameStatsContext.Event.Weapon"]="weapon",["GameStatsContext.Player.Faction"]="faction",
+        ["GameStatsContext.Player.Biome"]="biome"
     };
     static string NameKey(JsonNode? index,JsonNode? number)=>Index(index).ToString(CultureInfo.InvariantCulture)+":"+Index(number).ToString(CultureInfo.InvariantCulture);
     public static JsonArray NameRequests(JsonObject snapshot)
@@ -77,7 +78,12 @@ public static partial class StatisticsNativeCounters
                         && !value.Any(char.IsControl) && Index(pair?["keyNumber"])==0,"Unsupported native context.");
                     string property=ContextFields[key!];Need(!context.ContainsKey(property),"Duplicate named context.");context[property]=value;
                 }
-                Need(context.Count is 7 or 8 && new[]{"team","gameMode","variantCategory","map","mapCategory","faction","weapon"}.All(context.ContainsKey),"Incomplete native context.");
+                Need(context.Count is >=7 and <=9 && new[]{"team","gameMode","variantCategory","map","mapCategory","faction","weapon"}.All(context.ContainsKey),"Incomplete native context.");
+                if(context.ContainsKey("biome"))
+                    Need(((string?)context["gameMode"])?.StartsWith("PortalWarsGameVariant:GV_Hangman_",StringComparison.Ordinal)==true
+                        && ((string?)context["map"])?.StartsWith("GF1047MapData:MapData_Hangman",StringComparison.Ordinal)==true
+                        && (string?)context["mapCategory"]=="MapCategory.Hangman"
+                        && (string?)context["variantCategory"]=="VariantCategory.Hangman","Biome context is only supported for Arena Royale.");
                 string weapon=(string)context["weapon"]!;
                 Need(Regex.IsMatch(weapon,@"\A(?:loadoutitem|dependentloadoutitem):[a-f0-9]{32}\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),"Unknown native weapon context.");
                 weapon=weapon.ToLowerInvariant();context.Remove("weapon");
