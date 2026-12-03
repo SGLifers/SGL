@@ -24,9 +24,9 @@ local function run(command, request_id)
         sequence = sequence + 1
         local ok, result = pcall(function()
             local worker = dofile(scripts .. 'worker.lua')
-            return worker(command, config)
+            return worker(command, config, request_id)
         end)
-        local report = {schemaVersion=1, protocolVersion=2, modVersion='0.5.1-counter-pilot', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
+        local report = {schemaVersion=1, protocolVersion=2, modVersion='0.6.0-native-counters', counterNamesProtocol='native-context-names-v1', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
             capturedAt=os.date('!%Y-%m-%dT%H:%M:%SZ'), success=ok}
         if ok then report.data=result else report.error=tostring(result) end
         local filename = command .. '-' .. (request_id or (os.date('!%Y%m%d-%H%M%S') .. '-' .. sequence)) .. '.json'
@@ -36,7 +36,7 @@ local function run(command, request_id)
         busy = false
     end)
 end
-write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='0.5.1-counter-pilot', localOnly=true})
+write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='0.6.0-native-counters', counterNamesProtocol='native-context-names-v1', localOnly=true})
 -- Checking a tiny command file does not read player/scoreboard objects.
 LoopAsync(500, function()
     local f = io.open(config.output .. '\\request.txt', 'rb')
@@ -45,7 +45,7 @@ LoopAsync(500, function()
         if request ~= last_request and not busy then
             last_request = request
             local command,id,session = request:match('^(%a+) ([a-f0-9]+) ([%w_-]+)$')
-            if (command == 'discover' or command == 'capture') and #id==32 and session==runtime then run(command,id) end
+            if (command == 'discover' or command == 'capture' or command == 'names') and #id==32 and session==runtime then run(command,id) end
         end
     end
     return false

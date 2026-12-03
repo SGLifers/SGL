@@ -1,5 +1,7 @@
 # Native counter verification pilot
 
+This document records the historical local pilot. The accepted counters are now integrated in [native statistics](native-statistics.md); its upload rules supersede the local-only pilot policy below.
+
 This preview collects local evidence for assists, shots fired, hits, precision hits, reloads, portals fired and portals placed. It does not add these values to community totals. Scope and counter semantics must be verified before enabling public statistics.
 
 ## Launch and setup

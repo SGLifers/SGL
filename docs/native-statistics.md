@@ -1,0 +1,13 @@
+# Native statistics
+
+The postgame collector reads Assists, Shots fired, Hits, Precision hits, Reloads, Portals fired and Portals placed from the verified P2P game build. Normal statistics collection enables these reads; no pilot command-line option is needed. Collector `0.6.0-native-counters` adds existing-name resolution. Install/update it through Settings with Splitgate closed, then restart the game. The existing installer creates backups and receipts.
+
+The read occurs once with the automatic authoritative postgame scoreboard. There are no new hooks, memory writes or continuous counter polling. Object identities, reflected layouts, sparse allocation state, stable reads and the executable fingerprint are validated before using the data.
+
+Local match records retain raw native entries, FName indices/numbers, locator diagnostics and runtime context fingerprints. The optional upload is a separate strict projection: `scoreboard.rows[].nativeCounters`, profile `gf1047-weapon-counts-v1`. It contains seven possible count fields grouped by native weapon item, plus readable team, mode, variant category, map, map category, faction and optional platform dimensions. Runtime addresses, raw name indices, locator details and context fingerprints never enter this projection.
+
+Only known loadout/dependent-loadout item contexts qualify. All dimensions other than weapon must agree within a player's projected row, and the team must match a captured game team ID when present. Repeated stat/weapon keys, unsupported or mixed contexts and excessive counts withhold the row's native counters. Counters are omitted for bots. An oversized native payload is dropped while preserving the ordinary scoreboard.
+
+The service sums distinct weapons within the validated shared context. Missing tags remain unknown; explicit zero remains zero. New counters cannot be asserted through generic participant metrics. Corrections replace earlier contributions rather than adding another match. The dashboard provides P2P leaderboards, season/all-time player totals and optional match scoreboard columns. These fields do not add unavailable statistics to the pre-P2P archive.
+
+Controlled Cadence trials confirmed ten shots/one reload/two portals, then five hits including two precision hits/one reload. Positive bot assist entries were accepted as sufficient initial assist evidence by the operator. Shotgun/projectile counting conventions and every round/life reset condition have not been independently verified. No accuracy ratio is inferred. Old private pilot captures are not automatically uploaded or backfilled.

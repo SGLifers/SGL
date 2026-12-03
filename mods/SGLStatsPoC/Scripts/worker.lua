@@ -19,7 +19,12 @@ local function schema(cls)
     end
     return result
 end
-return function(command, config)
+return function(command, config, request_id)
+    if command == 'names' then
+        local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/', '\\')
+        local dir=assert(source:match('^(.*\\)'))
+        return dofile(dir..'counter_names.lua')(request_id,config)
+    end
     if command == 'capture' then
         local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/', '\\')
         local dir=assert(source:match('^(.*\\)'))

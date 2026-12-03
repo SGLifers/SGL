@@ -64,7 +64,21 @@ public sealed class ScoreboardFileCapture
                     var report = Read(response);
                     if ((string?)report["requestId"] != request.Id || (string?)report["runtimeSession"] != runtime)
                         throw new InvalidDataException("Scoreboard response belongs to a different request or game runtime.");
-                    if (nativeCounterPilot) report["nativeCounters"] = StatisticsNativeCounters.Capture(request,report);
+                    if (nativeCounterPilot)
+                    {
+                        var counters=StatisticsNativeCounters.Capture(request,report);
+                        report["nativeCounters"]=counters;
+                        if((string?)counters["status"]=="collected")
+                        {
+                            try { await ResolveContextNamesAsync(counters,report,runtime,deadline.Token); }
+                            catch(Exception error)when(error is IOException or InvalidDataException or InvalidOperationException or OperationCanceledException
+                                or JsonException or ArgumentException or NullReferenceException or KeyNotFoundException or FormatException or OverflowException)
+                            {
+                                cancel.ThrowIfCancellationRequested();
+                                counters["namesStatus"]="unavailable";counters["namesReason"]=error.Message;
+                            }
+                        }
+                    }
                     return report;
                 }
                 await Task.Delay(150, deadline.Token);
@@ -73,6 +87,34 @@ public sealed class ScoreboardFileCapture
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         { throw new IOException("The local scoreboard collector did not respond in time."); }
     }
+    internal async Task ResolveContextNamesAsync(JsonObject counters,JsonObject capture,string runtime,CancellationToken cancel)
+    {
+        if((string?)capture["counterNamesProtocol"]!=StatisticsNativeCounters.NamesProfile)
+            throw new IOException("Update the local collector to submit native counters.");
+        var requested=StatisticsNativeCounters.NameRequests(counters);
+        if(requested.Count==0){StatisticsNativeCounters.ResolveNames(counters,requested,[]);return;}
+        string id=Guid.NewGuid().ToString("N"),input=Path.Combine(directory,"names-"+id+".txt");
+        string command=Path.Combine(directory,"request.txt"),temp=command+"."+id+".tmp";
+        var started=DateTimeOffset.UtcNow;
+        try
+        {
+            string body=string.Join('\n',requested.Select(n=>n!["index"]!.ToJsonString()+" "+n["number"]!.ToJsonString()));
+            if(Encoding.UTF8.GetByteCount(body)>32768)throw new InvalidDataException("Native name request is too large.");
+            await File.WriteAllTextAsync(input,body,new UTF8Encoding(false),cancel);
+            await File.WriteAllTextAsync(temp,"names "+id+" "+runtime,new UTF8Encoding(false),cancel);File.Move(temp,command,true);
+            string output=Path.Combine(directory,"names-"+id+".json");
+            while(!File.Exists(output))await Task.Delay(100,cancel);
+            var report=Read(output);
+            if((string?)report["requestId"]!=id || (string?)report["runtimeSession"]!=runtime || (string?)report["command"]!="names"
+                || (int?)report["protocolVersion"]!=2 || (bool?)report["success"]!=true
+                || !DateTimeOffset.TryParse((string?)report["capturedAt"],CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out var captured)
+                || captured<started.AddSeconds(-2) || captured>DateTimeOffset.UtcNow.AddSeconds(5)
+                || (string?)report["data"]?["profile"]!=StatisticsNativeCounters.NamesProfile || (string?)report["data"]?["status"]!="resolved")
+                throw new InvalidDataException("Native context names belong to another request or runtime.");
+            StatisticsNativeCounters.ResolveNames(counters,requested,report["data"]!["names"]!.AsArray());
+        }
+        finally { if(File.Exists(input))File.Delete(input);if(File.Exists(temp))File.Delete(temp); }
+    }
 }
 
 /// <summary>Validates local evidence; names are never promoted to Discord identities.</summary>
@@ -80,9 +122,6 @@ public static class StatisticsScoreboard
 {
     public const string VerifiedGameBuild = "619E4753E2F68C721764A19AFE61B01DAEE723BEAA946EF94EC6BB4E0C7C5747";
     public static bool SupportsUpload(JsonObject log, JsonObject attachment) =>
-        // Native timed ties can be inspected locally before the cloud contract supports their tag.
-        (log["rounds"] as JsonArray)?.Any(r => (string?)r?["outcome"] == "Experience.Outcome.Tie.AllParticipants") != true
-        &&
         ((string?)log["mode"]?["family"] is "deathmatch" or "tdm" or "ffa" or "koth" or "takedown" or "arena_royale" or "multiteam_hotzone" or "domination"
          || (string?)attachment["capture"]?["data"]?["modeInfo"]?["name"] is { Length: > 0 })
         && (string?)log["map"] is { Length: > 0 }
@@ -106,6 +145,9 @@ public static class StatisticsScoreboard
                 };
                 if ((bool?)board["isFreeForAll"] == false && (string?)team["name"] is { Length: > 0 } teamName) row["teamName"] = teamName;
                 if ((bool?)board["isFreeForAll"] == false && team["gameTeamId"] is not null) row["gameTeamId"] = team["gameTeamId"]!.DeepClone();
+                var native=StatisticsNativeCounters.ProjectRow(report["nativeCounters"] as JsonObject,(string)row["rowId"]!,
+                    (bool)row["isBot"]!,(int?)row["gameTeamId"]);
+                if(native is not null)row["nativeCounters"]=native;
                 rows.Add(row);
             }
         var observation = new JsonObject {
@@ -133,6 +175,9 @@ public static class StatisticsScoreboard
             if ((string?)map["author"] is { Length: > 0 } author) projected["author"] = author;
             observation["scoreboard"]!["customMap"] = projected;
         }
+        // Oversized native evidence must not suppress an otherwise valid scoreboard.
+        if(Encoding.UTF8.GetByteCount(observation.ToJsonString())>256*1024)
+            foreach(var row in rows)row!.AsObject().Remove("nativeCounters");
         return observation;
     }
     static void ValidateLabels(JsonObject data)

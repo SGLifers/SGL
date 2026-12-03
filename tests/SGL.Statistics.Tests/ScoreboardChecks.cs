@@ -89,6 +89,14 @@ static class ScoreboardChecks
             && !counterCloud.ToJsonString().Contains("123456") && !counterCloud.ToJsonString().Contains("987654"),"experimental counter values contexts and addresses are excluded from cloud uploads");
         Check(StatisticsScoreboard.SupportsUpload(cloudTarget.Log,cloudDetail),"cloud collection is limited to verified modes and builds");
         var cloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,cloudDetail);
+        var nativeReport=cloudReport.DeepClone().AsObject();
+        nativeReport["nativeCounters"]=NativeProjectionChecks.Fixture();
+        foreach(var entry in nativeReport["nativeCounters"]!["rows"]![0]!["entries"]!.AsArray())entry!["context"]![0]!["valueName"]="7";
+        var nativeCloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,nativeReport));
+        Check(nativeCloud["scoreboard"]!["rows"]![0]!["nativeCounters"]?["weapons"]?[0]?["counts"]?.AsObject().Count==7
+            && nativeCloud["scoreboard"]!["rows"]![1]!["nativeCounters"]==null
+            && !nativeCloud.ToJsonString().Contains("contextId") && !nativeCloud.ToJsonString().Contains("keyIndex") && !nativeCloud.ToJsonString().Contains("987654"),
+            "only resolved counters for their matching row enter cloud projection");
         Check((string?)cloud["scoreboard"]?["rows"]?[0]?["teamName"]=="Équipe verte","native upload preserves the scoreboard team display name");
         Check((int?)cloud["scoreboard"]?["rows"]?[0]?["gameTeamId"]==7,"game team identity is preserved independently of display group ordinal");
         var labeled=cloudReport.DeepClone().AsObject();var labeledData=labeled["data"]!;
@@ -122,6 +130,7 @@ static class ScoreboardChecks
         {
             File.WriteAllText(export,new JsonArray(cloudTarget.Log.DeepClone(),cloud.DeepClone()).ToJsonString());
             File.WriteAllText(export+".metadata.json",new JsonArray(cloudTarget.Log.DeepClone(),labeledCloud.DeepClone()).ToJsonString());
+            File.WriteAllText(export+".counters.json",new JsonArray(cloudTarget.Log.DeepClone(),nativeCloud.DeepClone()).ToJsonString());
         }
         Ingest(Start("PostGame_Generic"));
         Check(journal.ScoreboardPending()==null,"duplicate terminal event never queues another capture");

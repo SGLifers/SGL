@@ -36,7 +36,7 @@ Check((string?)Parse(timedTieText.Replace("EXP_PostGame_Generic_C", "EXP_PreGame
 Check((string?)Parse(timedTieText.Replace("(SERVER)", "(CLIENT)")).Single()["completion"] == "incomplete", "client timed tie cannot establish host completion");
 var timedTieRequest = new ScoreboardCaptureRequest(Guid.NewGuid().ToString("N"),(string)timedTie["observationId"]!,0,new(42,DateTimeOffset.UtcNow.AddMinutes(-1),"generation",StatisticsScoreboard.VerifiedGameBuild),DateTimeOffset.UtcNow);
 var timedTieAttachment = StatisticsScoreboard.Attach(timedTie,timedTieRequest,ScoreboardChecks.Report(timedTieRequest));
-Check((string?)timedTieAttachment["status"] == "attached" && !StatisticsScoreboard.SupportsUpload(timedTie,timedTieAttachment), "timed tie permits validated local capture without unsupported cloud scoreboard upload");
+Check((string?)timedTieAttachment["status"] == "attached" && StatisticsScoreboard.SupportsUpload(timedTie,timedTieAttachment), "validated timed tie supports capture and the updated cloud outcome contract");
 Check((string?)result["clockStatus"] == "unverified" && result["endedAt"] == null, "unverified log clock remains explicit");
 Check(result["medals"]!.AsArray().Count == 1 && result["medals"]![0]!["participantId"] != null, "medal unambiguously linked");
 Check((string?)Parse(Start(mode: "Deathmatch") + Outcome() + Start(4, "PostGame_Generic")).Single()["mode"]?["family"] == "deathmatch", "deathmatch family without guessing variant");
@@ -189,6 +189,8 @@ try
             "real-format timed tie arms automatic scoreboard capture through fragmented journal ingestion");
     }
     NativeCounterChecks.Run();
+    NativeProjectionChecks.Run();
+    await NativeProjectionChecks.Transport(Path.Combine(directory,"names"));
     await ScoreboardChecks.Run(Path.Combine(directory,"scoreboards"),args.Length>1?args[1]:null);
     await StatusChecks.Run(Path.Combine(directory,"status"),bytes);
     ArenaChecks.Run(Path.Combine(directory,"arena"),args.Length>2?args[2]:null);

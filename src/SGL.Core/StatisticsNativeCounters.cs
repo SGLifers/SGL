@@ -12,8 +12,8 @@ public interface INativeCounterMemory
     byte[] Read(ulong address, int length);
 }
 
-/// <summary>Build-pinned, read-only experimental evidence. Never supplies public metrics.</summary>
-public static class StatisticsNativeCounters
+/// <summary>Build-pinned, read-only evidence. Only validated named contexts supply public counts.</summary>
+public static partial class StatisticsNativeCounters
 {
     public const string Profile = "p2p-native-counters-v1";
     public static readonly string[] Tags = ["GameStats.Player.Assists", "GameStats.Player.ShotsFired", "GameStats.Player.Hits",

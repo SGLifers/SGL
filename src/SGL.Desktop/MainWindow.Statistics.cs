@@ -34,8 +34,7 @@ public partial class MainWindow
         {
             StatisticsSetupStatus.Text="The scoreboard output folder could not be created. Check your SGL data folder permissions, then restart SGL.";
         }
-        if(Arg("--native-counter-pilot")!=null)
-            StatisticsSetupStatus.Text+=" Native counter pilot enabled: experimental per-context samples stay local and are excluded from public totals.";
+        StatisticsSetupStatus.Text+=" The updated collector also submits assists, shots, hits, precision hits, reloads and portal counts. Memory diagnostics stay local.";
         StatisticsLogPath.Text=(string?)Preferences()["statisticsLogPath"] ?? StatisticsCollection.DefaultLog;
         statisticsStatusTimer = new DispatcherTimer { Interval=TimeSpan.FromSeconds(3) };
         statisticsStatusTimer.Tick += async (_,_)=>await RefreshStatisticsView();
@@ -63,7 +62,7 @@ public partial class MainWindow
         {
             if(Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.InvokeAsync(()=>{if(generation==statisticsGeneration && !statisticsClosed)_=RefreshStatisticsView();});
-        },scoreboardUploadsEnabled:(bool?)service["scoreboardUploadsEnabled"]==true,nativeCounterPilot:Arg("--native-counter-pilot")!=null);
+        },scoreboardUploadsEnabled:(bool?)service["scoreboardUploadsEnabled"]==true,nativeCounterPilot:true);
         statisticsCollection.Start();StatisticsStatus.Text="Stats session armed. Waiting for verified hosting evidence…";
         _=RefreshStatisticsView();
     }

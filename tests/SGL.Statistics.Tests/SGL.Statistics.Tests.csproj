@@ -6,6 +6,7 @@
     <Compile Include="../../src/SGL.Core/StatisticsCollection.cs" Link="StatisticsCollection.cs" />
     <Compile Include="../../src/SGL.Core/StatisticsScoreboard.cs" Link="StatisticsScoreboard.cs" />
     <Compile Include="../../src/SGL.Core/StatisticsNativeCounters.cs" Link="StatisticsNativeCounters.cs" />
+    <Compile Include="../../src/SGL.Core/StatisticsNativeProjection.cs" Link="StatisticsNativeProjection.cs" />
     <Compile Include="../../src/SGL.Core/StatisticsStatus.cs" Link="StatisticsStatus.cs" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
