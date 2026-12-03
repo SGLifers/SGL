@@ -32,6 +32,14 @@ Read-only name resolution in the same runtime identified eight context dimension
 
 Raw local evidence and the comparison are retained under ignored `artifacts/native-counters-20261202/`; no player values or runtime indices are committed. This confirms the four controlled counts for one scenario, not full semantics or public-metric readiness. Subsequent tests will use bots only: body/precision hits first, then a teammate-assisted elimination.
 
+### Controlled body/precision trial: December 2, 2026
+
+The host reported three Cadence body hits, two head hits, no misses or deaths, and one completed reload. Automatic capture returned ShotsFired 5, Hits 5, PrecisionHits 2 and Reloads 1 in the same Cadence context. Thus total Hits includes the two precision hits in this trial. The fresh match ran in the same game runtime as the prior ten-shot trial and returned five shots rather than a cumulative fifteen; this does not establish reset behavior across lives or rounds within one match.
+
+The host had no Assists entry. Positive Assists entries were captured for six bots, demonstrating availability without independently validating their individual assist events. No assist-medal code was present in the parsed log. The remaining controlled test should use a single body hit on an enemy followed promptly by an allied bot's confirmed kill, with normal health and no other enemy damage by the host. Record what actually happens rather than assuming damage automatically grants an assist.
+
+The raw capture and comparison are retained as ignored `body-precision-test.json` and `body-precision-test-summary.json` alongside the first-trial artifacts. Six requested counters now have matching controlled observations; Assists and broader context/reset semantics remain unverified.
+
 Start with a short hosted match using one weapon that fires one projectile per shot. Record the weapon and ammo settings, shots deliberately missed, body hits, precision hits, reloads, portal shots and successful portal placements. Avoid deaths and weapon switching in the first trial. Finish the match and remain in postgame for a few seconds.
 
 Compare those counts with each captured context. Subsequent trials should add a weapon switch, a death/respawn and a round boundary to establish which entries represent a match, life, round or weapon. Assists require a controlled teammate-assisted elimination and comparison against the game's own feedback. Do not equate an assist medal, precision hit or failed portal shot with a different statistic without observing it.
