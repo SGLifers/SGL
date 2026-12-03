@@ -368,7 +368,200 @@
                   "type": "string",
                   "maxLength": 256
                 }
+              },
+              "teamName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "gameTeamId": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 31
+              },
+              "nativeCounters": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "profile",
+                  "context",
+                  "weapons"
+                ],
+                "properties": {
+                  "profile": {
+                    "const": "gf1047-weapon-counts-v1"
+                  },
+                  "context": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "team",
+                      "gameMode",
+                      "variantCategory",
+                      "map",
+                      "mapCategory",
+                      "faction"
+                    ],
+                    "properties": {
+                      "team": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "gameMode": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "variantCategory": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "map": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "mapCategory": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "faction": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "platform": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    }
+                  },
+                  "weapons": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "item",
+                        "counts"
+                      ],
+                      "properties": {
+                        "item": {
+                          "type": "string",
+                          "pattern": "^(?:loadoutitem|dependentloadoutitem):[0-9a-f]{32}$"
+                        },
+                        "counts": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "minProperties": 1,
+                          "properties": {
+                            "assists": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
+                            "shotsFired": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
+                            "hits": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
+                            "precisionHits": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
+                            "reloads": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
+                            "portalsFired": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
+                            "portalsPlaced": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
+            }
+          }
+        },
+        "arena": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "source"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "source": {
+              "enum": [
+                "voted_zone",
+                "current_zone"
+              ]
+            }
+          }
+        },
+        "modeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "customMap": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "fileId",
+            "saveId",
+            "source"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "author": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "fileId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "saveId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "source": {
+              "const": "host_lobby_map_file_ids"
             }
           }
         }
