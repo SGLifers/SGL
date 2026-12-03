@@ -4,6 +4,22 @@ local tags={'GameStats.Player.Assists','GameStats.Player.ShotsFired','GameStats.
  'GameStats.Player.PrecisionHits','GameStats.Player.Reloads','GameStats.Player.PortalsFired','GameStats.Player.PortalsPlaced'}
 local function valid(o)local ok,v=pcall(function()return o and o:IsValid()end);return ok and v end
 local function full(o)return o:GetFullName()end
+local function sameworld(o,world)
+ if not valid(o) or not valid(world) then return false end
+ local ok,current=pcall(function()return o:GetWorld()end)
+ if ok and valid(current) then return current:GetAddress()==world:GetAddress()end
+ -- PlayerState:GetWorld() is unavailable in this runtime. Its native actor
+ -- ownership chain still reaches the exact Level/World; names are insufficient.
+ local parent=o
+ for level=1,8 do
+  parent=parent:GetOuter()
+  if not valid(parent) then return false end
+  if parent:GetAddress()==world:GetAddress() then
+   return full(parent:GetClass())=='Class /Script/Engine.World'
+  end
+ end
+ return false
+end
 function M.schema()
  local key=StaticFindObject('/Script/GameFramework1047.GF1047GameStatsKey')
  local tag=StaticFindObject('/Script/GameplayTags.GameplayTag')
@@ -29,7 +45,7 @@ function M.schema()
   structPropertyTypeIndex=type_index('StructProperty'),namePropertyTypeIndex=type_index('NameProperty'),tags=names}
 end
 function M.locator(ps,world)
- assert(valid(ps) and valid(ps:GetWorld()) and ps:GetWorld():GetAddress()==world:GetAddress(),'Counter player belongs to another world')
+ assert(sameworld(ps,world),'Counter player belongs to another world')
  local cls=ps:GetClass();local native=false;local anchors={}
  for level=1,8 do
   if not valid(cls) then break end

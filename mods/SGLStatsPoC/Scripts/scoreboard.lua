@@ -66,7 +66,9 @@ return function(boards, world, json)
                         rawCounters={GameScore=player.GameScore, RoundScore=player.RoundScore,
                             Score=stats.Score, KillPlusAssistCount=stats.KillPlusAssistCount}}
                     if counters and result.nativeCounterSchema then
-                        pcall(function()players[#players].nativeCounterLocator=counters.locator(ps,world)end)
+                        local ok,locator=pcall(function()return counters.locator(ps,world)end)
+                        if ok then players[#players].nativeCounterLocator=locator
+                        else players[#players].nativeCounterLocatorError=tostring(locator)end
                     end
                 end)
                 local team_name

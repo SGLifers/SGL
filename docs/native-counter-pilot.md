@@ -4,13 +4,15 @@ This preview collects local evidence for assists, shots fired, hits, precision h
 
 ## Launch and setup
 
-Launch the preview with `--native-counter-pilot --no-update`. The prepared preview shortcut supplies both arguments. Close Splitgate before using Settings → Install/update local scoreboard collector, then restart the game. This installs collector `0.5.0-counter-pilot` through the existing backup/receipt flow. It does not replace the UE4SS runtime.
+Launch the preview with `--native-counter-pilot --no-update`. The prepared preview shortcut supplies both arguments. Close Splitgate before using Settings → Install/update local scoreboard collector, then restart the game. This installs collector `0.5.1-counter-pilot` through the existing backup/receipt flow. It does not replace the UE4SS runtime.
 
 Host a new match with Collect stats enabled. Collection remains limited to final authoritative postgame captures. Joining someone else's lobby does not expose the host's full native stat store. In-progress recovery and periodic gameplay sampling are not added.
 
 Natural timed team ties using `Experience.Outcome.Tie.AllParticipants` and `Experience.OutcomeReason.Timeout.Normal` are eligible for local capture when every scored team is listed once and team scores agree. The native tag is preserved. Cloud scoreboard upload remains disabled for this outcome until its contract supports the tag.
 
 The first 60-second Cadence test exposed this missing outcome case: automatic capture was skipped, and the subsequent manual read found that the postgame phase had cleared. No native counts were recovered or verified from that trial. Repeat the controlled test with the corrected preview; no historical recovery is performed.
+
+The second trial attached the scoreboard but could not obtain native locators: PlayerState:GetWorld() is unavailable in this runtime. Version 0.5.1 verifies the exact native World in the bounded Level/World ownership chain when GetWorld is unavailable. A valid but different GetWorld still rejects the object. Locator metadata and the read-only native map reader were checked against a live menu PlayerState; that diagnostic has no match counters and does not verify gameplay counts. Install the updated collector before another controlled trial.
 
 ## Local evidence
 

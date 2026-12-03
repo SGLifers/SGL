@@ -26,7 +26,7 @@ local function run(command, request_id)
             local worker = dofile(scripts .. 'worker.lua')
             return worker(command, config)
         end)
-        local report = {schemaVersion=1, protocolVersion=2, modVersion='0.5.0-counter-pilot', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
+        local report = {schemaVersion=1, protocolVersion=2, modVersion='0.5.1-counter-pilot', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
             capturedAt=os.date('!%Y-%m-%dT%H:%M:%SZ'), success=ok}
         if ok then report.data=result else report.error=tostring(result) end
         local filename = command .. '-' .. (request_id or (os.date('!%Y%m%d-%H%M%S') .. '-' .. sequence)) .. '.json'
@@ -36,7 +36,7 @@ local function run(command, request_id)
         busy = false
     end)
 end
-write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='0.5.0-counter-pilot', localOnly=true})
+write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='0.5.1-counter-pilot', localOnly=true})
 -- Checking a tiny command file does not read player/scoreboard objects.
 LoopAsync(500, function()
     local f = io.open(config.output .. '\\request.txt', 'rb')

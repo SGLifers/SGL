@@ -91,7 +91,12 @@ public static class StatisticsNativeCounters
             rows.Add(row);
             try
             {
-                var locator=player?["nativeCounterLocator"] as JsonObject??throw new InvalidDataException("No verified counter locator for this row.");
+                var locator=player?["nativeCounterLocator"] as JsonObject;
+                if(locator is null)
+                {
+                    string? issue=(string?)player?["nativeCounterLocatorError"];
+                    throw new InvalidDataException("No verified counter locator for this row."+(issue is null?"":" "+issue[..Math.Min(issue.Length,512)]));
+                }
                 Need((int?)locator["playerTagsOffset"]==1464 && (int?)locator["replicatedStatsOffset"]==1968,"Unverified player-stat field anchors.");
                 ulong address=Address(locator["address"]);var objectHeader=reader.Read(address,48);
                 Need(I32(objectHeader,8)>=0 && U64(objectHeader,40)==Address(locator["classAddress"])

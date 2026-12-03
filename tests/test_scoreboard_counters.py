@@ -60,6 +60,47 @@ class CounterLocatorTests(unittest.TestCase):
         with self.assertRaises(LuaError):
             self.module.schema()
 
+    def test_missing_getworld_uses_exact_native_world_in_outer_chain(self):
+        self.lua.execute('''
+          nativeWorld=object({GetAddress=function()return 10 end,
+            GetClass=function()return object({GetFullName=function()return 'Class /Script/Engine.World' end})end})
+          nativeLevel=object({GetAddress=function()return 600000 end,GetOuter=function()return nativeWorld end})
+          local original=player
+          player=object({GetWorld=function()return nil end,GetClass=function()return original:GetClass()end,
+            GetAddress=function()return original:GetAddress()end,GetFName=function()return original:GetFName()end,
+            GetOuter=function()return nativeLevel end})
+        ''')
+        locator=self.module.locator(self.lua.globals().player,self.lua.globals().nativeWorld)
+        self.assertEqual(locator.outerAddress,600000)
+        self.assertEqual(self.lua.globals().writes,0)
+        stale=self.lua.eval('object({GetAddress=function()return 11 end})')
+        with self.assertRaises(LuaError):
+            self.module.locator(self.lua.globals().player,stale)
+        self.lua.globals().mismatched=stale
+        self.lua.execute('''
+          local original=player
+          player=object({GetWorld=function()return mismatched end,GetClass=function()return original:GetClass()end,
+            GetAddress=function()return original:GetAddress()end,GetFName=function()return original:GetFName()end,
+            GetOuter=function()return nativeLevel end})
+        ''')
+        with self.assertRaises(LuaError):
+            self.module.locator(self.lua.globals().player,self.lua.globals().nativeWorld)
+
+    def test_outer_fallback_rejects_nonworld_and_cycles(self):
+        self.lua.execute('''
+          wrong=object({GetAddress=function()return 10 end,
+            GetClass=function()return object({GetFullName=function()return 'Class /Script/Engine.Actor' end})end})
+          local original=player
+          player=object({GetWorld=function()return nil end,GetClass=function()return original:GetClass()end,
+            GetAddress=function()return original:GetAddress()end,GetFName=function()return original:GetFName()end,
+            GetOuter=function()return wrong end})
+        ''')
+        with self.assertRaises(LuaError):
+            self.module.locator(self.lua.globals().player,self.lua.globals().wrong)
+        self.lua.execute('cycle=object({GetAddress=function()return 600000 end,GetOuter=function()return cycle end}); wrong=cycle')
+        with self.assertRaises(LuaError):
+            self.module.locator(self.lua.globals().player,self.lua.globals().world)
+
 
 if __name__ == '__main__':
     unittest.main()
