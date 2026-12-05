@@ -4,6 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace SGL.Core;
 
+public sealed record HostingGameDetails(string Mode, string Map, string Source)
+{
+    public static HostingGameDetails Unknown => new("", "", "");
+}
+
 /// <summary>Small, nonce-correlated reads on a separate channel from final scoreboard capture.</summary>
 public sealed class HostingGameReader(string? output = null)
 {

@@ -12,7 +12,7 @@ Expand **Configure rotation** to copy/delete presets, restore a built-in preset,
 
 ## Gamemode and Map
 
-Gamemode and Map are read-only game-derived labels. The local collector reads the current authoritative world's variant name and loaded map, including verified custom-map titles and the selected Arena Royale zone. Current authoritative logs provide a fallback when memory is unavailable. Unknown map titles stay unknown; the custom-map base world and Arena Royale parent world are never advertised as the actual arena.
+Gamemode and Map are read-only game-derived labels. The local collector reads the current authoritative world's variant name and loaded map, including verified custom-map titles and the selected Arena Royale zone. Memory is the only source for Hosting labels and announcement details. If it is unavailable or cannot be verified, labels stay unknown; game logs are not a fallback. Unknown map titles stay unknown; the custom-map base world and Arena Royale parent world are never advertised as the actual arena.
 
 An open Discord announcement updates automatically when verified game details change. Identical values do not generate another update. Temporary transitions with no known mode leave the existing card unchanged. A known mode with an unknown map removes the prior map rather than advertising stale information. Update failures use the existing request identities and retry delay. The spinner remains a local suggestion and never changes the announcement to a mode/map that has not loaded in game.
 

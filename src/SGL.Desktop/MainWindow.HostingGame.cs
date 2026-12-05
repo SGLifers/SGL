@@ -13,7 +13,7 @@ public partial class MainWindow
         hostingDetails=details;
         HostingDetectedMode.Text=details.Mode.Length>0?details.Mode:"Waiting for game";
         HostingDetectedMap.Text=details.Map.Length>0?details.Map:"Waiting for game";
-        HostingDetectedMode.ToolTip=HostingDetectedMap.ToolTip=details.Source=="log"?"Current authoritative game log":"Current game memory";
+        HostingDetectedMode.ToolTip=HostingDetectedMap.ToolTip="Current game memory";
         RefreshHostingLobbyButtons();
     }
 
@@ -33,7 +33,6 @@ public partial class MainWindow
                 catch(Exception error) when(error is IOException or InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException or FormatException or NullReferenceException) { }
                 var current=await Task.Run(()=>statisticsProbe.Read(root));
                 if(current?.ProcessId!=game.ProcessId || current?.StartedAt!=game.StartedAt) details=HostingGameDetails.Unknown;
-                else if(details.Mode.Length==0 && details.Map.Length==0) details=statisticsCollection?.CurrentGame??HostingGameDetails.Unknown;
             }
             if(statisticsClosed || modStore?.Root!=root) return;
             await SynchronizeHostingGameDetails(details);

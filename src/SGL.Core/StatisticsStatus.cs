@@ -7,11 +7,6 @@ using Microsoft.Data.Sqlite;
 
 namespace SGL.Core;
 
-public sealed record HostingGameDetails(string Mode, string Map, string Source)
-{
-    public static HostingGameDetails Unknown => new("", "", "");
-}
-
 public sealed record StatisticsActivity(string Phase, string Message);
 public sealed record StatisticsLastMatch(string Id, string Mode, string Map, string CaptureState, DateTimeOffset RecordedAt,
     string LogDelivery, string ScoreboardDelivery, string? CaptureIssue);

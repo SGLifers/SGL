@@ -7,7 +7,7 @@ Local preview version: **0.6.8**. This is not a published release.
 - Stats dependencies and the bundled collector install automatically after the game folder is found and Splitgate is closed. The pinned runtime and collector are committed in one backed-up transaction. Current installations are skipped; missing owned dependencies can be repaired. Unrecognized edits and unmanaged conflicts require review rather than being overwritten.
 - Automatic updates default on. Checks run at startup and every 30 minutes. A verified update waits for a closed game/lobby, stopped collection, saved edits and idle mod/library operations. Explicit opt-outs and a declined manual restart are respected.
 - Hosting collection status contains only Current match and Last match.
-- Map/mode inputs are replaced by read-only detected labels. A separate nonce/runtime-bound collector channel reads current authoritative game metadata periodically. It does not sample combat counters or compete for the postgame transport lock. The current authoritative log is a fallback.
+- Map/mode inputs are replaced by read-only detected labels. A separate nonce/runtime-bound collector channel reads current authoritative game metadata periodically. It does not sample combat counters or compete for the postgame transport lock. Memory is the only source for these labels; unavailable or unverifiable values stay unknown. Game logs continue to supply statistics, not Hosting metadata.
 - Existing Discord cards update when detected details change. Spins remain suggestions, and missing custom/arena titles do not inherit the previous map or the parent world name.
 - Lobby name/code remain manual. Their reliable native read paths have not been established.
 

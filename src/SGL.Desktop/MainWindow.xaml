@@ -23,7 +23,7 @@
                         </Grid>
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <StackPanel><TextBlock Text="Gamemode" Margin="0,0,0,5"/><TextBlock x:Name="HostingDetectedMode" Text="Waiting for game" Foreground="White" TextWrapping="Wrap" ToolTip="Read automatically from the current game; game logs are used when memory is unavailable."/></StackPanel>
+                            <StackPanel><TextBlock Text="Gamemode" Margin="0,0,0,5"/><TextBlock x:Name="HostingDetectedMode" Text="Waiting for game" Foreground="White" TextWrapping="Wrap" ToolTip="Read automatically from current game memory. Unavailable values remain unknown."/></StackPanel>
                             <StackPanel Grid.Column="2"><TextBlock Text="Map" Margin="0,0,0,5"/><TextBlock x:Name="HostingDetectedMap" Text="Waiting for game" Foreground="White" TextWrapping="Wrap" ToolTip="Read automatically from the loaded map. A custom map or Arena Royale parent world is not used as its friendly name."/></StackPanel>
                         </Grid>
                         <CheckBox x:Name="HostingCollectStats" Content="Collect stats" IsChecked="True" Margin="0,12,0,0" AutomationProperties.Name="Collect stats for this lobby" ToolTip="Collect game-log stats for this lobby. The stats collector and its dependencies are prepared automatically with Splitgate closed."/>

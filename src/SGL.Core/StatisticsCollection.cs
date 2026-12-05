@@ -20,8 +20,6 @@ public sealed class StatisticsCollection : IAsyncDisposable
     int deliveryCursor;
     bool uploadAuthorizationBlocked;
     StatisticsActivity activity = new("inactive", "Collection is not running.");
-    HostingGameDetails currentGame = HostingGameDetails.Unknown;
-    public HostingGameDetails CurrentGame => Volatile.Read(ref currentGame);
     public StatisticsActivity Activity => Volatile.Read(ref activity);
     void ActivityChanged(string phase, string text) { Volatile.Write(ref activity, new(phase, text)); status(text); }
     public static string DefaultLog => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PortalWars2", "Saved", "Logs", "PortalWars2.log");
@@ -164,12 +162,6 @@ public sealed class StatisticsCollection : IAsyncDisposable
                     if (source.Length == offset)
                         await scoreboards.TickAsync(current!, gameSession!, stop.Token);
                     var parser = current!.Checkpoint()["parser"];
-                    var activeMatch = parser?["match"];
-                    var families = activeMatch?["modes"]?.AsArray().Select(n => (string?)n).Where(n => n != null && n != "unknown").Distinct().ToArray() ?? [];
-                    string mapPath = (string?)activeMatch?["map"] ?? "";
-                    string liveMap = mapPath.Contains("Hangman", StringComparison.OrdinalIgnoreCase) || mapPath.Contains("WetOcean", StringComparison.OrdinalIgnoreCase) || mapPath.Contains("Wet_Ocean", StringComparison.OrdinalIgnoreCase) ? "" : mapPath.Length > 0 ? StatisticsStatus.Map(mapPath) : "";
-                    Volatile.Write(ref currentGame, activeMatch is null ? HostingGameDetails.Unknown
-                        : new(families.Length == 1 ? StatisticsStatus.Mode(families[0]!) : "", liveMap, "log"));
                     ActivityChanged(parser?["match"] is not null ? "collecting" : current.ScoreboardPending() is not null ? "capturing" : "waiting_match",
                         parser?["match"] is not null ? "Collecting the hosted match." : current.ScoreboardPending() is not null ? "Capturing the postgame scoreboard…" : "Waiting for the next authoritative game match.");
                 }
@@ -195,7 +187,6 @@ public sealed class StatisticsCollection : IAsyncDisposable
             current?.Dispose();
             source?.Dispose();
             owner?.Dispose();
-            Volatile.Write(ref currentGame, HostingGameDetails.Unknown);
             if (Activity.Phase != "faulted") ActivityChanged("inactive", "Collection stopped. Queued uploads resume with collection.");
         }
     }
