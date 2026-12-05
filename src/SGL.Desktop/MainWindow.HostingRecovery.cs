@@ -17,7 +17,7 @@ public partial class MainWindow
         {
             if(hostingOpenCode.Length==0 || hostingAnnouncementId==null){if(File.Exists(path))File.Delete(path);return;}
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            SGL.Core.Json.Atomic(path,new JsonObject{["announcementId"]=hostingAnnouncementId,["modeSource"]=HostingGamemodeSourceValue,["mapSource"]=HostingMapSourceValue,["collectStats"]=HostingCollectStats.IsChecked==true}.ToJsonString());
+            SGL.Core.Json.Atomic(path,new JsonObject{["announcementId"]=hostingAnnouncementId,["collectStats"]=HostingCollectStats.IsChecked==true}.ToJsonString());
         }
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){ }
     }
@@ -47,21 +47,18 @@ public partial class MainWindow
             bool same=(string?)saved["announcementId"]==(string?)lobby["announcementId"];
             if(hostingAnnouncementId!=(string?)lobby["announcementId"])StopStatistics();
             string mode=(string?)lobby["gamemode"]??"",map=(string?)lobby["map"]??"";
-            string Source(string field,string value)=>value.Length==0?"unset":same && (string?)saved[field]=="spingate"?"spingate":"custom";
             renderingHosting=true;
             try
             {
                 hostingOpenCode=(string)lobby["code"]!;hostingAnnouncementId=(string)lobby["announcementId"]!;
                 HostingLobbyCode.Text=hostingOpenCode;HostingLobbyName.Text=(string?)lobby["lobbyName"]??"";
-                HostingGamemodeSource.SelectedIndex=Source("modeSource",mode) switch{"spingate"=>1,"custom"=>2,_=>0};
-                HostingMapSource.SelectedIndex=Source("mapSource",map) switch{"spingate"=>1,"custom"=>2,_=>0};
-                HostingCustomGamemode.Text=mode;HostingLobbyMap.Text=map;
-                hostingResult=new HostingSpin(mode,map);RenderHostingRotation();
+                hostingPublishedDetails=new(mode,map,"announcement");
                 HostingCollectStats.IsChecked=same && (bool?)saved["collectStats"]==true;
             }
             finally {renderingHosting=false;}
+            if (HostingCollectStats.IsChecked==true) StartStatistics(actor,token);
             SaveHostingRecovery();
-            HostingAnnouncementStatus.Text="Open lobby restored from Discord service. Update details, Spin or Close Lobby to edit the same announcement.";
+            HostingAnnouncementStatus.Text="Open lobby restored. Game details update automatically; choose Close Lobby when finished.";
             _=RefreshStatisticsView();
         }
         catch(OperationCanceledException) when(cancel.IsCancellationRequested){ }

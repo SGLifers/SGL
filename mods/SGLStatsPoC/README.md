@@ -4,9 +4,11 @@ The Arena Royale extension reads the selected/current zone in the same postgame 
 
 Reads the host's existing Unreal scoreboard view model and saves a local JSON snapshot after a match. SGL integrates it with Collect stats and local combined match records. The Lua collector has no network code and does not modify game objects. Cloud-enabled SGL builds can submit a separate bounded display projection for supported modes; native object paths, raw game IDs and process diagnostics remain local. Existing game-log observations stay unchanged.
 
-For the app workflow, use **Settings → Install/update local scoreboard collector** with Splitgate closed, restart the game, then open a checked Collect stats lobby. **Open local match records** opens the account's combined JSON folder. Collection continues across matches and stops when hosting collection closes or the account changes. See the [preview guide](../../docs/scoreboard-local-preview.md). The standalone tools below remain available for diagnostics.
+For the app workflow, SGL automatically prepares the collector and pinned runtime while Splitgate is closed. Launch the game afterward, then open a checked Collect stats lobby. **Settings → Repair stats setup** is a fallback. **Open local match records** opens the account's combined JSON folder. Collection continues across matches and stops when hosting collection closes or the account changes. See the [preview guide](../../docs/scoreboard-local-preview.md). The standalone tools below remain available for diagnostics.
 
-## Install and use
+The separate hosting channel periodically reads current-world mode/map labels without reading scoreboards or combat counters. It is read-only and uses the same runtime/nonce checks; it does not create Discord announcements. Lobby name/code extraction remains unverified.
+
+## Standalone diagnostic install and use
 
 Requires Windows, an existing working UE4SS installation, and this repository (or the POC ZIP with its folder structure intact). The installer does not install UE4SS or change its DLL/settings. Close Splitgate, then run from the repository/package root:
 

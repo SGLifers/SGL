@@ -23,3 +23,10 @@ store.Configure("MapEditorBudgetMod", budget, budget.Text.Replace("10000", "1200
 store.Toggle("BotChatter", false); store.Toggle("MapEditorBudgetMod", false);
 if (store.Installed().Any(m => m.Enabled)) throw new Exception("Actual package toggle failed.");
 Console.WriteLine("Installed both real release packages, changed the budget and disabled both in a non-executable temporary fixture. No live game files changed.");
+
+string statsRoot=Path.Combine(fixture,"StatsOnly");Directory.CreateDirectory(statsRoot);
+File.WriteAllText(Path.Combine(statsRoot,GameInstallation.Executable),"Non-executable stats installation fixture");
+var statsStore=new ModStore(statsRoot,Path.Combine(fixture,"StatsData"),()=>false);
+await StatisticsSetup.EnsureAsync(statsStore,cache,Path.Combine(fixture,"StatsOutput"),prepareRuntime:()=>Task.FromResult(files));
+if (!statsStore.LocalScoreboardCurrent() || statsStore.Installed().Length!=0 || statsStore.Backups().Length!=1) throw new Exception("Real dependency automatic stats installation failed.");
+Console.WriteLine("Automatically installed real runtime dependencies and bundled stats collector in one backed-up fixture transaction, without enabling other mods.");

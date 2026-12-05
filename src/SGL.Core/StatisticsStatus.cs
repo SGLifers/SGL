@@ -7,6 +7,11 @@ using Microsoft.Data.Sqlite;
 
 namespace SGL.Core;
 
+public sealed record HostingGameDetails(string Mode, string Map, string Source)
+{
+    public static HostingGameDetails Unknown => new("", "", "");
+}
+
 public sealed record StatisticsActivity(string Phase, string Message);
 public sealed record StatisticsLastMatch(string Id, string Mode, string Map, string CaptureState, DateTimeOffset RecordedAt,
     string LogDelivery, string ScoreboardDelivery, string? CaptureIssue);
@@ -60,7 +65,7 @@ public static class StatisticsStatus
                     if (retries > 0 && !row.IsDBNull(1)) retry = DateTimeOffset.FromUnixTimeSeconds(row.GetInt64(1));
                 }
                 using var last = db.CreateCommand(); last.Transaction = tx;
-                last.CommandText = hasMatches ? "SELECT id,state,json_extract(body,'$.gameLog.mode.family'),COALESCE(json_extract(body,'$.scoreboard.capture.data.arena.name'),json_extract(body,'$.gameLog.map')),COALESCE(json_extract(body,'$.recordedAt'),json_extract(body,'$.scoreboard.capture.capturedAt')),json_extract(body,'$.scoreboard.reason') FROM local_matches ORDER BY rowid DESC LIMIT 1" : "SELECT NULL WHERE 0";
+                last.CommandText = hasMatches ? "SELECT id,state,COALESCE(json_extract(body,'$.scoreboard.capture.data.modeInfo.name'),json_extract(body,'$.gameLog.mode.family')),COALESCE(json_extract(body,'$.scoreboard.capture.data.customMap.name'),json_extract(body,'$.scoreboard.capture.data.arena.name'),json_extract(body,'$.gameLog.map')),COALESCE(json_extract(body,'$.recordedAt'),json_extract(body,'$.scoreboard.capture.capturedAt')),json_extract(body,'$.scoreboard.reason') FROM local_matches ORDER BY rowid DESC LIMIT 1" : "SELECT NULL WHERE 0";
                 StatisticsLastMatch? match = null;
                 using (var row = last.ExecuteReader()) if (row.Read())
                 {
@@ -116,7 +121,19 @@ public static class StatisticsStatus
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or FormatException)
         { return new("unreadable", "Collector status could not be verified", "Check the game folder and collector installation in Settings."); }
     }
-    public static string Mode(string value) => value switch { "tdm" => "Team Deathmatch", "deathmatch" => "Deathmatch", "koth" => "King of the Hill", "ffa" => "FFA Deathmatch", "takedown" => "Takedown", "arena_royale" => "Arena Royale", "multiteam_hotzone" => "Multi-team Hotzone", "domination" => "Domination", _ => "Unknown mode" };
+    public static string LastMatchDelivery(StatisticsLastMatch match)
+    {
+        if (match.LogDelivery == "needs_review" || match.ScoreboardDelivery == "needs_review") return "Awaiting review.";
+        if (match.LogDelivery == "rejected" || match.ScoreboardDelivery == "rejected") return "Upload rejected; local record kept.";
+        if (match.LogDelivery == "auth_blocked" || match.ScoreboardDelivery == "auth_blocked") return "Upload paused; sign in again.";
+        if (match.ScoreboardDelivery == "published") return "Published with player stats.";
+        if (match.CaptureState is "unavailable" or "rejected" or "cancelled")
+            return match.LogDelivery == "published" ? "Published without a scoreboard." : "Recorded; scoreboard unavailable.";
+        if (match.CaptureState is "pending" or "capturing") return "Capturing player stats…";
+        if (match.LogDelivery == "published" && match.ScoreboardDelivery == "not_queued") return "Published without a scoreboard.";
+        return "Uploading…";
+    }
+    public static string Mode(string value) => value switch { "tdm" => "Team Deathmatch", "deathmatch" => "Deathmatch", "koth" => "King of the Hill", "ffa" => "FFA Deathmatch", "takedown" => "Takedown", "arena_royale" => "Arena Royale", "multiteam_hotzone" => "Multi-team Hotzone", "domination" => "Domination", _ => string.IsNullOrWhiteSpace(value) || value == "unknown" ? "Unknown mode" : value };
     public static string Map(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return "Unknown map";

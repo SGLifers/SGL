@@ -1,6 +1,6 @@
 # Native statistics
 
-The postgame collector reads Assists, Shots fired, Hits, Precision hits, Reloads, Portals fired and Portals placed from the verified P2P game build. Normal statistics collection enables these reads; no pilot command-line option is needed. Collector `0.6.0-native-counters` adds existing-name resolution. Install/update it through Settings with Splitgate closed, then restart the game. The existing installer creates backups and receipts.
+The postgame collector reads Assists, Shots fired, Hits, Precision hits, Reloads, Portals fired and Portals placed from the verified P2P game build. Normal statistics collection enables these reads; no pilot command-line option is needed. Collector `0.7.0-hosting-context` retains existing-name resolution and adds a separate current-world hosting metadata channel. SGL prepares the collector and pinned runtime automatically with Splitgate closed, creating backups and receipts. Running-game changes wait for the game to close and apply on the next launch. Settings → Repair stats setup is a fallback.
 
 The read occurs once with the automatic authoritative postgame scoreboard. There are no new hooks, memory writes or continuous counter polling. Object identities, reflected layouts, sparse allocation state, stable reads and the executable fingerprint are validated before using the data.
 

@@ -20,6 +20,11 @@ local function schema(cls)
     return result
 end
 return function(command, config, request_id)
+    if command == 'hosting' then
+        local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/', '\\')
+        local dir=assert(source:match('^(.*\\)'))
+        return dofile(dir..'hosting.lua')()
+    end
     if command == 'names' then
         local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/', '\\')
         local dir=assert(source:match('^(.*\\)'))

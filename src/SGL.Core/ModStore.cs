@@ -81,6 +81,58 @@ public sealed class ModStore
         using var file = File.OpenRead(path);
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file));
     }
+    void StageRuntime(JsonObject state, Dictionary<string, byte[]>? runtime, Dictionary<string, byte[]?> changes, Dictionary<string, string?> observed)
+    {
+        if (runtime == null || !runtime.ContainsKey("dwmapi.dll") || !runtime.ContainsKey("ue4ss/UE4SS.dll")) throw new InvalidOperationException("Prepare the compatible UE4SS runtime first.");
+        var owned=state["runtime"]!.AsObject();
+        bool repair=owned.Count>0;
+        if (!repair && (Directory.Exists(Path.Combine(Root,"ue4ss")) || File.Exists(Path.Combine(Root,"dwmapi.dll"))))
+            throw new IOException("An existing unmanaged UE4SS installation needs review in Settings; it will not be overwritten automatically.");
+        if(repair)
+        {
+            if((string?)state["gameHash"]!=Hash(Path.Combine(Root,GameInstallation.Executable))) throw new IOException("Game executable changed; runtime compatibility needs review.");
+            foreach(var file in owned)
+            {
+                string? current=Hash(Target(file.Key));
+                if(current!=null && current!=(string?)file.Value) throw new IOException("Locally changed runtime file needs review: "+file.Key);
+            }
+        }
+        foreach(var file in runtime)
+        {
+            string? current=Hash(Target(file.Key));
+            if(repair && current!=null && (file.Key==ListPath || file.Key=="ue4ss/UE4SS-settings.ini")) continue;
+            if(repair && current!=null && owned[file.Key]==null) throw new IOException("Unmanaged runtime file would be overwritten: "+file.Key);
+            changes.Add(file.Key,file.Value);observed[file.Key]=current;
+        }
+        state["runtime"]=new JsonObject(runtime.Where(p=>p.Key!=ListPath && p.Key!="ue4ss/UE4SS-settings.ini").Select(p=>KeyValuePair.Create<string,JsonNode?>(p.Key,JsonValue.Create(Json.Hash(p.Value)))));
+        state["gameHash"]=Hash(Path.Combine(Root,GameInstallation.Executable));
+        state["runtimeVersion"]="UE4SS 4.0.0 + Splitgate-Mods 1.1.0 patches";
+    }
+    public bool StatisticsRuntimeReady
+    {
+        get
+        {
+            if(!File.Exists(Target("ue4ss/UE4SS.dll")) || !File.Exists(Target("dwmapi.dll"))
+                || !File.Exists(Target("ue4ss/UE4SS-settings.ini")) || !File.Exists(Target("ue4ss/Mods/shared/UEHelpers/UEHelpers.lua"))) return false;
+            var state=State();
+            if(state["runtime"]!.AsObject().Count==0) return true;
+            try { CheckRuntime(state); return true; } catch(IOException) { return false; }
+        }
+    }
+    public bool GameIsRunning => running();
+    byte[] ScoreboardBuild()
+    {
+        string exe = Path.Combine(Root, GameInstallation.Executable);
+        string version = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion ?? "";
+        return Encoding.UTF8.GetBytes("return {gameExecutableSha256='" + Hash(exe) + "',fileVersion='" + version.Replace("'", "").Replace("\r", "").Replace("\n", "") + "'}");
+    }
+    public bool LocalScoreboardCurrent()
+    {
+        if (!StatisticsRuntimeReady || !Enabled("SGLStatsPoC")) return false;
+        var incoming = StatisticsScoreboardMod.Files();
+        incoming.Add("ue4ss/Mods/SGLStatsPoC/Scripts/installed-build.lua", ScoreboardBuild());
+        return incoming.All(file => Hash(Target(file.Key)) == Json.Hash(file.Value));
+    }
     public string Install(ModBundle bundle, string id, Dictionary<string, byte[]>? runtime = null)
     {
         Closed();
@@ -90,15 +142,7 @@ public sealed class ModStore
         var changes = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
         var observed = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         bool first = state["runtime"]!.AsObject().Count == 0;
-        if (first)
-        {
-            if (runtime == null || !runtime.ContainsKey("dwmapi.dll") || !runtime.ContainsKey("ue4ss/UE4SS.dll")) throw new InvalidOperationException("Prepare the compatible UE4SS runtime first.");
-            if (Directory.Exists(Path.Combine(Root, "ue4ss")) || File.Exists(Path.Combine(Root, "dwmapi.dll"))) throw new IOException("An existing UE4SS installation was found. SGL will not overwrite it. Back it up and move it out of the game folder before using SGL's managed installation.");
-            foreach (var file in runtime) { Target(file.Key); changes.Add(file.Key, file.Value); observed[file.Key] = null; }
-            state["runtime"] = new JsonObject(runtime.Where(p => p.Key != ListPath && p.Key != "ue4ss/UE4SS-settings.ini").Select(p => KeyValuePair.Create<string, JsonNode?>(p.Key, JsonValue.Create(Json.Hash(p.Value)))));
-            state["gameHash"] = Hash(Path.Combine(Root, GameInstallation.Executable));
-            state["runtimeVersion"] = "UE4SS 4.0.0 + Splitgate-Mods 1.1.0 patches";
-        }
+        if (first) StageRuntime(state, runtime, changes, observed);
         else CheckRuntime(state);
         var previous = state["mods"]![id];
         if (previous != null && Mods.Newer((string)previous["version"]!, bundle.Release.Version)) throw new InvalidOperationException("An older catalog cannot downgrade this mod. Refresh the catalog first.");
@@ -150,10 +194,10 @@ public sealed class ModStore
     }
     public string InstallLocalScoreboard() => InstallLocalScoreboard(ScoreboardFileCapture.DefaultDirectory);
     // An explicit directory keeps installer checks isolated from the real user's data.
-    public string InstallLocalScoreboard(string outputDirectory)
+    public string InstallLocalScoreboard(string outputDirectory, Dictionary<string, byte[]>? runtime = null)
     {
         Closed();
-        if (!File.Exists(Target("ue4ss/UE4SS.dll"))) throw new IOException("Enable a supported community mod in Mods to install UE4SS first. Then install the local scoreboard collector.");
+        if (runtime == null && !File.Exists(Target("ue4ss/UE4SS.dll"))) throw new IOException("The compatible stats runtime must be prepared before installing the collector.");
         outputDirectory = Path.GetFullPath(outputDirectory);
         SafeAbsolute(outputDirectory);
         Directory.CreateDirectory(outputDirectory);
@@ -164,11 +208,11 @@ public sealed class ModStore
         var state = State();
         string expected = Hash(StatePath) ?? "";
         var incoming = StatisticsScoreboardMod.Files();
-        string exe = Path.Combine(Root, GameInstallation.Executable);
-        string version = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion ?? "";
-        incoming.Add("ue4ss/Mods/SGLStatsPoC/Scripts/installed-build.lua", Encoding.UTF8.GetBytes("return {gameExecutableSha256='" + Hash(exe) + "',fileVersion='" + version.Replace("'", "").Replace("\r", "").Replace("\n", "") + "'}"));
+        incoming.Add("ue4ss/Mods/SGLStatsPoC/Scripts/installed-build.lua", ScoreboardBuild());
         var changes = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
         var observed = new Dictionary<string,string?>(StringComparer.OrdinalIgnoreCase);
+        if (runtime != null) StageRuntime(state, runtime, changes, observed);
+        else if (state["runtime"]!.AsObject().Count > 0) CheckRuntime(state);
         var receipts = new JsonObject();
         foreach (var file in incoming)
         {
@@ -185,7 +229,8 @@ public sealed class ModStore
             receipts[file.Key] = Json.Hash(file.Value);
         }
         observed[ListPath] = Hash(Target(ListPath));
-        string list = File.Exists(Target(ListPath)) ? File.ReadAllText(Target(ListPath)) : "";
+        string list = changes.TryGetValue(ListPath, out var initial) && initial != null ? Encoding.UTF8.GetString(initial)
+            : File.Exists(Target(ListPath)) ? File.ReadAllText(Target(ListPath)) : "";
         changes[ListPath] = Encoding.UTF8.GetBytes(SetFlag(list, "SGLStatsPoC", true));
         state["scoreboardPreview"] = new JsonObject { ["version"] = StatisticsScoreboardMod.Version, ["files"] = receipts };
         return Commit(changes, state, expected, "Install/update local scoreboard collector", observed);

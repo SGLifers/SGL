@@ -19,17 +19,10 @@ public partial class MainWindow
     string? hostingSessionKey;
     string hostingOpenCode = "";
     string? hostingAnnouncementId;
-    string HostingGamemodeSourceValue => (string?)((ComboBoxItem?)HostingGamemodeSource.SelectedItem)?.Tag ?? "unset";
-    string HostingMapSourceValue => (string?)((ComboBoxItem?)HostingMapSource.SelectedItem)?.Tag ?? "unset";
-    string HostingMap => HostingAnnouncements.MapName(HostingMapSourceValue == "custom" ? HostingLobbyMap.Text : HostingMapSourceValue == "spingate" ? hostingResult?.Map ?? "" : "");
-    string HostingGamemode => HostingAnnouncements.Gamemode(HostingGamemodeSourceValue == "custom" ? HostingCustomGamemode.Text : HostingGamemodeSourceValue == "spingate" ? hostingResult?.Gamemode ?? "" : "");
-    void HostingGamemodeChanged(object sender, RoutedEventArgs e)
-    {
-        if (!hostingReady || renderingHosting) return;
-        hostingGeneration++; hostingAnnouncementRequest?.Cancel();
-        RefreshHostingLobbyButtons();
-        if (hostingOpenCode.Length > 0) HostingAnnouncementStatus.Text = HostingGamemodeSourceValue == "spingate" || HostingMapSourceValue == "spingate" ? "Spin updates fields set to SpinGate, or choose Update details." : "Choose Update details to apply this selection to the open lobby.";
-    }
+    HostingGameDetails hostingDetails = HostingGameDetails.Unknown;
+    HostingGameDetails hostingPublishedDetails = HostingGameDetails.Unknown;
+    string HostingMap => HostingAnnouncements.MapName(hostingDetails.Map);
+    string HostingGamemode => HostingAnnouncements.Gamemode(hostingDetails.Mode);
     bool hostingLobbyBusy;
     int hostingGeneration;
     readonly Dictionary<string, string> hostingRequestIds = [];
@@ -71,7 +64,7 @@ public partial class MainWindow
             hostingGeneration++; hostingAnnouncementRequest?.Cancel(); hostingAnnouncementRequest = null; hostingLobbyBusy = false;
             HostingLobbyCode.Clear();
             HostingLobbyName.Clear();
-            HostingGamemodeSource.SelectedIndex = HostingMapSource.SelectedIndex = 0; HostingCustomGamemode.Clear(); HostingLobbyMap.Clear();
+            hostingPublishedDetails=HostingGameDetails.Unknown;
         }
         HostingAccount.Text = actor == null ? "Not signed in" : "Signed in as " + (string?)session?["user"]?["displayName"];
         HostingSignInButton.Visibility = actor == null ? Visibility.Visible : Visibility.Collapsed;
@@ -108,10 +101,6 @@ public partial class MainWindow
         HostingCloseLobbyButton.IsEnabled = available;
         HostingUpdateGamemodeButton.Visibility = hostingOpenCode.Length > 0 && hostingAnnouncementId != null ? Visibility.Visible : Visibility.Collapsed;
         HostingUpdateGamemodeButton.IsEnabled = available && hostingOpenCode.Length > 0 && hostingAnnouncementId != null;
-        HostingGamemodeSource.IsEnabled = HostingMapSource.IsEnabled = !hostingLobbyBusy;
-        HostingCustomGamemode.IsReadOnly = HostingLobbyMap.IsReadOnly = hostingLobbyBusy;
-        HostingCustomGamemodePanel.Visibility = HostingGamemodeSourceValue == "custom" ? Visibility.Visible : Visibility.Collapsed;
-        HostingCustomMapPanel.Visibility = HostingMapSourceValue == "custom" ? Visibility.Visible : Visibility.Collapsed;
         HostingSpinButton.IsEnabled = !hostingLobbyBusy;
         HostingLobbyCode.IsReadOnly = HostingLobbyName.IsReadOnly = hostingLobbyBusy || hostingOpenCode != "";
     }
@@ -158,6 +147,7 @@ public partial class MainWindow
                     try { StartStatistics(actor, token); } catch { StatisticsStatus.Text = "Lobby announced. Stats could not start; check the game log location."; }
                 }
                 if (action == "update") hostingRequestIds.Remove(key);
+                hostingPublishedDetails=new(gamemode,map,"announcement");
                 HostingAnnouncementStatus.Text = action == "update" ? "Lobby details updated in Discord." : "Lobby open in Discord. Choose Close Lobby when you finish hosting.";
             }
             SaveHostingRecovery();
@@ -179,6 +169,7 @@ public partial class MainWindow
                 foreach (string old in hostingRequestIds.Keys.Where(k => k.StartsWith(actor + ":open:" + code + ":", StringComparison.Ordinal)).ToArray()) hostingRequestIds.Remove(old);
                 HostingAnnouncementStatus.Text += " Check Discord; you can edit the lobby details.";
             }
+            if (retry > 0) hostingGameRetry=DateTime.UtcNow.AddSeconds(Math.Max(15,retry));
             if (retry > 0) HostingAnnouncementStatus.Text += $" Wait {retry} seconds, then retry the same button.";
         }
         finally { if (ReferenceEquals(hostingAnnouncementRequest, cancel)) { hostingAnnouncementRequest = null; hostingLobbyBusy = false; RefreshHostingLobbyButtons(); } }
@@ -225,13 +216,14 @@ public partial class MainWindow
         }
     }
     async void HostingSpinClick(object sender, RoutedEventArgs e) => await SpinHosting();
-    async Task SpinHosting()
+    Task SpinHosting()
     {
-        if (hostingLobbyBusy) return;
+        if (hostingLobbyBusy) return Task.CompletedTask;
         try { hostingResult = hostingSpinner.Spin(CurrentHostingRotation); HostingSpinMode.Text = hostingResult.Gamemode; HostingSpinMap.Text = hostingResult.Map; CopyHostingModeButton.IsEnabled = CopyHostingMapButton.IsEnabled = true; HostingSpinStatus.Text = "Using " + string.Join(" + ", CurrentHostingRotation.Assignments[hostingResult.Gamemode]) + ". Spin again for another matchup.";
-            if ((HostingGamemodeSourceValue == "spingate" || HostingMapSourceValue == "spingate") && hostingOpenCode.Length > 0 && hostingAnnouncementId != null) await SendHostingAnnouncement("update");
+
         }
         catch (Exception error) { HostingSpinStatus.Text = error.Message; }
+        return Task.CompletedTask;
     }
     void CopyHostingMode(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(HostingRotation.CopyModeName(hostingResult.Gamemode)); });
     void CopyHostingMap(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(hostingResult.Map); });

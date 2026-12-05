@@ -47,6 +47,7 @@ public partial class MainWindow : Window
         InitializeContentNavigation();
         InitializeMods();
         InitializeHosting();
+        InitializeAutomaticUpdates();
         SizeChanged += (s, e) => ApplyPaneWidths();
         ModePanes.SizeChanged += (s, e) => ApplyPaneWidths();
         SettingsPanes.SizeChanged += (s, e) => ApplyPaneWidths();
@@ -533,33 +534,45 @@ public partial class MainWindow : Window
     void UpdatePreference(object s, RoutedEventArgs e)
     {
         if (!loading)
+        {
             SavePreferences();
+            nextAutomaticUpdate=DateTime.UtcNow;
+        }
     }
     async void CheckUpdates(object s, RoutedEventArgs e) => await CheckUpdate(true);
     async Task CheckUpdate(bool manual)
     {
+        if (checkingUpdates) return;
+        checkingUpdates=true;
         try
         {
             Status.Text = "Checking official releases…";
             var version = typeof(MainWindow).Assembly.GetName().Version!;
-            var update = await Updates.Download(version, Path.Combine(dataRoot, "Updates", Guid.NewGuid().ToString("N")), Updater.PublicKey);
+            var update = pendingAutomaticUpdate ?? await Updates.Download(version, Path.Combine(dataRoot, "Updates", Guid.NewGuid().ToString("N")), Updater.PublicKey);
+            nextAutomaticUpdate=DateTime.UtcNow.AddMinutes(30);
             if (update == null)
             {
                 Status.Text = "SGL is up to date.";
                 return;
             }
             Status.Text = "Verified update " + update.Value.Release.Version + " downloaded.";
-            if (dirty || invalid.Count > 0 || libraryBusy || modsBusy || modConfigDirty || hostingAnnouncementRequest != null)
+            pendingAutomaticUpdate=update;
+            if (!CanApplyAutomaticUpdate)
             {
-                Status.Text += " Save your changes and restart SGL to apply it.";
+                Status.Text += " It will apply automatically when the game and lobby are closed and your changes are saved.";
                 return;
             }
             if (manual && !Confirm("Install the verified update and restart SGL?"))
+            {
+                pendingAutomaticUpdate=null;nextAutomaticUpdate=DateTime.MaxValue;
+                Status.Text="Update deferred. Check again or restart SGL when ready.";
                 return;
+            }
             Updater.Begin(update.Value.Package, dataRoot);
             dirty = false;
             Application.Current.Shutdown();
         }
-        catch (Exception error) { Status.Text = "Update unavailable; continuing with the installed version. " + error.Message; }
+        catch (Exception error) { nextAutomaticUpdate=DateTime.UtcNow.AddMinutes(30); Status.Text = "Update unavailable; continuing with the installed version. " + error.Message; }
+        finally { checkingUpdates=false; }
     }
 }

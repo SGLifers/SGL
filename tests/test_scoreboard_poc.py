@@ -186,6 +186,15 @@ class ScoreboardTests(unittest.TestCase):
         self.assertEqual(report['requestId'],nonce)
         self.assertEqual(report['runtimeSession'],runtime)
         loop();self.assertEqual(self.lua.globals().reads,1)
+        self.assertEqual(json.loads(files['out\\status.json'])['hostingProtocol'], 1)
+        files['out\\hosting-request.txt']=f'hosting {nonce} stale-runtime';loop()
+        self.assertEqual(self.lua.globals().reads,1)
+        files['out\\hosting-request.txt']=f'hosting {nonce} {runtime}';loop()
+        hosting=json.loads(files[f'out\\hosting-{nonce}.json'])
+        self.assertEqual(hosting['command'],'hosting')
+        self.assertEqual(hosting['runtimeSession'],runtime)
+        self.assertEqual(files['out\\request.txt'],f'capture {nonce} {runtime}')
+        loop();self.assertEqual(self.lua.globals().reads,2)
 
     def test_worker_scans_live_boards_when_findallof_would_miss_them(self):
         world, post, common, obj, _ = self.fixture('Experience.Name.PostGame')

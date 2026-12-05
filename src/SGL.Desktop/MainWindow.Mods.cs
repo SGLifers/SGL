@@ -46,7 +46,7 @@ public partial class MainWindow
     void SetModGame(string folder)
     {
         var next = new ModStore(folder, dataRoot, modGameRunning);
-        modStore = next; ModGameFolder.Text = next.Root;
+        modStore = next; statisticsSetupCheckedRoot=null; ModGameFolder.Text = next.Root;
         var prefs = Preferences(); prefs["modGameFolder"] = next.Root;
         Json.Atomic(Path.Combine(dataRoot, "settings.json"), prefs.ToJsonString());
         RefreshModRows();

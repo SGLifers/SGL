@@ -4,27 +4,15 @@ SGL attaches the host's final scoreboard to the game-log match on this PC. With 
 
 ## Set up
 
-1. Close Splitgate. In SGL Settings, check **Splitgate game folder** points to your game's Win64 folder.
-2. A working UE4SS installation is required. SGL's Mods workspace can install the supported runtime when enabling a community mod. The scoreboard installer itself only installs Lua files and enables its registration; it does not replace runtime DLLs or change UE4SS settings.
-3. Under Settings, choose **Install/update local scoreboard collector**. SGL backs up affected files before installation and refuses to overwrite unrecognized local edits.
-4. Relaunch Splitgate. In Hosting, leave **Collect stats** checked and choose **Open Lobby**. A successful announcement arms collection for subsequent matches. The spinner and lobby announcement behavior are otherwise unchanged.
-5. Finish a hosted match and remain in postgame for a few seconds. Use **Settings → Open local match records** to view the combined JSON files.
-
-Collection continues for successive matches while the lobby's collection session remains active. Close Lobby stops collection immediately, even if the announcement cannot be closed online. Signing out or switching accounts also stops it. Opening a new checked lobby starts a fresh session; matches that finished before collection started are not captured retroactively.
-
-### First-install startup issue in 0.6.5
-
-The 0.6.5 app installer did not create `%LOCALAPPDATA%\SGL\ScoreboardPoC`. On a fresh PC, the Lua collector can fail to write its startup status and SGL then shows **Collector not loaded in this game session**, even after a restart. Create that folder in File Explorer, or run the following in PowerShell, then restart Splitgate:
-
-```powershell
-New-Item -ItemType Directory -Force -Path "$env:LOCALAPPDATA\SGL\ScoreboardPoC" | Out-Null
-```
-
-SGL 0.6.6 creates this folder automatically at app startup, repairing existing installations, and creates and checks it during collector installation. Update SGL, let the new app open, then restart Splitgate; no PowerShell command or collector reinstallation is needed for this folder issue. Existing captures and runtime status are preserved. If the warning remains after the update and restart, inspect `<Win64>\ue4ss\UE4SS.log` for the SGLStatsPoC startup error; a missing status alone does not identify every possible loading failure.
+1. Open SGL. It finds the game installation in Steam when there is one unambiguous installation; otherwise choose the correct game folder in Settings.
+2. Keep Splitgate closed while SGL automatically prepares the pinned UE4SS runtime and collector. It creates a backup, preserves unrelated mods, and refuses unrecognized edits. No other community mod is required. If the game is already running, setup waits until it closes.
+3. Launch Splitgate after setup finishes. Use Settings → Repair stats setup only if automatic setup reports an issue.
+4. In Hosting, leave Collect stats checked and choose Open Lobby. Collection waits for subsequent authoritative matches.
+5. Finish a match and remain in postgame briefly. Current/last-match status appears in Hosting; local records remain accessible from Settings.
 
 ## Files and association
 
-The Hosting tab's **Collection status** panel shows current collection activity, collector readiness, local upload receipts and the last recorded match. Inspecting status never requests a scoreboard or resubmits statistics. After an app restart, reconnecting the Discord announcement leaves collection paused; choose **Resume collection** to process queued uploads and collect subsequent matches. Matches already in progress are not imported. See [Hosting](hosting.md#statistics-collection).
+The Hosting tab's **Collection status** panel contains only current-match and last-match status. A remembered checked collection preference resumes subsequent-match collection after reconnecting the same cloud announcement; opt-outs remain off. Matches already in progress are not imported. Local records and repair controls remain in Settings. See [Hosting](hosting.md#statistics-collection).
 
 - Combined records: `%LOCALAPPDATA%\SGL\Statistics\<account hash>\Matches\<observation ID>.json`.
 - The SQLite journal alongside Matches retains the local records and the separate original upload outbox.

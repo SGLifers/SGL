@@ -3,7 +3,7 @@ namespace SGL.Core;
 
 public static class StatisticsScoreboardMod
 {
-    public const string Version = "0.6.0-native-counters";
+    public const string Version = "0.7.0-hosting-context";
     internal static readonly Dictionary<string,string> Legacy = new(StringComparer.OrdinalIgnoreCase)
     {
         ["arena.lua"] = "51D97D0264CE534E261E9254154CBE2E790445D5F2415234C9AF6E469DB6D3FC",
@@ -18,6 +18,12 @@ public static class StatisticsScoreboardMod
     {
         string hash = NormalizedHash(bytes);
         if (Legacy.TryGetValue(name, out string? legacy) && hash == legacy) return true;
+        var previous = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["main.lua"] = "FBDFFCE3D999213D5A02C8806470AF2DE27D0C9B2698862738868FE9CEF1B518",
+            ["worker.lua"] = "48BAA6DCACE6632F8EA8B78AC17936A72F7DA8FC3AC3D97137BD530FBA69E728"
+        };
+        if (previous.TryGetValue(name, out string? known) && hash == known) return true;
         // Audited readers from a1674b9, 58af4ab, 283c2e1 and 01057b1 were also
         // installed by local preview tooling before installation receipts existed.
         return name.Equals("scoreboard.lua", StringComparison.OrdinalIgnoreCase) && new[] {
@@ -30,7 +36,7 @@ public static class StatisticsScoreboardMod
     public static Dictionary<string,byte[]> Files()
     {
         var files = new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (string name in Legacy.Keys.Append("metadata.lua").Append("counters.lua").Append("counter_names.lua"))
+        foreach (string name in Legacy.Keys.Append("metadata.lua").Append("counters.lua").Append("counter_names.lua").Append("hosting.lua"))
         {
             using var input = typeof(StatisticsScoreboardMod).Assembly.GetManifestResourceStream("scoreboard." + name)
                 ?? throw new InvalidDataException("Bundled scoreboard collector is missing.");
