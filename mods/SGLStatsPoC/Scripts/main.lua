@@ -26,17 +26,17 @@ local function run(command, request_id)
             local worker = dofile(scripts .. 'worker.lua')
             return worker(command, config, request_id)
         end)
-        local report = {schemaVersion=1, protocolVersion=2, modVersion='0.7.0-hosting-context', hostingProtocol=1, counterNamesProtocol='native-context-names-v1', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
+        local report = {schemaVersion=1, protocolVersion=2, modVersion='0.7.1-hosting-world', hostingProtocol=1, counterNamesProtocol='native-context-names-v1', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
             capturedAt=os.date('!%Y-%m-%dT%H:%M:%SZ'), success=ok}
         if ok then report.data=result else report.error=tostring(result) end
         local filename = command .. '-' .. (request_id or (os.date('!%Y%m%d-%H%M%S') .. '-' .. sequence)) .. '.json'
         local saved, err = pcall(write, filename, report)
-        pcall(write, 'status.json', {ready=true, protocolVersion=2, modVersion='0.7.0-hosting-context', hostingProtocol=1, runtimeSession=runtime, lastCommand=command, success=ok, saved=saved, error=not saved and tostring(err) or nil})
+        pcall(write, 'status.json', {ready=true, protocolVersion=2, modVersion='0.7.1-hosting-world', hostingProtocol=1, runtimeSession=runtime, lastCommand=command, success=ok, saved=saved, error=not saved and tostring(err) or nil})
         print('[SGLStatsPoC] ' .. command .. ': ' .. tostring(ok) .. '\n')
         busy = false
     end)
 end
-write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='0.7.0-hosting-context', hostingProtocol=1, counterNamesProtocol='native-context-names-v1', localOnly=true})
+write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='0.7.1-hosting-world', hostingProtocol=1, counterNamesProtocol='native-context-names-v1', localOnly=true})
 -- Checking a tiny command file does not read player/scoreboard objects.
 LoopAsync(500, function()
     local f = io.open(config.output .. '\\request.txt', 'rb')
