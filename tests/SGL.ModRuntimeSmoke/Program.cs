@@ -10,6 +10,7 @@ Console.WriteLine("Prepared runtime files: " + files.Count);
 // anonymous GitHub API quota shared with other hosted runners.
 var pinnedFiles = Mods.ReadZip(File.ReadAllBytes(Path.Combine(cache, Mods.BootstrapHash.ToUpperInvariant() + ".zip")));
 var bundle = new ModBundle(new("v1.1.0", Mods.BootstrapUrl, Mods.BootstrapHash, Mods.Discover(pinnedFiles)), pinnedFiles);
+await RebornChecks.Run(files, bundle, cache);
 if (!bundle.Release.Mods.Any(m => m.Id == "BotChatter") || !bundle.Release.Mods.Any(m => m.Id == "MapEditorBudgetMod")) throw new Exception("Published catalog lost the initial mods.");
 string fixture = Path.Combine(Path.GetTempPath(), "SGL-real-mod-files-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(fixture);

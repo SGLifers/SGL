@@ -1,38 +1,45 @@
 # Mods
 
-The Mods workspace is available in SGL 0.5.0 and later.
+Reborn support is included in the SGL 0.6.8 preview. The public 0.6.7 app supports the earlier package layout only.
 
-1. Open **Mods** in the sidebar. SGL checks the latest stable [Splitgate-Mods release](https://github.com/Splitgate-Architects/Splitgate-Mods/releases/latest) at startup. **Refresh mods** checks again; the last verified release remains available offline.
-2. Choose the Splitgate installation. SGL detects a single Steam installation automatically; use **Find in Steam** or **Browse** for another copy. Select the game root or `PortalWars2/Binaries/Win64`, separately from CloudSave. The upstream mods target the P2P build.
-3. Close Splitgate, select **Bot Chatter** or **Map Editor Budget**, and click **Install & enable**. On the first installation SGL downloads UE4SS 4.0.0 and Splitgate-Mods 1.1.0's compatibility files. It verifies their pinned SHA-256 hashes, runs the pinned patcher in a temporary folder, verifies the patched DLL, then installs the prepared files. No Python installation is required. The helper is hidden and does not change system execution policy. Runtime debug consoles start disabled.
-4. Launch Splitgate. BotChatter is configured for host-only operation; its chat and bot names replicate to unmodified clients according to its authors. MapEditorBudgetMod changes the local Map Lab budget. Host/client requirements for future mods are not inferred from folder names.
+## Install and configure
 
-**Disable** updates `mods.txt` and removes that mod's `enabled.txt` marker. Both can enable a mod in UE4SS, so a single disabled flag is insufficient. Changes take effect at the next game launch. A configured mod may also have its own enabled option.
+1. Open **Mods**. SGL checks the latest stable [Splitgate-Mods release](https://github.com/Splitgate-Architects/Splitgate-Mods/releases/latest) at startup. **Refresh mods** checks again; the last verified release is cached for offline browsing.
+2. Select the game installation under **Settings → Splitgate game folder**. SGL detects a single Steam installation automatically. This is separate from the CloudSave folder.
+3. Close Splitgate, select a mod, and click **Install & enable**. SGL installs only the selected mod and its runtime/shared dependencies. Other new mods remain disabled, even when the upstream ZIP enables them by default.
+4. Select a JSON configuration in the mod details, edit it, then **Save configuration** with Splitgate closed. SGL backs up every save and rejects invalid JSON or an edit based on a stale file. Shared-core JSON settings, when supplied by the installed release, are listed with the mod's own configs.
+5. Launch Splitgate to apply the changes. **Mod guide** and **Commands & hotkeys** open the upstream references. Commands and reload keys depend on the installed release; the newest documentation may describe unreleased behavior.
 
-## Configuration and updates
+The catalog uses **published stable releases only**, never a moving repository snapshot. At the time of this integration the latest published archive is **Splitgate Reborn 2.0.0** with 16 modules. Upstream guides already describe a different 2.1.0 module set. SGL discovers that set when its release is published; it does not present unreleased mods as installable today.
 
-Select a configuration file, edit it, then **Save configuration** with Splitgate closed. BotChatter provides JSON settings, phrase pools and bot names. The budget mod returns a Lua table with a positive integer `BudgetLimit`; SGL validates this limited format without executing Lua. The game/mod may impose additional practical limits. Every configuration save creates a backup. Invalid JSON and stale edits are rejected.
+Reborn modules live under `ue4ss/SplitgateMods/<id>`, use the shared `sg2_core.lua` and `json.lua`, and are controlled by `ue4ss/SplitgateMods/mods.txt`. New module folders with `Scripts/main.lua` appear automatically. Stock UE4SS modules are excluded from discovery, known unsafe stock modules remain disabled, and `Keybinds : 1` stays last. The original `ue4ss/Mods` search root remains available for SGL's collector and existing mods.
 
-An update button appears when a newer release is available. Updates preserve JSON/config.lua files and enabled state. Locally edited script code blocks an overwrite. A changed game executable or managed runtime blocks enabling/updating until compatibility has been reviewed; disabling remains available. Updates are explicit and no new mod is automatically activated.
+## Native plugins and runtime
 
-## Discovery contract
+Reborn native sidecar DLLs are supported, including the published Better Bots, Better Music and Wall Run plugins. SGL verifies the release ZIP against its GitHub SHA-256 digest, normalizes the `Splitgate Reborn` wrapper (including Windows-created ZIP separators), validates every path and checks native plugins are Windows x64 DLLs. Mod installers, executables and PowerShell/batch helpers are rejected. The release's bundled `install_patch.bat` is never installed or executed.
 
-SGL reads the latest stable release metadata, requires a SHA-256 digest for its ZIP, verifies the download and discovers folders under `ue4ss/Mods/<id>/Scripts/main.lua` (case insensitive). New Lua mod folders following that structure appear without rebuilding SGL. Support directories without an entry point are excluded. A new mod's scope is shown as undeclared; check its documentation before hosting.
+Runtime compatibility remains pinned separately from discovery. The existing pinned UE4SS 4.0.0 bootstrap is prepared in staging on first install; Reborn's runtime is accepted only with the verified compatible DLL and proxy hashes. SGL installs the required layout/signature files and configures the additional mod folder, controlling list, EngineTick dispatch and OpenGL console renderer. Other console/preferences settings are retained. A future release requiring a different runtime needs an SGL compatibility update.
 
-Runtime compatibility is pinned independently of catalog discovery. Native DLL mods, custom installers, undeclared dependencies or a new UE4SS requirement need an updated integration. This version does not execute downloaded installers from newly discovered releases. Only the pinned bootstrap patcher is run, against staging files. The release digest protects download integrity; it is not an independent signature or a code review. Mod code comes from the selected community repository.
+The release digest verifies download integrity, not independent code review. Native mod code runs inside the game when enabled; SGL's package/fixture tests do not establish every mod's gameplay compatibility.
 
-## Backups and existing installations
+## Updates and migration
 
-Mod receipts and backups are separate from CloudSave backups, under `%LOCALAPPDATA%/SGL/Mods/<installation-key>/Backups`. Use **Open mod backups** to locate them. Each backup records the before/after hashes and original bytes for the files changed by that operation, including the installation receipt.
+**Update** installs the selected module and updates the shared core and other installed Reborn modules together to avoid mixing core API versions. Existing enabled/disabled choices and JSON/config.lua files are retained; missing default keys are left to the mod's own config loader. Locally edited script/native code blocks an overwrite. New mods remain opt-in.
 
-Choose an operation in **Mod backups** and click **Restore selected mod backup**. Restore newer operations first. SGL checks that files still match that operation's result, creates a safety backup, then restores the previous files. Restore refuses to overwrite later or external edits. An initial-install restore removes only the managed files that installation added. A failed transaction is rolled back; if an external change prevents rollback, its journal records `recovery-needed` and SGL reports the backup location.
+For SGL-managed older installations, matching legacy mod IDs move from `ue4ss/Mods` to `ue4ss/SplitgateMods` while preserving their JSON settings. Original configs are retained, and duplicate old entry points/enable markers are removed in the backed-up transaction. Installing **Lab Budget** translates the original **Map Editor Budget** `BudgetLimit` into `budget_limit`, then disables the old mod. In later releases, merged host modules and Bot Chatter are retired when their replacements are installed. Reborn modules absent from a newer catalog are disabled with an explanation; their files and personal data remain available. SGL does not enable replacement mods without a selection.
 
-SGL refuses to overwrite an unmanaged `ue4ss` directory or `dwmapi.dll`. Back up and move that installation out before migrating to SGL. Existing unrelated files, including wall-running `version.dll`, are preserved; coexistence of mods still needs gameplay testing. Keep SGL.exe in its own extracted folder, outside the game's DLL directory. Do not remove SGL's Mods data before disabling/removing its game-side installation.
+The combined activation list preserves the existing SGL statistics collector. Repairing/updating that collector subsequently uses the active controlling list, so it remains enabled after Reborn installation. Shared-core updates and mod changes do not modify CloudSave maps or gamemodes. Generated music packs, maps, camera bookmarks, histories and other user files not owned by a release are left alone.
+
+SGL refuses to overwrite an unmanaged runtime or locally changed managed runtime files. Back up that installation and review/migrate it separately. Unrelated files such as `version.dll` are retained. Keep SGL itself outside the game DLL folder.
+
+## Backups and recovery
+
+Receipts and operation backups live under `%LOCALAPPDATA%/SGL/Mods/<installation-key>/Backups`, separately from CloudSave backups. **Open mod backups** opens this location.
+
+Select a completed operation under **Mod backups** and choose **Restore selected mod backup**. Restore newer operations first. SGL checks the files' after-hashes, creates a safety backup, and restores the original bytes and receipt. A Reborn migration restore also restores the prior loader settings, flags and legacy code. Later/external edits block replacement. Failed transactions roll back; a conflicting external change is recorded as `recovery-needed` with its backup location.
 
 ## Verification
 
-Core checks use temporary game-folder fixtures and fake network responses. Desktop checks exercise discovery, offline fallback, configuration editing, updates, toggles and narrow layout. The runtime smoke check downloads the pinned archives, patches in staging, installs both real mod packages into a non-executable fixture and verifies configuration/toggling. It never loads a game DLL. Real P2P gameplay compatibility still needs host testing.
+Core and desktop checks cover release discovery, offline browsing, the two package layouts, native headers, path protection, configuration editing and action availability. The runtime smoke check uses the verified published 2.0.0 archive in non-executable fixture installations. It verifies fresh native-mod installation, opt-in activation, legacy JSON/budget migration, collector coexistence, shared-core updates, rollback, stale/local edits, incompatible runtimes and running-game/write-failure guards. No mod DLL is loaded by these checks. Live gameplay validation remains separate.
 
-Sources: [Splitgate-Mods](https://github.com/Splitgate-Architects/Splitgate-Mods), [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS), [Architects UE4SS fork](https://github.com/Splitgate-Architects/RE-UE4SS).
-
-Game installation controls are under **Settings → Splitgate game folder**. **Find in Steam** reads Steam’s library records and selects the game’s Win64 folder when exactly one installation is found; otherwise use Browse. It does not launch, install or download Splitgate. Mods, Maps and Gamemodes display a reminder to close Splitgate before applying changes.
+Sources: [Getting Started](https://github.com/Splitgate-Architects/Splitgate-Mods/blob/master/docs/Getting-Started.md), [Mods Guide](https://github.com/Splitgate-Architects/Splitgate-Mods/blob/master/docs/Mods-Guide.md), [Commands & Hotkeys](https://github.com/Splitgate-Architects/Splitgate-Mods/blob/master/docs/Commands.md), [Mod Development](https://github.com/Splitgate-Architects/Splitgate-Mods/blob/master/docs/Mod-Development.md), [AI Workflow](https://github.com/Splitgate-Architects/Splitgate-Mods/blob/master/docs/AI-Workflow.md).

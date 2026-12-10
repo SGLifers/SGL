@@ -41,9 +41,42 @@ static class ModChecks
         foreach (string path in new[] { "../outside.lua", "ue4ss/Mods/../evil.lua", "C:/evil.lua", "/absolute.lua", "ue4ss\\Mods\\evil.lua", "ue4ss/Mods/CON.lua", "ue4ss/Mods/bad./main.lua" })
             Reject(() => Mods.ReadZip(Zip(new() { [path] = [1] })), "Accepted unsafe ZIP path: " + path);
         Reject(() => Mods.ReadZip(Zip(new() { ["same.lua"] = [1], ["SAME.lua"] = [2] })), "Accepted case-insensitive duplicate archive paths");
+        var rebornFiles = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Splitgate Reborn/ue4ss/SplitgateMods/LabBudget/Scripts/main.lua"] = Bytes("-- reborn"),
+            ["Splitgate Reborn/ue4ss/SplitgateMods/LabBudget/config.json"] = Bytes("{\"budget_limit\":10000}"),
+            ["Splitgate Reborn/ue4ss/SplitgateMods/shared/sg2_core.lua"] = Bytes("-- core"),
+            ["Splitgate Reborn/ue4ss/SplitgateMods/shared/json.lua"] = Bytes("-- json"),
+            ["Splitgate Reborn/ue4ss/SplitgateMods/NewCommunityMod/Scripts/main.lua"] = Bytes("-- future"),
+            ["Splitgate Reborn/ue4ss/SplitgateMods/NewCommunityMod/maps/.gitkeep"] = [],
+            ["Splitgate Reborn/ue4ss/Mods/CheatManagerEnablerMod/Scripts/main.lua"] = Bytes("-- stock must not be offered")
+        };
+        var normalized = Mods.ReadZip(Zip(rebornFiles));
+        check(Mods.Discover(normalized).Select(m => m.Id).Order().SequenceEqual(new[] { "LabBudget", "NewCommunityMod" }), "Reborn discovery missed new mods or offered stock UE4SS mods");
+        check(normalized.ContainsKey(Mods.RebornRoot + "NewCommunityMod/maps/.gitkeep"), "Reborn wrapper or placeholder normalization failed");
+        check(Mods.ReadZip(Zip(new() { ["Splitgate Reborn\\ue4ss\\SplitgateMods\\Test\\Scripts\\main.lua"] = [1] })).ContainsKey(Mods.RebornRoot + "Test/Scripts/main.lua"), "Windows-created Reborn ZIP paths were not normalized");
+        Reject(() => Mods.ReadZip(Zip(new() { ["Splitgate Reborn\\..\\escape.lua"] = [1] })), "Windows Reborn ZIP path bypassed traversal protection");
+        Reject(() => Mods.ReadZip(Zip(new() { ["Splitgate Reborn/../escape.lua"] = [1] })), "Reborn wrapper bypassed ZIP traversal guard");
+        Reject(() => Mods.ReadZip(Zip(new() { ["Splitgate Reborn/same.lua"] = [1], ["same.lua"] = [2] })), "Wrapper normalization accepted conflicting paths");
+        string rebornUrl = "https://github.com/" + Mods.Repository + "/releases/download/v2.0.0/Splitgate-Reborn-v2.0.0.zip";
+        var reborn = new ModBundle(new("v2.0.0", rebornUrl, new string('a', 64), Mods.Discover(normalized)), normalized);
+        check(Mods.ModFiles(reborn, "LabBudget").Count == 2, "Reborn selection crossed mod boundaries");
+        byte[] dll = new byte[128]; dll[0] = (byte)'M'; dll[1] = (byte)'Z'; BitConverter.GetBytes(64).CopyTo(dll,60);
+        BitConverter.GetBytes(0x4550).CopyTo(dll,64); BitConverter.GetBytes((ushort)0x8664).CopyTo(dll,68);
+        BitConverter.GetBytes((ushort)0x2000).CopyTo(dll,86); BitConverter.GetBytes((ushort)0x20b).CopyTo(dll,88);
+        normalized[Mods.RebornRoot + "NewCommunityMod/plugin.dll"] = dll;
+        check(Mods.ModFiles(reborn, "NewCommunityMod").Count == 3, "Reborn native x64 plugin was not supported");
+        dll[68] = 0;
+        Reject(() => Mods.ModFiles(reborn, "NewCommunityMod"), "A wrong-architecture native DLL was accepted");
+        normalized.Remove(Mods.RebornRoot + "NewCommunityMod/plugin.dll");
+        normalized[Mods.RebornRoot + "NewCommunityMod/install.ps1"] = Bytes("untrusted installer");
+        Reject(() => Mods.ModFiles(reborn, "NewCommunityMod"), "A Reborn mod installer was accepted");
         string Metadata(string hash, string url = Mods.BootstrapUrl) => new JsonObject { ["tag_name"] = "v1.1.0", ["draft"] = false, ["prerelease"] = false, ["assets"] = new JsonArray(new JsonObject { ["name"] = "Splitgate-Mods.zip", ["browser_download_url"] = url, ["digest"] = "sha256:" + hash }) }.ToJsonString();
         Reject(() => Mods.ReleaseMetadata(Metadata(Mods.BootstrapHash, "https://evil.example/mods.zip")), "Foreign release source accepted");
         Reject(() => Mods.ReleaseMetadata(Metadata("bad")), "Missing digest accepted");
+        string rebornMetadata = new JsonObject { ["tag_name"] = "v2.0.0", ["assets"] = new JsonArray(new JsonObject { ["name"] = "Splitgate-Reborn-v2.0.0.zip", ["browser_download_url"] = rebornUrl, ["digest"] = "sha256:" + new string('a', 64) }) }.ToJsonString();
+        check(Mods.ReleaseMetadata(rebornMetadata).Url == rebornUrl, "Published Reborn asset naming was rejected");
+        Reject(() => Mods.ReleaseMetadata(rebornMetadata.Replace("v2.0.0.zip", "v2.1.0.zip")), "A differently versioned Reborn filename was accepted");
         Reject(() => Mods.ReleaseMetadata(Metadata(Mods.BootstrapHash).Replace("v1.1.0\",\"draft", "v2.0.0\",\"draft")), "Release/asset mismatch accepted");
         byte[] package = Zip(files);
         using var handler = new Transport(Metadata(Json.Hash(package)), package);

@@ -3,10 +3,10 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 namespace SGL.Core;
 
-public sealed record InstalledMod(string Id, string Version, bool Enabled);
+public sealed record InstalledMod(string Id, string Version, bool Enabled, string? DisabledReason = null);
 public sealed record ModConfiguration(string Path, string Text, string Hash);
 
-public sealed class ModStore
+public sealed partial class ModStore
 {
     const string ListPath = "ue4ss/Mods/mods.txt";
     readonly Func<bool> running;
@@ -32,7 +32,7 @@ public sealed class ModStore
     string Target(string relative)
     {
         if (relative != "dwmapi.dll" && !relative.StartsWith("ue4ss/", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Path is outside the managed mod installation.");
-        if (relative.Split('/').Any(p => !Maps.ValidId(p))) throw new InvalidDataException("Invalid mod file path.");
+        if (relative.Split('/').Any(p => !Maps.ValidId(p) && p != ".gitkeep")) throw new InvalidDataException("Invalid mod file path.");
         string path = GameStore.Inside(Root, relative);
         SafeAbsolute(path);
         return path;
@@ -49,12 +49,13 @@ public sealed class ModStore
     public bool RuntimeInstalled => State()["runtime"]!.AsObject().Count > 0;
     public InstalledMod[] Installed()
     {
-        return State()["mods"]!.AsObject().Select(p => new InstalledMod(p.Key, (string)p.Value!["version"]!, Enabled(p.Key))).OrderBy(p => p.Id).ToArray();
+        return State()["mods"]!.AsObject().Select(p => new InstalledMod(p.Key, (string)p.Value!["version"]!, Enabled(p.Key), (string?)p.Value!["disabledReason"])).OrderBy(p => p.Id).ToArray();
     }
     public bool Enabled(string id)
     {
         if (!Mods.ValidId(id)) throw new InvalidDataException("Invalid mod identity.");
-        return File.Exists(Target("ue4ss/Mods/" + id + "/enabled.txt")) || (File.Exists(Target(ListPath)) && File.ReadAllLines(Target(ListPath)).Any(l => Regex.IsMatch(l, @"^\s*" + Regex.Escape(id) + @"\s*:\s*1\s*(?:;.*)?$", RegexOptions.IgnoreCase)));
+        string list = ActiveListPath;
+        return File.Exists(Path.Combine(ModDirectory(id), "enabled.txt")) || (File.Exists(Target(list)) && File.ReadAllLines(Target(list)).Any(l => Regex.IsMatch(l, @"^\s*" + Regex.Escape(id) + @"\s*:\s*1\s*(?:;.*)?$", RegexOptions.IgnoreCase)));
     }
     static string SetFlag(string text, string id, bool enabled)
     {
@@ -100,11 +101,11 @@ public sealed class ModStore
         foreach(var file in runtime)
         {
             string? current=Hash(Target(file.Key));
-            if(repair && current!=null && (file.Key==ListPath || file.Key=="ue4ss/UE4SS-settings.ini")) continue;
+            if(repair && current!=null && (file.Key==ListPath || file.Key==RebornListPath || file.Key=="ue4ss/UE4SS-settings.ini")) continue;
             if(repair && current!=null && owned[file.Key]==null) throw new IOException("Unmanaged runtime file would be overwritten: "+file.Key);
             changes.Add(file.Key,file.Value);observed[file.Key]=current;
         }
-        state["runtime"]=new JsonObject(runtime.Where(p=>p.Key!=ListPath && p.Key!="ue4ss/UE4SS-settings.ini").Select(p=>KeyValuePair.Create<string,JsonNode?>(p.Key,JsonValue.Create(Json.Hash(p.Value)))));
+        state["runtime"]=new JsonObject(runtime.Where(p=>p.Key!=ListPath && p.Key!=RebornListPath && p.Key!="ue4ss/UE4SS-settings.ini").Select(p=>KeyValuePair.Create<string,JsonNode?>(p.Key,JsonValue.Create(Json.Hash(p.Value)))));
         state["gameHash"]=Hash(Path.Combine(Root,GameInstallation.Executable));
         state["runtimeVersion"]="UE4SS 4.0.0 + Splitgate-Mods 1.1.0 patches";
     }
@@ -136,6 +137,7 @@ public sealed class ModStore
     public string Install(ModBundle bundle, string id, Dictionary<string, byte[]>? runtime = null)
     {
         Closed();
+        if (Mods.IsReborn(bundle)) return InstallReborn(bundle, id, runtime);
         var incoming = Mods.ModFiles(bundle, id);
         var state = State();
         string expectedState = Hash(StatePath) ?? "";
@@ -171,10 +173,11 @@ public sealed class ModStore
             }
         string marker = "ue4ss/Mods/" + id + "/enabled.txt";
         observed[marker] = Hash(Target(marker)); changes[marker] = null;
-        byte[]? listBytes = changes.TryGetValue(ListPath, out var initial) ? initial : File.Exists(Target(ListPath)) ? File.ReadAllBytes(Target(ListPath)) : null;
+        string listPath = ActiveListPath;
+        byte[]? listBytes = changes.TryGetValue(listPath, out var initial) ? initial : File.Exists(Target(listPath)) ? File.ReadAllBytes(Target(listPath)) : null;
         string list = listBytes == null ? "" : Encoding.UTF8.GetString(listBytes);
-        if (!first) observed[ListPath] = listBytes == null ? null : Json.Hash(listBytes);
-        changes[ListPath] = Encoding.UTF8.GetBytes(SetFlag(list, id, enabled));
+        if (!first) observed[listPath] = listBytes == null ? null : Json.Hash(listBytes);
+        changes[listPath] = Encoding.UTF8.GetBytes(SetFlag(list, id, enabled));
         state["mods"]![id] = new JsonObject { ["version"] = bundle.Release.Version, ["source"] = bundle.Release.Download, ["releaseHash"] = bundle.Release.Sha256, ["files"] = receipts };
         return Commit(changes, state, expectedState, (previous == null ? "Install " : "Update ") + id, observed);
     }
@@ -184,13 +187,15 @@ public sealed class ModStore
         var state = State();
         string expected = Hash(StatePath) ?? "";
         if (!Mods.ValidId(id) || state["mods"]![id] == null) throw new InvalidOperationException("Install this mod with SGL first.");
+        if (enabled && (string?)state["mods"]![id]!["disabledReason"] is string reason) throw new InvalidOperationException(reason);
         if (enabled) CheckRuntime(state);
-        if (enabled && !File.Exists(Target("ue4ss/Mods/" + id + "/Scripts/main.lua"))) throw new IOException("The mod entry point is missing. Reinstall it first.");
-        byte[]? listBytes = File.Exists(Target(ListPath)) ? File.ReadAllBytes(Target(ListPath)) : null;
+        if (enabled && !File.Exists(Path.Combine(ModDirectory(id), "Scripts/main.lua"))) throw new IOException("The mod entry point is missing. Reinstall it first.");
+        string listPath = ActiveListPath;
+        byte[]? listBytes = File.Exists(Target(listPath)) ? File.ReadAllBytes(Target(listPath)) : null;
         string text = listBytes == null ? "" : Encoding.UTF8.GetString(listBytes);
-        string marker = "ue4ss/Mods/" + id + "/enabled.txt";
-        return Commit(new(StringComparer.OrdinalIgnoreCase) { [ListPath] = Encoding.UTF8.GetBytes(SetFlag(text, id, enabled)), [marker] = null }, state, expected, (enabled ? "Enable " : "Disable ") + id,
-            new(StringComparer.OrdinalIgnoreCase) { [ListPath] = listBytes == null ? null : Json.Hash(listBytes), [marker] = Hash(Target(marker)) });
+        string marker = Path.GetRelativePath(Root, Path.Combine(ModDirectory(id), "enabled.txt")).Replace('\\', '/');
+        return Commit(new(StringComparer.OrdinalIgnoreCase) { [listPath] = Encoding.UTF8.GetBytes(SetFlag(text, id, enabled)), [marker] = null }, state, expected, (enabled ? "Enable " : "Disable ") + id,
+            new(StringComparer.OrdinalIgnoreCase) { [listPath] = listBytes == null ? null : Json.Hash(listBytes), [marker] = Hash(Target(marker)) });
     }
     public string InstallLocalScoreboard() => InstallLocalScoreboard(ScoreboardFileCapture.DefaultDirectory);
     // An explicit directory keeps installer checks isolated from the real user's data.
@@ -228,30 +233,39 @@ public sealed class ModStore
             changes[file.Key] = file.Value;
             receipts[file.Key] = Json.Hash(file.Value);
         }
-        observed[ListPath] = Hash(Target(ListPath));
-        string list = changes.TryGetValue(ListPath, out var initial) && initial != null ? Encoding.UTF8.GetString(initial)
-            : File.Exists(Target(ListPath)) ? File.ReadAllText(Target(ListPath)) : "";
-        changes[ListPath] = Encoding.UTF8.GetBytes(SetFlag(list, "SGLStatsPoC", true));
+        string listPath = ActiveListPath;
+        observed[listPath] = Hash(Target(listPath));
+        string list = changes.TryGetValue(listPath, out var initial) && initial != null ? Encoding.UTF8.GetString(initial)
+            : File.Exists(Target(listPath)) ? File.ReadAllText(Target(listPath)) : "";
+        changes[listPath] = Encoding.UTF8.GetBytes(SetFlag(list, "SGLStatsPoC", true));
         state["scoreboardPreview"] = new JsonObject { ["version"] = StatisticsScoreboardMod.Version, ["files"] = receipts };
         return Commit(changes, state, expected, "Install/update local scoreboard collector", observed);
     }
     public ModConfiguration[] Configurations(string id)
     {
         if (!Mods.ValidId(id)) throw new InvalidDataException("Invalid mod identity.");
-        var files = State()["mods"]?[id]?["files"]?.AsObject();
-        return files?.Where(p => Mods.ConfigurationFile(p.Key) && (p.Key.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || id == "MapEditorBudgetMod") && File.Exists(Target(p.Key))).Select(p =>
+        var state = State();
+        var files = state["mods"]?[id]?["files"]?.AsObject();
+        if (files == null) return [];
+        var configurations = files.AsEnumerable();
+        if (files.Any(p => p.Key.StartsWith(Mods.RebornRoot, StringComparison.OrdinalIgnoreCase)) && state["rebornCore"]?["files"] is JsonObject shared)
+            configurations = configurations.Concat(shared);
+        return configurations.Where(p => Mods.ConfigurationFile(p.Key) && (p.Key.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || id == "MapEditorBudgetMod") && File.Exists(Target(p.Key))).DistinctBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p =>
         {
             byte[] bytes = File.ReadAllBytes(Target(p.Key));
             if (bytes.Length > 1_000_000) throw new InvalidDataException("Mod configuration exceeds 1 MB.");
             return new ModConfiguration(p.Key, Encoding.UTF8.GetString(bytes), Json.Hash(bytes));
-        }).OrderBy(p => p.Path).ToArray() ?? [];
+        }).OrderBy(p => p.Path).ToArray();
     }
     public string Configure(string id, ModConfiguration expected, string text)
     {
         Closed();
         var state = State();
         string receiptHash = Hash(StatePath) ?? "";
-        if (state["mods"]?[id]?["files"]?[expected.Path] == null || !Mods.ConfigurationFile(expected.Path)) throw new InvalidDataException("Configuration is not managed by this mod.");
+        bool shared = expected.Path.StartsWith(Mods.RebornRoot + "shared/", StringComparison.OrdinalIgnoreCase)
+            && state["mods"]?[id]?["files"]?.AsObject().Any(f => f.Key.StartsWith(Mods.RebornRoot, StringComparison.OrdinalIgnoreCase)) == true
+            && state["rebornCore"]?["files"]?[expected.Path] != null;
+        if ((!shared && state["mods"]?[id]?["files"]?[expected.Path] == null) || !Mods.ConfigurationFile(expected.Path)) throw new InvalidDataException("Configuration is not managed by this mod.");
         if (Hash(Target(expected.Path)) != expected.Hash) throw new IOException("This configuration changed outside SGL. Reload it before saving.");
         if (Encoding.UTF8.GetByteCount(text) > 1_000_000) throw new InvalidDataException("Mod configuration exceeds 1 MB.");
         if (expected.Path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
@@ -266,7 +280,8 @@ public sealed class ModStore
             if (id != "MapEditorBudgetMod" || !Regex.IsMatch(text, @"\A\s*(?:--[^\r\n]*(?:\r?\n|\z)\s*)*return\s*\{\s*(?:--[^\r\n]*\r?\n\s*)*BudgetLimit\s*=\s*[1-9][0-9]{0,6}\s*,?\s*\}\s*\z")) throw new InvalidDataException("Budget configuration must return a table with BudgetLimit between 1 and 9999999.");
         }
         byte[] bytes = Encoding.UTF8.GetBytes(text);
-        state["mods"]![id]!["files"]![expected.Path] = Json.Hash(bytes);
+        if (shared) state["rebornCore"]!["files"]![expected.Path] = Json.Hash(bytes);
+        else state["mods"]![id]!["files"]![expected.Path] = Json.Hash(bytes);
         return Commit(new(StringComparer.OrdinalIgnoreCase) { [expected.Path] = bytes }, state, receiptHash, "Configure " + id, new(StringComparer.OrdinalIgnoreCase) { [expected.Path] = expected.Hash });
     }
     static void Write(string path, byte[]? bytes)

@@ -12,7 +12,7 @@ public partial class MainWindow
     sealed record ModRow(CommunityMod Mod, InstalledMod? Local, string? Latest)
     {
         public string Name => Mod.Name;
-        public string Status => Local == null ? "Available · " + Latest : (Local.Enabled ? "Enabled" : "Disabled") + " · " + Local.Version + (Latest != null && Mods.Newer(Latest, Local.Version) ? " · Update available" : "");
+        public string Status => Local == null ? "Available · " + Latest : Local.DisabledReason ?? ((Local.Enabled ? "Enabled" : "Disabled") + " · " + Local.Version + (Latest != null && Mods.Newer(Latest, Local.Version) ? " · Update available" : ""));
     }
     ModBundle? modBundle;
     ModStore? modStore;
@@ -126,7 +126,7 @@ public partial class MainWindow
         ModDescription.Text = row?.Mod.Description ?? "Community mods are downloaded from Splitgate Architects releases.";
         ModScope.Text = row?.Mod.Scope ?? "";
         ModRuntimeStatus.Text = modStore == null ? "Choose the game folder to enable mods." : modStore.RuntimeInstalled
-            ? "Managed UE4SS 4.0.0 installed. Backups are kept separately from game saves."
+            ? "Managed UE4SS installed. Reborn shared components and installed Reborn mods update together; configurations are kept."
             : "Enabling the first mod installs compatible UE4SS automatically. Existing version.dll files are preserved.";
         modConfigLoading = true;
         try
@@ -155,7 +155,7 @@ public partial class MainWindow
         var row = ModList.SelectedItem as ModRow;
         bool available = !modsBusy && modStore != null && row != null;
         EnableModButton.Content = row?.Local == null ? "Install & enable" : "Enable";
-        EnableModButton.IsEnabled = available && !modConfigDirty && row?.Local?.Enabled != true && (row?.Local != null || row?.Latest != null);
+        EnableModButton.IsEnabled = available && !modConfigDirty && row?.Local?.DisabledReason == null && row?.Local?.Enabled != true && (row?.Local != null || row?.Latest != null);
         DisableModButton.IsEnabled = available && !modConfigDirty && row?.Local?.Enabled == true;
         UpdateModButton.IsEnabled = available && !modConfigDirty && row?.Local != null && row.Latest != null && Mods.Newer(row.Latest, row.Local.Version);
         SaveModConfigButton.IsEnabled = available && modConfigDirty && openedModConfiguration != null;
@@ -190,7 +190,7 @@ public partial class MainWindow
         string id = selectedMod; var bundle = modBundle;
         await ModOperation(async target =>
         {
-            ModsStatus.Text = target.RuntimeInstalled ? "Installing mod update; preserving configurations…" : "Preparing verified UE4SS and Splitgate compatibility patches…";
+            ModsStatus.Text = target.RuntimeInstalled ? "Installing selected mod and shared dependencies; preserving configurations…" : "Preparing verified UE4SS and Splitgate compatibility patches…";
             var runtime = target.RuntimeInstalled ? null : await ModRuntime.Prepare(ModCache, handler: modsTransport);
             return await Task.Run(() => target.Install(bundle, id, runtime));
         });
@@ -209,7 +209,7 @@ public partial class MainWindow
     void LoadModConfiguration(ModConfiguration config)
     {
         modConfigLoading = true; openedModConfiguration = config; ModConfigText.Text = config.Text; modConfigDirty = false;
-        ModConfigHint.Text = selectedMod == "MapEditorBudgetMod" ? "Change BudgetLimit in the returned table. The mod supports F7 reload; SGL saves with the game closed." : "Edit JSON values, phrase lists or bot names. Configuration changes are backed up before saving.";
+        ModConfigHint.Text = selectedMod == "MapEditorBudgetMod" ? "Change BudgetLimit in the returned table. The mod supports F7 reload; SGL saves with the game closed." : "Edit JSON settings here with Splitgate closed. Changes are backed up. Reborn commands and hotkeys depend on the installed release; see the mod guide.";
         modConfigLoading = false; UpdateModButtons();
     }
     void ModConfigSelected(object sender, SelectionChangedEventArgs e)
@@ -235,13 +235,14 @@ public partial class MainWindow
         if (ModBackups.SelectedItem is ModBackupChoice backup && CanLeaveModConfiguration() && Confirm("Restore this mod operation? Restore newer operations first. A safety backup is created, and changed files are never overwritten."))
             await ModOperation(store => Task.Run(() => store.Restore(backup.Path)));
     }
-    void OpenModsDocs(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://github.com/" + Mods.Repository) { UseShellExecute = true });
+    void OpenModsDocs(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://github.com/" + Mods.Repository + "/blob/master/docs/Mods-Guide.md") { UseShellExecute = true });
+    void OpenModCommands(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://github.com/" + Mods.Repository + "/blob/master/docs/Commands.md") { UseShellExecute = true });
     void OpenModBackups(object sender, RoutedEventArgs e) => Run(() => { if (modStore != null && Directory.Exists(modStore.BackupDirectory)) Process.Start(new ProcessStartInfo(modStore.BackupDirectory) { UseShellExecute = true }); });
     void OpenModFolder(object sender, RoutedEventArgs e) => Run(() =>
     {
         if (modStore != null && selectedMod != null)
         {
-            string path = GameStore.Inside(modStore.Root, "ue4ss/Mods/" + selectedMod);
+            string path = modStore.ModDirectory(selectedMod);
             if (Directory.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
     });

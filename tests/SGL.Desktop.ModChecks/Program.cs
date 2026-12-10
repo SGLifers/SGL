@@ -111,7 +111,18 @@ static class DesktopChecks
         handler.Offline = true;
         await (Task)Call(window, "DiscoverMods")!;
         Check(Named<TextBlock>(window, "ModsStatus").Text.StartsWith("Offline catalog"), "Failed refresh lost offline browsing");
-        Named<TextBox>(window, "ModSearch").Clear(); list.SelectedIndex = 0;
+        handler.Offline = false; handler.Version = "v2.0.0"; handler.Files.Clear();
+        handler.Files[Mods.RebornRoot + "shared/sg2_core.lua"] = Bytes("-- shared core fixture");
+        handler.Files[Mods.RebornRoot + "shared/json.lua"] = Bytes("-- shared json fixture");
+        foreach (string id in new[] { "BetterBots", "LabBudget", "WallRun", "NewRebornMod" })
+            handler.Files[Mods.RebornRoot + id + "/Scripts/main.lua"] = Bytes("-- Reborn UI fixture");
+        Named<TextBox>(window, "ModSearch").Clear();
+        await (Task)Call(window, "DiscoverMods")!;
+        Check(list.Items.Count == 5 && Named<TextBlock>(window, "ModsStatus").Text.Contains("4 mods · v2.0.0"), "Reborn discovery lost native package layout or legacy installed mods");
+        list.SelectedIndex = 0;
+        Check(Named<TextBlock>(window, "ModTitle").Text == "Better Bots" && Named<Button>(window, "EnableModButton").IsEnabled
+            && Named<TextBlock>(window, "ModScope").Text.Contains("Host only"), "Reborn install action or scope missing");
+        Check(mods.Descendants().Any(n => (string?)n.Attribute("Content") == "Commands & hotkeys"), "Reborn command reference link missing");
         var root = (FrameworkElement)window.Content; window.Content = null;
         var render = new Border { Child = root, Background = (Brush)new BrushConverter().ConvertFromString("#10152B")! };
         System.Windows.Documents.TextElement.SetForeground(render, Brushes.White);
@@ -145,7 +156,8 @@ static class DesktopChecks
                 using var output = entry.Open(); output.Write(p.Value);
             }
             byte[] bytes = stream.ToArray();
-            var metadata = new JsonObject { ["tag_name"] = Version, ["assets"] = new JsonArray(new JsonObject { ["name"] = "Splitgate-Mods.zip", ["digest"] = "sha256:" + Json.Hash(bytes), ["browser_download_url"] = Mods.BootstrapUrl.Replace("v1.1.0", Version) }) };
+            string filename = Files.Keys.Any(p => p.StartsWith(Mods.RebornRoot)) ? "Splitgate-Reborn-" + Version + ".zip" : "Splitgate-Mods.zip";
+            var metadata = new JsonObject { ["tag_name"] = Version, ["assets"] = new JsonArray(new JsonObject { ["name"] = filename, ["digest"] = "sha256:" + Json.Hash(bytes), ["browser_download_url"] = "https://github.com/" + Mods.Repository + "/releases/download/" + Version + "/" + filename }) };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = request.RequestUri!.AbsoluteUri == Mods.Latest ? new StringContent(metadata.ToJsonString()) : new ByteArrayContent(bytes) });
         }
     }
