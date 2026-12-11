@@ -155,6 +155,13 @@ class HostControlTests(unittest.TestCase):
         self.lua.execute('ctx.lobby=nil')
         self.assertEqual(self.run_action('start',body=self.lua.globals().input,nonce='c'*32)['status'],'rejected')
 
+    def test_ffa_lobby_includes_its_native_team_as_a_return_destination(self):
+        self.lua.execute("lobbyContext();lobbyVM.Teams=array({});lobbyVM.FFATeam=object('Team /Fixture.FFA',{TeamID={TeamID=7},Players=array({remoteLP,hostLP})})")
+        s=self.snapshot()
+        self.assertEqual(next(t for t in s['teams']if t['id']==7)['name'],'FFA')
+        self.assertEqual(len(s['players']),2)
+        self.assertEqual(self.run_action('team','LobbyPlayer /Fixture.Remote','7')['status'],'requested')
+
     def test_visibility_commits_only_in_same_lobby_and_never_during_match(self):
         self.assertEqual(self.run_action('visibility',value='2')['status'],'rejected')
         self.lua.execute('lobbyContext()')

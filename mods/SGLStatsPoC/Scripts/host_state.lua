@@ -91,22 +91,27 @@ function M.roster(c)
  local vm=M.get(c.subsystem,'GameLobbyVM')
  local teams,teamObjects,players,objects={},{},{},{}
  local seen={}
- local function addTeam(t,spectator)
+ local function addTeam(t,spectator,fallback)
   if not M.live(t) then return end
   local id=M.team(t);if not id then return end
   assert(not seen[id],'Duplicate native team IDs');seen[id]=true
   local name=M.text(M.get(t,'TeamName'),120)
   if #name==0 then name=M.text(M.get(t,'DisplayName'),120)end
-  if #name==0 then name=spectator and 'Spectators' or ('Team '..tostring(id))end
+  if #name==0 then name=fallback or (spectator and 'Spectators' or ('Team '..tostring(id)))end
   teams[#teams+1]={id=id,name=name,isSpectator=spectator};teamObjects[id]=t
  end
  for _,t in ipairs(M.array(M.get(vm,'Teams'),24))do addTeam(t,false)end
  local spec=M.get(vm,'Spectators');addTeam(spec,true)
+ local ffa=M.get(vm,'FFATeam')
+ if M.live(ffa)then local id=M.team(ffa);if id and not seen[id]then addTeam(ffa,false,'FFA')end end
  if M.kind(c)=='lobby' then
   local all={}
   for id,t in pairs(teamObjects)do all[#all+1]={id=id,object=t}end
-  local ffa=M.get(vm,'FFATeam')
-  if M.live(ffa)then local id=M.team(ffa);if id and not teamObjects[id]then all[#all+1]={id=id,object=ffa}end end
+  if M.live(ffa)then
+   local id=M.team(ffa);local present=false
+   for _,group in ipairs(all)do if same(group.object,ffa)then present=true end end
+   if id and not present then all[#all+1]={id=id,object=ffa}end
+  end
   for _,group in ipairs(all)do
    for _,p in ipairs(M.array(M.get(group.object,'Players'),64))do
     if M.live(p)then
