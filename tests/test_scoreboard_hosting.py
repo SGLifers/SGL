@@ -125,6 +125,29 @@ class HostingReadTests(unittest.TestCase):
         self.assertEqual(result['source'],'current_game_instance')
         self.assertNotIn('modeInfo',result)
 
+    def test_local_player_game_state_resolves_world_when_lua_getworld_is_missing(self):
+        self.hosted_lobby()
+        self.lua.execute('''
+          local state
+          gameWorld=object({AuthorityGameMode=object({}),GetFullName=function()return 'World /MAP_Eden/Eden_Main.Eden_Main' end})
+          state=object({GetAddress=function()return 500 end,GetOuter=function()return object({GetOuter=function()return gameWorld end})end})
+          gameWorld=object({GameState=state,AuthorityGameMode=object({}),GetFullName=function()return 'World /MAP_Eden/Eden_Main.Eden_Main' end})
+          local original=instance
+          instance=object({GetAddress=function()return 100 end,GetFullName=function()return original:GetFullName()end,
+            GetWorld=function()error('GetWorld not reflected')end,LocalPlayers=original.LocalPlayers})
+          function StaticFindObject(path)
+            assert(path=='/Script/Engine.Default__GameplayStatics')
+            return object({GetGameState=function(self,context)assert(context==localPlayer);return state end})
+          end
+          current=nil
+        ''')
+        self.lua.globals().dofile=lambda path:self.lua.eval("function(world)assert(world==gameWorld);return {modeInfo={name='Gun Game'}} end")
+        result=json.loads(self.encoder.encode(self.read()))
+        self.assertEqual(result['worldSource'],'local_player_game_state')
+        self.assertEqual(result['modeInfo']['name'],'Gun Game')
+        self.assertEqual(result['world'],'World /MAP_Eden/Eden_Main.Eden_Main')
+        self.assertEqual(result['lobby']['code'],'ABC123')
+
     def test_does_not_reuse_wrong_player_leader_or_foreign_match_lobby(self):
         for change in [
             'localPlayer=object({GetAddress=function()return 999 end})',
