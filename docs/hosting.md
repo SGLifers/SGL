@@ -22,7 +22,7 @@ Lobby name and code are also read automatically from your current custom lobby. 
 
 The Hosting tab includes **Game controls**, using SGL's bundled bridge. A separate SGA installation is not needed. SGL installs the bridge automatically when Splitgate is closed; restart the game after a collector update. Controls become available only for your own hosted lobby and supported game build.
 
-- **Start match**, **Restart match** and **End match** call the game's native host controls. Restart/end require confirmation and stop the current stats collection before the action; interrupted matches do not become completed results. Collection rearms for the next match when previously enabled.
+- **Start match**, **Restart match** and **End match** call the game's native host controls. Restart/end require confirmation and stop the current stats collection before the action; interrupted matches do not become completed results. When collection was enabled, SGL arms a new session at the log tail before sending the action so a fast restart's next-match boundary is not missed. If rearming fails, the game request is not sent.
 - **Public / Private** changes visibility from the custom lobby. Close any in-game lobby-settings screen first. Visibility is read back from the game rather than assumed to have changed.
 - **Set bots / Disable bots** controls the live bot controller where the mode supports it. The input is the target bot count; the displayed count comes from the game.
 - Select a player to **Move to team**, **Kick** or **Ban**. Team choices use the actual native teams. Spectator moves are supported in the custom lobby; moving a player between teams during a match respawns them.

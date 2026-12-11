@@ -22,6 +22,7 @@ public partial class MainWindow
     HostBan[] hostBans=[];
     CancellationTokenSource? hostControlCancel;
     Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>? hostControlTransport=null;
+    Func<string,string,CancellationToken,Task>? hostControlStatsArm=null;
     HostingBanStore HostBanStore=>new(dataRoot);
     static string HostContextKey(HostControlState state)=>state.RuntimeSession+"\n"+state.Instance+"\n"+state.State+"\n"+state.Code;
     void InitializeHostControls()
@@ -156,6 +157,9 @@ public partial class MainWindow
             {
                 if(resume)StopStatistics();
                 await statisticsStopping;
+                // Subscribe at the current log tail before a fast native restart
+                // can emit the next match boundary. Never resume the old match.
+                if(resume)await (hostControlStatsArm??ArmHostControlStatistics)(actor,code,cancel.Token);
             }
             HostControlStatus.Text="Sending game request…";
             var send=hostControlTransport??hostControlClient.Execute;
@@ -174,6 +178,24 @@ public partial class MainWindow
             }
             hostingGameReadAfter=DateTime.MinValue;RefreshHostControlButtons();
         }
+    }
+    async Task ArmHostControlStatistics(string actor,string code,CancellationToken cancel)
+    {
+        if(statisticsClosed || actor!=hostingActor || code!=hostingOpenCode || code.Length==0 || hostingLobbyBusy || HostingCollectStats.IsChecked!=true)
+            throw new InvalidOperationException("Hosting changed. Refresh before ending or restarting the match.");
+        var session=Session(LibraryRoot).Load();
+        if((string?)session?["token"] is not string token)throw new InvalidOperationException("Sign in again before restarting with stats collection enabled.");
+        StartStatistics(actor,token);
+        var collection=statisticsCollection!;
+        var deadline=DateTime.UtcNow.AddSeconds(4);
+        while(ReferenceEquals(statisticsCollection,collection) && DateTime.UtcNow<deadline)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if(collection.Activity.Phase is "waiting_match" or "collecting")return;
+            if(collection.Activity.Phase is "faulted" or "inactive")break;
+            await Task.Delay(50,cancel);
+        }
+        throw new InvalidOperationException("Stats collection could not rearm. The match-control request was not sent; check collection status.");
     }
     async Task EnforceHostBans()
     {

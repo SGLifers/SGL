@@ -38,7 +38,7 @@ Sources: [shared native access](https://github.com/Splitgate-Architects/Splitgat
 
 Bans require a stable account ID and are local to the host. Never read the problematic `FUniqueNetIdRepl` as an unverified native struct, or persist a name-only ban. A bounded, current-process join-log reader can establish an EOS ID only from genuine server login records, excluding chat and query-string spoofing; ambiguous/truncated-name collisions stay unavailable. Raw IDs/logs must not be uploaded by this feature. Explain enforcement scope in the UI.
 
-Before an end/restart action, stop and await the active stats collector so the current match becomes interrupted rather than a fabricated completed result. Rearm for a genuinely new match if collection was enabled. Kick/ban and team operations must keep exact-target and local-host protections, and must never select a different player because a row moved or a display name collided.
+Before an end/restart action, stop and await the active stats collector so the current match becomes interrupted rather than a fabricated completed result. When collection was enabled, rearm a new session at the current log tail before dispatching the native action; otherwise a fast restart can emit the next match boundary before SGL subscribes. A rearm failure withholds the game action. Kick/ban and team operations keep exact-target and local-host protections and never select a different player because a row moved or a display name collided.
 
 ## Validation and current limits
 

@@ -73,6 +73,18 @@ static class HostingDesktopChecks
         pending=(Task)Call(w,"RunHostControl","end","","","")!;await Task.Delay(20);
         Check(sends==1,"End reached the game before pending stats shutdown completed");
         stopping.SetResult();await pending;Check(sends==2,"End request was not sent after stats shutdown");
+        Set(w,"statisticsCollection",new StatisticsCollection(Path.GetTempPath(),"fixture-actor","fixture-token","","fixture.log",_=>{}));
+        var preparing=new TaskCompletionSource();var armed=new TaskCompletionSource();
+        Set(w,"hostControlStatsArm",(Func<string,string,CancellationToken,Task>)((actor,code,cancel)=>
+        {
+            Check(typeof(MainWindow).GetField("statisticsCollection",Flags)!.GetValue(w)==null,"New stats collection was prepared before the old session stopped");
+            preparing.SetResult();return armed.Task;
+        }));
+        pending=(Task)Call(w,"RunHostControl","restart","","","")!;
+        await preparing.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Check(sends==2,"Fast restart reached the game before the next-match subscription was armed");
+        armed.SetResult();await pending;Check(sends==3,"Armed restart was not sent");
+        Set(w,"hostControlStatsArm",null);
         Set(w,"hostControlTransport",null);
         var lobby=state with {Phase="lobby",State="",Actions=["start","visibility","team","kick"]};
         Call(w,"ApplyHostControls",lobby);
