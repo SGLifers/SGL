@@ -40,6 +40,29 @@ static class NativeProjectionChecks
     }
     public static void Run()
     {
+        var gun=Fixture();var gunEntries=gun["rows"]![0]!["entries"]!.AsArray();
+        foreach(var entry in gunEntries)
+        {
+            entry!["context"]![2]!["valueName"]="PortalWarsGameVariant:GV_GunGame_FFA_Default";
+            entry["context"]![3]!["valueName"]="VariantCategory.Arena.GunGame";
+        }
+        var kill=gunEntries[0]!.DeepClone();kill["stat"]="GameStats.Player.Kills";kill["value"]=1;
+        for(int i=1;i<=25;i++)
+        {
+            var weaponKill=kill.DeepClone();weaponKill["context"]![6]!["valueName"]="loadoutitem:"+i.ToString("x32");gunEntries.Add(weaponKill);
+        }
+        var gunWire=StatisticsNativeCounters.ProjectRow(gun,"row-0",false,0)!;
+        Check(gunWire["weapons"]!.AsArray().Sum(w=>(long?)w!["counts"]!["kills"]??0)==25,
+            "Gun Game preserves 25 verified kills across 25 disjoint weapon contexts");
+        gunEntries.Add(gunEntries[^1]!.DeepClone());
+        Check(StatisticsNativeCounters.ProjectRow(gun,"row-0",false,0)==null,"duplicate Gun Game weapon kills cannot inflate totals");
+        gunEntries.RemoveAt(gunEntries.Count-1);gunEntries[^1]!["context"]![4]!["valueName"]="GF1047MapData:MapData_Core";
+        Check(StatisticsNativeCounters.ProjectRow(gun,"row-0",false,0)==null,"Gun Game kills cannot mix different match contexts");
+        var unrelated=Fixture();kill=unrelated["rows"]![0]!["entries"]![0]!.DeepClone();kill["stat"]="GameStats.Player.Kills";
+        unrelated["rows"]![0]!["entries"]!.AsArray().Add(kill);
+        var unrelatedWire=StatisticsNativeCounters.ProjectRow(unrelated,"row-0",false,0)!;
+        Check(unrelatedWire["weapons"]![0]!["counts"]!.AsObject().Count==7 && !unrelatedWire.ToJsonString().Contains("\"kills\""),
+            "unverified modes retain original counters without native kill fallback");
         var arena=Fixture();
         foreach(var entry in arena["rows"]![0]!["entries"]!.AsArray())
         {

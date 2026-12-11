@@ -17,7 +17,7 @@ public static partial class StatisticsNativeCounters
 {
     public const string Profile = "p2p-native-counters-v1";
     public static readonly string[] Tags = ["GameStats.Player.Assists", "GameStats.Player.ShotsFired", "GameStats.Player.Hits",
-        "GameStats.Player.PrecisionHits", "GameStats.Player.Reloads", "GameStats.Player.PortalsFired", "GameStats.Player.PortalsPlaced"];
+        "GameStats.Player.PrecisionHits", "GameStats.Player.Reloads", "GameStats.Player.PortalsFired", "GameStats.Player.PortalsPlaced", "GameStats.Player.Kills"];
     const int StoreOffset = 1648, EntryStride = 104, ValueOffset = 88, MaxSlots = 1024;
     static ulong U64(byte[] b, int offset) => BinaryPrimitives.ReadUInt64LittleEndian(b.AsSpan(offset,8));
     static uint U32(byte[] b, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(offset,4));
@@ -74,7 +74,9 @@ public static partial class StatisticsNativeCounters
             string? name=(string?)tag?["name"];uint index=Index(tag?["index"]);
             Need(name is not null && Tags.Contains(name) && index>0 && tags.TryAdd(index,name),"Invalid native counter tag dictionary.");
         }
-        Need(tags.Count==Tags.Length && tags.Values.Distinct().Count()==Tags.Length,"Native counter tag dictionary is incomplete.");
+        // Kills extends the original seven-tag schema. Older collectors can
+        // continue supplying those counters until the game is restarted.
+        Need(Tags[..^1].All(tags.Values.Contains) && tags.Values.Distinct().Count()==tags.Count,"Native counter tag dictionary is incomplete.");
         ulong property=Address(schema["contextPropertyAddress"]);
         var meta=reader.Read(property,168);
         Need(I32(meta,56)==80 && I32(meta,76)==8 && I32(meta,136)==8 && I32(meta,140)==16 && I32(meta,144)==20 && I32(meta,148)==24,

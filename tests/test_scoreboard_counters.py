@@ -44,7 +44,7 @@ class CounterLocatorTests(unittest.TestCase):
 
     def test_resolves_only_existing_counter_names_and_does_not_modify_objects(self):
         schema = self.module.schema()
-        self.assertEqual(len(schema.tags), 7)
+        self.assertEqual(len(schema.tags), 8)
         self.assertEqual(schema.profile, 'p2p-native-counters-v1')
         locator = self.module.locator(self.lua.globals().player, self.lua.globals().world)
         self.assertEqual(locator.playerTagsOffset, 1464)
@@ -59,6 +59,14 @@ class CounterLocatorTests(unittest.TestCase):
         self.lua.globals().contextOffset = 16
         with self.assertRaises(LuaError):
             self.module.schema()
+
+    def test_optional_kill_tag_does_not_disable_older_counters(self):
+        self.lua.execute('''local existing=FName
+          function FName(name,find)
+            if name=='GameStats.Player.Kills' then return {ToString=function()return 'None' end} end
+            return existing(name,find)
+          end''')
+        self.assertEqual(len(self.module.schema().tags),7)
 
     def test_missing_getworld_uses_exact_native_world_in_outer_chain(self):
         self.lua.execute('''

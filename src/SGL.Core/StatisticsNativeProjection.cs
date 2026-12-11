@@ -11,7 +11,7 @@ public static partial class StatisticsNativeCounters
         ["GameStats.Player.Assists"]="assists",["GameStats.Player.ShotsFired"]="shotsFired",
         ["GameStats.Player.Hits"]="hits",["GameStats.Player.PrecisionHits"]="precisionHits",
         ["GameStats.Player.Reloads"]="reloads",["GameStats.Player.PortalsFired"]="portalsFired",
-        ["GameStats.Player.PortalsPlaced"]="portalsPlaced"
+        ["GameStats.Player.PortalsPlaced"]="portalsPlaced",["GameStats.Player.Kills"]="kills"
     };
     static readonly Dictionary<string,string> ContextFields=new() {
         ["GameStatsContext.Player.Team"]="team",["GameStatsContext.Player.Platform"]="platform",
@@ -68,8 +68,6 @@ public static partial class StatisticsNativeCounters
             {
                 Need(CounterFields.TryGetValue((string?)entry?["stat"]??"",out var field),"Unknown native counter.");
                 ulong amount=Unsigned(entry?["value"]);Need(amount<=1_000_000_000_000,"Native count is too large.");
-                ulong total=totals.GetValueOrDefault(field!)+amount;
-                Need(total<=1_000_000_000_000,"Native count total is too large.");totals[field!]=total;
                 var context=new JsonObject();
                 foreach(var pair in entry!["context"]!.AsArray())
                 {
@@ -91,11 +89,18 @@ public static partial class StatisticsNativeCounters
                     && (gameTeamId is null || team==gameTeamId),"Native context belongs to another team.");
                 Need(((string?)context["gameMode"])?.StartsWith("PortalWarsGameVariant:GV_",StringComparison.Ordinal)==true
                     && ((string?)context["map"])?.StartsWith("GF1047MapData:",StringComparison.Ordinal)==true,"Unsupported native match context.");
+                // The alternative kill source is verified for this Gun Game
+                // preset only. Other modes keep their existing scoreboard path.
+                if(field=="kills" && ((string?)context["gameMode"]!="PortalWarsGameVariant:GV_GunGame_FFA_Default"
+                    || (string?)context["variantCategory"]!="VariantCategory.Arena.GunGame"
+                    || (string?)context["mapCategory"]!="MapCategory.Arena"))continue;
+                ulong total=totals.GetValueOrDefault(field!)+amount;
+                Need(total<=1_000_000_000_000,"Native count total is too large.");totals[field!]=total;
                 baseline??=(JsonObject)context.DeepClone();Need(JsonNode.DeepEquals(baseline,context),"Native context dimensions disagree.");
                 if(!weapons.TryGetValue(weapon,out var counts))weapons.Add(weapon,counts=new JsonObject());
                 Need(!counts.ContainsKey(field!),"Overlapping native counter contexts.");counts[field!]=(long)amount;
             }
-            Need(weapons.Count<=64,"Too many native weapon contexts.");
+            Need(weapons.Count is >0 and <=64,"Invalid native weapon context count.");
             return new JsonObject{["profile"]=WireProfile,["context"]=baseline,["weapons"]=new JsonArray(weapons.Select(w=>(JsonNode)new JsonObject{["item"]=w.Key,["counts"]=w.Value}).ToArray())};
         }
         catch(Exception error)when(error is InvalidDataException or InvalidOperationException or ArgumentException or KeyNotFoundException or NullReferenceException)

@@ -466,6 +466,11 @@
                           "additionalProperties": false,
                           "minProperties": 1,
                           "properties": {
+                            "kills": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
                             "assists": {
                               "type": "integer",
                               "minimum": 0,
