@@ -125,6 +125,20 @@ class HostingReadTests(unittest.TestCase):
         self.assertEqual(result['source'],'current_game_instance')
         self.assertNotIn('modeInfo',result)
 
+    def test_skips_default_objects_when_finding_live_instance_and_subsystem(self):
+        self.hosted_lobby()
+        self.lua.execute('''
+          local actual=FindFirstOf
+          function FindFirstOf(name)
+            return object({GetFullName=function()return 'Default__'..name end})
+          end
+          function FindAllOf(name)return {FindFirstOf(name),actual(name)}end
+        ''')
+        result=json.loads(self.encoder.encode(self.read()))
+        self.assertEqual(result['lobby']['code'],'ABC123')
+        self.assertIn('Default__',result['diagnostics']['instanceFirst'])
+        self.assertNotIn('Default__',result['diagnostics']['instance'])
+
     def test_local_player_game_state_resolves_world_when_lua_getworld_is_missing(self):
         self.hosted_lobby()
         self.lua.execute('''
