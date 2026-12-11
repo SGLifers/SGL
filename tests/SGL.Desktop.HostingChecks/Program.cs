@@ -73,8 +73,8 @@ static class HostingDesktopChecks
         Check(saved["Friday event"].Gamemodes.SequenceEqual(new[] { "Custom A", "Custom B" }) && saved["Quick Play"].Gamemodes.Count == 10, "Spinner persistence mutated the source preset");
         Control<TextBox>(w, "HostingModesInput").Clear(); Call(w, "SaveHostingModes", w, new RoutedEventArgs());
         Check((string)presets.SelectedItem == "Friday event" && Control<TextBox>(w, "HostingModesInput").Text == "", "Invalid edit lost selection or input");
-        var detectedMode=Control<TextBlock>(w,"HostingDetectedMode");
-        var detectedMap=Control<TextBlock>(w,"HostingDetectedMap");
+        var detectedMode=Control<TextBox>(w,"HostingDetectedMode");
+        var detectedMap=Control<TextBox>(w,"HostingDetectedMap");
         Check(w.FindName("HostingGamemodeSource")==null && w.FindName("HostingMapSource")==null,"Manual map/mode selectors were retained");
         Check(detectedMode.Text=="Waiting for game" && detectedMap.Text=="Waiting for game","Missing game metadata should stay unknown");
         var collectStats = Control<CheckBox>(w, "HostingCollectStats");
@@ -202,7 +202,7 @@ static class HostingDesktopChecks
         int beforeReconnect=http.Calls.Count;
         await (Task)Call(restored,"ReconnectHostingLobby")!;
         Check(Control<TextBox>(restored,"HostingLobbyCode").Text=="RECO12" && Control<TextBox>(restored,"HostingLobbyCode").IsReadOnly,"Restart did not restore the open lobby");
-        Check(Control<Button>(restored,"HostingUpdateGamemodeButton").IsEnabled && Control<TextBlock>(restored,"HostingDetectedMode").Text=="Waiting for game","Recovery inferred current game state from an old announcement");
+        Check(Control<Button>(restored,"HostingUpdateGamemodeButton").IsEnabled && Control<TextBox>(restored,"HostingDetectedMode").Text=="Waiting for game","Recovery inferred current game state from an old announcement");
         Check(http.Calls.Count==beforeReconnect && typeof(MainWindow).GetField("statisticsCollection",Flags)!.GetValue(restored)==null && Control<CheckBox>(restored,"HostingCollectStats").IsChecked==false,"Recovery posted another announcement or silently enabled statistics");
         await (Task)Call(restored,"SendHostingAnnouncement","update")!;
         Check((string?)http.Calls[^1]["announcementId"]==new string('e',32) && (string?)http.Calls[^1]["action"]=="update","Recovered lobby update did not target the original announcement");
