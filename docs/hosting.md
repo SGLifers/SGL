@@ -16,7 +16,21 @@ Gamemode and Map are read-only game-derived labels. The local collector reads th
 
 An open Discord announcement updates automatically when verified game details change. Identical values do not generate another update. Temporary transitions with no known mode leave the existing card unchanged. A known mode with an unknown map removes the prior map rather than advertising stale information. Update failures use the existing request identities and retry delay. The spinner remains a local suggestion and never changes the announcement to a mode/map that has not loaded in game.
 
-Lobby name and code remain manual: no reliable native read path has been verified for these fields. Their limits remain 80 characters and six letters/digits. These fields lock while the announcement is open.
+Lobby name and code are also read automatically from your current custom lobby. These read-only values can be selected and copied. Their limits remain 80 characters and six letters/digits.
+
+## Game controls (preview)
+
+The Hosting tab includes **Game controls**, using SGL's bundled bridge. A separate SGA installation is not needed. SGL installs the bridge automatically when Splitgate is closed; restart the game after a collector update. Controls become available only for your own hosted lobby and supported game build.
+
+- **Start match**, **Restart match** and **End match** call the game's native host controls. Restart/end require confirmation and stop the current stats collection before the action; interrupted matches do not become completed results. Collection rearms for the next match when previously enabled.
+- **Public / Private** changes visibility from the custom lobby. Close any in-game lobby-settings screen first. Visibility is read back from the game rather than assumed to have changed.
+- **Set bots / Disable bots** controls the live bot controller where the mode supports it. The input is the target bot count; the displayed count comes from the game.
+- Select a player to **Move to team**, **Kick** or **Ban**. Team choices use the actual native teams. Spectator moves are supported in the custom lobby; moving a player between teams during a match respawns them.
+- **Ban list** supports unbanning. Bans are local to this PC and enforced while SGL runs. Ban is unavailable until an unambiguous stable account identity has been established from server login records; display names alone never create a ban. Kick/ban cannot target the local host or bots.
+
+Requests are tied to the current lobby/match and exact selected player. SGL does not automatically repeat an uncertain action: refresh the roster/status before deciding whether to try again. Discord **Open Lobby / Close Lobby** still manage announcements separately from the game's match controls.
+
+This preview has synthetic native-action, transport and desktop checks. Live start/restart/end, moderation and team changes still require controlled validation; availability does not mean every mode's native behavior has been verified.
 
 ## Lobby announcements
 
@@ -36,7 +50,7 @@ Open/Close remain explicit button actions; reading game details cannot create a 
 
 **Collect stats** is checked by default for a new lobby. A successful Open Lobby arms account-bound game-log collection; it waits for the next authoritative match rather than importing a match already in progress. Closing, signing out or switching accounts stops collection. A Close Lobby request stops it immediately, including when the network request fails.
 
-SGL automatically installs or updates the read-only scoreboard collector and its pinned compatible UE4SS runtime when Splitgate is closed. No community mod needs to be enabled first. Installation is idempotent, backed up, and refuses unknown local edits. Running-game changes are deferred until the game closes. It adds one final postgame scoreboard to a local combined match record, continues across successive matches, and skips intermissions. Cloud-enabled builds queue a separate bounded scoreboard observation for supported TDM, FFA, KOTH, Takedown and Arena Royale matches; the original game-log payload stays unchanged. The server maps labeled cells, resolves reviewed Discord aliases and excludes bots. See [scoreboard setup and limitations](scoreboard-local-preview.md).
+SGL automatically installs or updates the scoreboard collector and its pinned compatible UE4SS runtime when Splitgate is closed. No community mod needs to be enabled first. Installation is idempotent, backed up, and refuses unknown local edits. Running-game changes are deferred until the game closes. It adds one final postgame scoreboard to a local combined match record, continues across successive matches, and skips intermissions. Cloud-enabled builds queue a separate bounded scoreboard observation for supported TDM, FFA, KOTH, Takedown and Arena Royale matches; the original game-log payload stays unchanged. The server maps labeled cells, resolves reviewed Discord aliases and excludes bots. See [scoreboard setup and limitations](scoreboard-local-preview.md).
 
 **Collection status** contains only **Current match** and **Last match**. The last match shows mode, map, time and one concise delivery result. Installation details and the repair action remain in Settings; queue totals and historical diagnostic counts are not shown in Hosting.
 

@@ -1,0 +1,119 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace SGL.Core;
+
+public sealed record HostPlayer(string Id,string Name,int TeamId,bool IsBot,bool IsHost,bool IsSpectator);
+public sealed record HostTeam(int Id,string Name,bool IsSpectator);
+public sealed record HostControlResult(string Status,string Message);
+
+public sealed record HostControlState(string Phase,string Instance,string State,string Code,int Visibility,int? BotCount,
+    HostPlayer[] Players,HostTeam[] Teams,string[] Actions,string Message)
+{
+    public string RuntimeSession { get; init; }="";
+    public const string Profile="sgl-host-controls-v1";
+    public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","visibility"];
+    public static HostControlState Unavailable(string message="Waiting for your hosted game lobby.")=>new("unavailable","","","",0,null,[],[],[],message);
+    public bool Allows(string action)=>Actions.Contains(action,StringComparer.Ordinal);
+    public static string Text(string value,int limit,bool empty=false)
+    {
+        if ((!empty && value.Length==0) || value.Length>limit || value.Any(c=>char.IsControl(c) || char.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
+            throw new InvalidDataException("Invalid host-control text.");
+        return value;
+    }
+    public static HostControlState Parse(JsonNode? node)
+    {
+        try
+        {
+            var v=node?.AsObject()??throw new InvalidDataException("Host controls are not available in this collector.");
+            if((string?)v["profile"]!=Profile || (bool?)v["host"]!=true)return Unavailable((string?)v["message"]??"Host controls are available only in your own lobby.");
+            string phase=(string?)v["phase"]??"";
+            if(phase is not ("lobby" or "match"))throw new InvalidDataException("Unknown hosting phase.");
+            string instance=Text((string?)v["instance"]??"",512),state=Text((string?)v["state"]??"",512,true),code=(string?)v["code"]??"";
+            if(code.Length>0)code=HostingAnnouncements.Code(code);
+            if(phase=="lobby" && code.Length==0 || phase=="match" && state.Length==0)throw new InvalidDataException("Missing host context.");
+            var rows=v["players"]!.AsArray();var groups=v["teams"]!.AsArray();var available=v["actions"]!.AsArray();
+            if(rows.Count>64 || groups.Count>32 || available.Count>KnownActions.Length)throw new InvalidDataException("Host snapshot exceeds limits.");
+            var players=rows.Select(p=>new HostPlayer(Text((string?)p!["id"]??"",512),Text((string?)p["name"]??"",160),
+                (int)p["teamId"]!,(bool)p["isBot"]!,(bool)p["isHost"]!,(bool)p["isSpectator"]!)).ToArray();
+            var teams=groups.Select(t=>new HostTeam((int)t!["id"]!,Text((string?)t["name"]??"",120),(bool)t["isSpectator"]!)).ToArray();
+            var actions=available.Select(a=>(string)a!).ToArray();
+            if(players.Select(p=>p.Id).Distinct().Count()!=players.Length || teams.Select(t=>t.Id).Distinct().Count()!=teams.Length
+                || players.Any(p=>p.TeamId is <0 or >255) || teams.Any(t=>t.Id is <0 or >255)
+                || actions.Distinct().Count()!=actions.Length || actions.Any(a=>!KnownActions.Contains(a)))throw new InvalidDataException("Ambiguous host snapshot.");
+            int visibility=(int?)v["visibility"]??0;int? bots=(int?)v["botCount"];
+            if(visibility is <0 or >3 || bots is <0 or >64)throw new InvalidDataException("Invalid host configuration.");
+            return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true));
+        }
+        catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or OverflowException or NullReferenceException or ArgumentException)
+        {return Unavailable("Host controls are not ready. Refresh after the game lobby loads.");}
+    }
+    public string Command(string nonce,long expires,string action,string target="",string value="",string reason="")
+    {
+        if(!Allows(action) || !System.Text.RegularExpressions.Regex.IsMatch(nonce,"\\A[a-f0-9]{32}\\z") || expires<=0)throw new InvalidDataException("This host action is not available.");
+        Text(target,512,true);Text(reason,120,true);Text(value,16,true);
+        if(action is "kick" or "team")
+        {
+            var player=Players.SingleOrDefault(p=>p.Id==target)??throw new InvalidDataException("Refresh the player roster before trying again.");
+            if(action=="kick" && (player.IsHost || player.IsBot))throw new InvalidDataException("The local host and bots cannot be kicked with this action.");
+        }
+        else if(target.Length>0)throw new InvalidDataException("Unexpected player target.");
+        if(action=="bots" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int count) || count is <0 or >64))throw new InvalidDataException("Choose between 0 and 64 bots.");
+        if(action=="visibility" && value is not ("1" or "2"))throw new InvalidDataException("Choose Public or Private.");
+        if(action=="team" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int team) || !Teams.Any(t=>t.Id==team)))throw new InvalidDataException("Choose an available team.");
+        if((action is "start" or "restart" or "end" or "kick") && value.Length>0)throw new InvalidDataException("Unexpected host action value.");
+        Text(Instance,512);Text(State,512,true);if(Code.Length>0)_=HostingAnnouncements.Code(Code);
+        string body=string.Join('\n',["SGL-HOST-CONTROL-1",nonce,expires.ToString(CultureInfo.InvariantCulture),action,Instance,Code.Length>0?Code:"-",State.Length>0?State:"-",target.Length>0?target:"-",value.Length>0?value:"-",reason.Length>0?reason:"-"])+"\n";
+        if(Encoding.UTF8.GetByteCount(body)>4096)throw new InvalidDataException("Host action request is too large.");
+        return body;
+    }
+}
+
+/// <summary>Explicit, expiring native actions on a channel separate from stats capture. Never automatically retries.</summary>
+public sealed class HostingControlClient(string? output=null)
+{
+    readonly string directory=Path.GetFullPath(output??ScoreboardFileCapture.DefaultDirectory);
+    static readonly SemaphoreSlim serial=new(1,1);
+    public async Task<HostControlResult> Execute(StatisticsGameSession game,HostControlState snapshot,string action,string target="",string value="",string reason="",CancellationToken cancel=default)
+    {
+        if(!game.ExecutableSha256.Equals(StatisticsScoreboard.VerifiedGameBuild,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Host controls require the supported game build.");
+        await serial.WaitAsync(cancel);
+        string id=Guid.NewGuid().ToString("N"),input=Path.Combine(directory,"control-input-"+id+".txt"),response=Path.Combine(directory,"hostcontrol-"+id+".json"),temp=input+".tmp";
+        try
+        {
+            string statusPath=Path.Combine(directory,"status.json");
+            if(!File.Exists(statusPath) || File.GetLastWriteTimeUtc(statusPath)<game.StartedAt.UtcDateTime)throw new InvalidDataException("Restart Splitgate after the host-controls collector is installed.");
+            var status=ScoreboardFileCapture.Read(statusPath);string runtime=(string?)status["runtimeSession"]??"";
+            if((int?)status["hostControlProtocol"]!=1 || !System.Text.RegularExpressions.Regex.IsMatch(runtime,"\\A[A-Za-z0-9_-]{1,96}\\z"))throw new InvalidDataException("Host controls need the updated SGL collector. Close Splitgate to let SGL install it.");
+            if(snapshot.RuntimeSession!=runtime)throw new InvalidDataException("The game runtime changed. Refresh the roster before trying again.");
+            using var owned=new FileStream(Path.Combine(directory,".host-control.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+            var started=DateTimeOffset.UtcNow;
+            string body=snapshot.Command(id,started.ToUnixTimeSeconds()+10,action,target,value,reason);
+            await File.WriteAllTextAsync(temp,body,new UTF8Encoding(false),cancel);File.Move(temp,input,true);
+            string request=Path.Combine(directory,"control-request.txt"),requestTemp=request+"."+id+".tmp";
+            try { await File.WriteAllTextAsync(requestTemp,"hostcontrol "+id+" "+runtime,new UTF8Encoding(false),cancel);File.Move(requestTemp,request,true); }
+            finally {if(File.Exists(requestTemp))File.Delete(requestTemp);}
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);timeout.CancelAfter(TimeSpan.FromSeconds(6));
+            try
+            {
+                while(!File.Exists(response))await Task.Delay(100,timeout.Token);
+                var report=ScoreboardFileCapture.Read(response);
+                if((int?)report["protocolVersion"]!=2 || (string?)report["command"]!="hostcontrol" || (string?)report["requestId"]!=id
+                    || (string?)report["runtimeSession"]!=runtime || (bool?)report["success"]!=true
+                    || !DateTimeOffset.TryParse((string?)report["capturedAt"],CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out var captured)
+                    || captured<started.AddSeconds(-2) || captured>DateTimeOffset.UtcNow.AddSeconds(5))return new("unconfirmed","The game did not confirm this request. Refresh status before trying again.");
+                var result=report["data"]!;string resultStatus=(string?)result["status"]??"";
+                if((string?)result["profile"]!=HostControlState.Profile || resultStatus is not ("requested" or "verified" or "rejected"))return new("unconfirmed","The game returned an unsupported response. Refresh status before trying again.");
+                return new(resultStatus,HostControlState.Text((string?)result["message"]??"",512));
+            }
+            catch(OperationCanceledException)when(!cancel.IsCancellationRequested)
+            {return new("unconfirmed","No confirmation received. Refresh status before trying again; this action was not retried.");}
+        }
+        finally
+        {
+            try {foreach(string path in new[]{temp,input,response})if(File.Exists(path))File.Delete(path);}
+            finally {serial.Release();}
+        }
+    }
+}

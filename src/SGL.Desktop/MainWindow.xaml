@@ -46,6 +46,64 @@
                                 </StackPanel>
                             </Border>
                         </Expander>
+                        <Expander Header="Game controls" IsExpanded="True" Margin="0,0,0,20" Foreground="#B9B7D6">
+                            <Border BorderBrush="#393653" BorderThickness="1" Background="#171A32" CornerRadius="8" Padding="14" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="HostControlStatus" Text="Waiting for your hosted game lobby." Foreground="#F3BE4F" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <WrapPanel>
+                                        <Button x:Name="HostStartMatchButton" Content="Start match" Click="HostStartMatch" IsEnabled="False"/>
+                                        <Button x:Name="HostRestartMatchButton" Content="Restart match" Click="HostRestartMatch" IsEnabled="False"/>
+                                        <Button x:Name="HostEndMatchButton" Content="End match" Click="HostEndMatch" IsEnabled="False"/>
+                                        <Button Content="Refresh players" Click="HostRefreshPlayers"/>
+                                    </WrapPanel>
+                                    <WrapPanel Margin="0,6,0,12">
+                                        <StackPanel Margin="0,0,20,0">
+                                            <TextBlock x:Name="HostVisibilityLabel" Text="Lobby visibility" Margin="0,0,0,4"/>
+                                            <WrapPanel>
+                                                <ComboBox x:Name="HostVisibility" Width="130" IsEnabled="False" SelectedValuePath="Tag" SelectionChanged="HostVisibilitySelected" Margin="0,0,8,6" ToolTip="Change visibility from the custom lobby.">
+                                                    <ComboBoxItem Content="Public" Tag="1"/><ComboBoxItem Content="Private" Tag="2"/>
+                                                </ComboBox>
+                                                <Button x:Name="HostVisibilityButton" Content="Apply" Click="HostApplyVisibility" IsEnabled="False"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock x:Name="HostBotCount" Text="Bots unavailable" Margin="0,0,0,4"/>
+                                            <WrapPanel>
+                                                <TextBox x:Name="HostBotTarget" Text="8" Width="56" MaxLength="2" TextChanged="HostBotTargetChanged" Margin="0,0,8,6" ToolTip="Target count: 0–64 bots." AutomationProperties.Name="Bot target count"/>
+                                                <Button x:Name="HostBotsApplyButton" Content="Set bots" Click="HostApplyBots" IsEnabled="False"/>
+                                                <Button x:Name="HostBotsOffButton" Content="Disable bots" Click="HostDisableBots" IsEnabled="False"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <DataGrid x:Name="HostPlayers" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" SelectionUnit="FullRow" MinHeight="110" MaxHeight="260" RowHeight="30" FontSize="14" HeadersVisibility="Column" GridLinesVisibility="None" Background="#171A32" RowBackground="#171A32" AlternatingRowBackground="#1D213B" Foreground="White" BorderBrush="#393653" SelectionChanged="HostPlayerSelected" AutomationProperties.Name="Current game players">
+                                        <DataGrid.Resources>
+                                            <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#252944"/><Setter Property="Foreground" Value="#B9B7D6"/><Setter Property="Padding" Value="8,6"/><Setter Property="BorderThickness" Value="0"/></Style>
+                                            <Style TargetType="DataGridCell"><Setter Property="Padding" Value="8,4"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="White"/><Setter Property="VerticalContentAlignment" Value="Center"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#484367"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers></Style>
+                                        </DataGrid.Resources>
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Player" Binding="{Binding Name}" Width="*"/>
+                                            <DataGridTextColumn Header="Team" Binding="{Binding TeamName}" Width="160"/>
+                                            <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="90"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <ComboBox x:Name="HostPlayerTeam" Width="150" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="HostTeamSelected" Margin="0,0,8,6" IsEnabled="False" AutomationProperties.Name="Selected player's destination team"/>
+                                        <Button x:Name="HostMovePlayerButton" Content="Move to team" Click="HostMovePlayer" IsEnabled="False"/>
+                                        <Button x:Name="HostKickPlayerButton" Content="Kick" Click="HostKickPlayer" IsEnabled="False"/>
+                                        <Button x:Name="HostBanPlayerButton" Content="Ban" Click="HostBanPlayer" IsEnabled="False" ToolTip="Requires a reliably identified player account. Bans are local and enforced while SGL is running."/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Reason (optional)" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="HostPlayerReason" MaxLength="120" Margin="0,0,0,8" ToolTip="Optional reason for a kick or ban." AutomationProperties.Name="Kick or ban reason"/>
+                                    <Expander Header="Ban list" Foreground="#B9B7D6">
+                                        <StackPanel Margin="0,8,0,0">
+                                            <TextBlock Text="Local to this host. Enforced while SGL is running." Foreground="#B9B7D6" Margin="0,0,0,6"/>
+                                            <ListBox x:Name="HostBanList" DisplayMemberPath="Name" MaxHeight="160" MinHeight="50" SelectionChanged="HostBanSelected"/>
+                                            <Button x:Name="HostUnbanButton" Content="Unban selected" Click="HostUnbanPlayer" IsEnabled="False" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </Border>
+                        </Expander>
                         <TextBlock Text="SpinGate" FontSize="22" Margin="0,0,0,10"/>
                         <TextBlock Text="Rotation preset" Margin="0,0,0,5"/>
                         <ComboBox x:Name="HostingPreset" SelectionChanged="HostingPresetChanged"/>

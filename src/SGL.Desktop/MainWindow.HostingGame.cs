@@ -14,6 +14,7 @@ public partial class MainWindow
         HostingDetectedMode.Text=details.Mode.Length>0?details.Mode:"Waiting for game";
         HostingDetectedMap.Text=details.Map.Length>0?details.Map:"Waiting for game";
         HostingDetectedMode.ToolTip=HostingDetectedMap.ToolTip="Current game memory";
+        ApplyHostControls(details.Controls);
         if(hostingOpenCode.Length==0 && !hostingLobbyBusy)
         {
             renderingHosting=true;
@@ -28,7 +29,7 @@ public partial class MainWindow
     async Task RefreshHostingGameDetails()
     {
         if (hostingGameBusy || statisticsClosed || modStore==null || Arg("--no-mod-refresh")!=null || DateTime.UtcNow<hostingGameReadAfter) return;
-        hostingGameReadAfter=DateTime.UtcNow.AddSeconds(10);
+        hostingGameReadAfter=DateTime.UtcNow.AddSeconds(3);
         hostingGameBusy=true;
         string root=modStore.Root;
         try
@@ -40,10 +41,12 @@ public partial class MainWindow
                 try { details=await hostingGameReader.ReadAsync(game); }
                 catch(Exception error) when(error is IOException or InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException or FormatException or NullReferenceException) { }
                 var current=await Task.Run(()=>statisticsProbe.Read(root));
-                if(current?.ProcessId!=game.ProcessId || current?.StartedAt!=game.StartedAt) details=HostingGameDetails.Unknown;
+                if(current?.ProcessId!=game.ProcessId || current?.StartedAt!=game.StartedAt){details=HostingGameDetails.Unknown;game=null;}
             }
             if(statisticsClosed || modStore?.Root!=root) return;
+            hostControlGame=game;
             await SynchronizeHostingGameDetails(details);
+            await EnforceHostBans();
         }
         finally { hostingGameBusy=false; }
     }

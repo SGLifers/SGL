@@ -1,0 +1,51 @@
+# Local host controls
+
+Implemented as a local preview on `codex/hosting-controls`. Hosting controls use SGL's automatically installed bridge; a separate SGA installation is not required. The preview has automated validation but is not an official release and has not yet passed controlled live action tests.
+
+## Scope
+
+- Start, restart and end a match.
+- Public/private lobby visibility.
+- Enable/disable bots and choose a target count where the mode supports live bots.
+- Live player roster, actual team assignments and move to spectator.
+- Kick, persistent local bans, and ban list/unban.
+
+No live disruptive action is authorized against current human players merely by the implementation request. Validate transport and native discovery read-only first; use a controlled host/bot lobby for gameplay tests. Do not install or enable SGA's host mods as a dependency. Its native API implementations are references, not a command/chat interface for SGL.
+
+## Architecture
+
+The existing bridge already has verified current-instance, local-player, game-state and custom-lobby-leader discovery. Add a separate, bounded host-control transport; final scoreboard/name requests retain priority. Requests carry a fresh runtime, nonce, expiry, current lobby/game-state identity and a selected roster target. The bridge repeats host/context/target checks immediately before calling a fixed allowlist of native operations. Never accept arbitrary Lua, console commands, method names, filesystem paths or raw addresses from the app.
+
+Commands are explicit button actions, serialized, recorded before invocation and not automatically retried after an uncertain result. Responses distinguish requested, verified, rejected and unconfirmed states. Controls are disabled when the required native object/method or host context is unavailable. Game controls and Discord Open/Close remain separate operations.
+
+Use the small read-only context lookup already verified in `hosting.lua`, with cached exact native object discovery when FindFirstOf/FindAllOf expose only class defaults. Avoid restarting the runtime or disturbing a live match during development. General bridge/installer changes still require the game closed. The earlier request-loaded read-only module update is not permission to hot-reload gameplay mutation code.
+
+## Native reference points
+
+Reviewed the SGA master source and its published v2.0.0 lineage on December 10, 2026:
+
+- Lobby start: live leader-owned `PortalWarsUILobbyPlayButtonWidget.RequestStartGame`.
+- Restart: authoritative GameMode `RestartGame`; do not invoke multiple restart paths after one succeeds.
+- End: experience/game-flow transitions have mode-specific semantics. Never invoke `TransitionToNextExperience` and `RunNextPhase` in the same frame. Do not guess a winner or treat a forced end as a naturally completed stats match.
+- Kick: native lobby `KickPlayer` / authoritative GameSession `KickPlayer`, selected by exact roster identity; refuse the local host.
+- Visibility: native JoinPolicy public=1/private=2, committed through the lobby configuration UI/API. Active-match changes need an explicit queued state or must remain disabled until lobby return.
+- Bots: authoritative `AIF1047BotSpawningComponent`, native spawning options and actual bot count. Unsupported modes stay unavailable.
+- Teams: actual team IDs, not display indices or two-team assumptions. Native lobby `AddOrMovePlayerToTeamAsync` uses the selected player/team view models. In-match changes require replication/respawn semantics to be validated.
+
+Sources: [shared native access](https://github.com/Splitgate-Architects/Splitgate-Mods/blob/master/ue4ss/SplitgateMods/shared/sg2_core.lua), [match flow](https://github.com/Splitgate-Architects/Splitgate-Mods/blob/master/ue4ss/SplitgateMods/LobbyHost/Scripts/maps.lua), [players/bots/teams](https://github.com/Splitgate-Architects/Splitgate-Mods/blob/master/ue4ss/SplitgateMods/LobbyHost/Scripts/match_control.lua), [moderation](https://github.com/Splitgate-Architects/Splitgate-Mods/blob/master/ue4ss/SplitgateMods/LobbyHost/Scripts/moderation.lua).
+
+## Identity and statistics
+
+Bans require a stable account ID and are local to the host. Never read the problematic `FUniqueNetIdRepl` as an unverified native struct, or persist a name-only ban. A bounded, current-process join-log reader can establish an EOS ID only from genuine server login records, excluding chat and query-string spoofing; ambiguous/truncated-name collisions stay unavailable. Raw IDs/logs must not be uploaded by this feature. Explain enforcement scope in the UI.
+
+Before an end/restart action, stop and await the active stats collector so the current match becomes interrupted rather than a fabricated completed result. Rearm for a genuinely new match if collection was enabled. Kick/ban and team operations must keep exact-target and local-host protections, and must never select a different player because a row moved or a display name collided.
+
+## Validation and current limits
+
+The preview bundles collector `1.0.0-host-controls`. Local automated checks passed for native Lua operations, command transport, core/save guards, statistics collection and the Hosting/Mods desktop workflows. Fixtures verify exact-target selection across roster reorder/departure, runtime changes, expired/replayed requests, delayed visibility context changes, no double end transition, bot bounds and missing-method handling, stable-account bans/unban/backups, and stats shutdown before ending a match. Rendered UI checks cover the player roster and narrow layouts. These fixtures do not invoke live gameplay or post Discord messages.
+
+Visibility and spectator moves are available only in the custom lobby. Other live controls are offered only when the native host snapshot exposes the necessary capability. Bans use an unambiguous account identity from current server login records and are enforced while SGL runs; they are not a game-wide or Discord ban service.
+
+Still required: controlled private bot-lobby tests of start/restart/end, visibility, live bots and team replication/respawn; a consenting remote participant for kick/ban/rejoin validation. Native methods can have mode-specific semantics, so do not claim all modes verified from synthetic fixtures. Install the bridge with the game closed using normal backups, then test read-only roster/capabilities before mutation.
+
+The local executable is `artifacts/host-controls-preview/SGL.exe` (0.6.8 preview). The normal installer includes all bridge modules and no SGA host mod dependency. Public releases and cloud services remain unchanged.

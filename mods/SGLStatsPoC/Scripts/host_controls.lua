@@ -1,0 +1,196 @@
+-- Fixed native host operations. No console commands, evaluation or SGA imports.
+local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
+local dir=assert(source:match('^(.*\\)'))
+local S=dofile(dir..'host_state.lua')
+local M={}
+local function need(ok,message)if not ok then error(message,0)end end
+local function result(status,message)return {profile=S.profile,status=status,message=message}end
+local function context()
+ local data,c=dofile(dir..'hosting.lua')(true)
+ need(c and S.kind(c)~='unavailable','Host controls are available only in your own lobby.')
+ return c,S.read(c)
+end
+local function same(a,b)return S.valid(a)and S.valid(b)and a:GetAddress()==b:GetAddress()end
+local function requested(message)return result('requested',message)end
+local function set(o,key,value)
+ need(S.live(o),'Native object is no longer available.')
+ o[key]=value
+end
+local function kick(c,p,row,reason)
+ need(not row.isHost and not row.isBot,'The local host and bots cannot be kicked with this action.')
+ if S.kind(c)=='lobby'then
+  local vm=S.config(c)
+  need(not same(p.lobbyPlayer,S.get(vm,'LocalLobbyPlayer')),'Refusing to kick the local host.')
+  need(S.call(vm,'KickPlayer',p.lobbyPlayer),'The game rejected the lobby kick.')
+ else
+  local pc=p.controller
+  need(S.live(pc),'The player controller is no longer available.')
+  local ok,localController=S.call(pc,'IsLocalPlayerController')
+  need(ok and localController==false and not same(pc,S.get(c.player,'PlayerController')),'Refusing to kick an unverified or local controller.')
+  local text=FText(#reason>0 and reason or 'Removed by lobby host.')
+  need(S.call(S.get(c.mode,'GameSession'),'KickPlayer',pc,text),'The game rejected the server kick.')
+ end
+ return requested('Removal requested for '..row.name..'. Refresh the roster to confirm.')
+end
+local function bots(c,count)
+ need(count and count%1==0 and count>=0 and count<=64,'Choose between 0 and 64 bots.')
+ local component=S.bot(c);need(component,'This mode has no live bot controller.')
+ local before=#S.array(S.get(component,'SpawnedBotList'),64)
+ if count==0 and before>0 then need(S.has(component,'RemoveAllBots'),'This mode cannot remove its bots.')
+ elseif count>before then need(S.has(component,'SpawnOneBot'),'This mode cannot add bots.')
+ elseif count<before then need(S.has(component,'RemoveOneBot'),'This mode cannot remove individual bots.')end
+ local options=S.array(S.get(S.get(c.state,'OptionContainer'),'Options'),256)
+ for _,option in ipairs(options)do
+  local ok,is=pcall(function()return option:IsA('/Script/AIFramework1047.AIF1047GameOptions_BotSpawning')end)
+  if ok and is and S.live(option)then
+   local enabled=S.get(option,'bEnabled');set(option,'bEnabled',type(enabled)=='number'and(count>0 and 1 or 0)or count>0)
+   local custom=S.get(option,'bSpawnCustomAmountOfBots');set(option,'bSpawnCustomAmountOfBots',type(custom)=='number'and 1 or true)
+   set(option,'MaxBots',count)
+  end
+ end
+ local enabled=S.get(component,'bEnableAI');set(component,'bEnableAI',type(enabled)=='number'and(count>0 and 1 or 0)or count>0)
+ if count==0 and before>0 then need(S.call(component,'RemoveAllBots',true),'The game rejected removing bots.')
+ elseif count>before then for _=1,count-before do need(S.call(component,'SpawnOneBot'),'The game could not add the requested bots.')end
+ elseif count<before then for _=1,before-count do need(S.call(component,'RemoveOneBot'),'The game could not remove the requested bots.')end end
+ S.call(c.state,'ForceNetUpdate')
+ local after=#S.array(S.get(component,'SpawnedBotList'),64)
+ return result(after==count and 'verified'or 'requested','Bot target: '..count..'. Current count: '..after..'.')
+end
+local function team(c,p,row,teamId,teamObject,teamRow)
+ need(teamObject,'The selected team is no longer available.')
+ local vm=S.config(c)
+ if S.kind(c)=='lobby'then
+  need(S.live(p.lobbyPlayer),'The player has left the lobby.')
+  need(S.call(vm,'AddOrMovePlayerToTeamAsync',p.lobbyPlayer,teamObject),'The game rejected this team move.')
+ else
+  need(not teamRow.isSpectator,'Move players to spectators from the custom lobby.')
+  local ps=p.state;need(S.live(ps) and S.live(p.controller),'The player is no longer available.')
+  need(not row.isSpectator,'Move spectators back into a team from the custom lobby.')
+  local old=S.team(ps);need(old~=nil,'The current team is unknown.')
+  if old==teamId then return result('verified',row.name..' is already on '..teamRow.name..'.')end
+  -- Prefer the native setter; use the reflected team struct only when needed.
+  S.call(ps,'SetTeam',{TeamID=teamId})
+  if S.team(ps)~=teamId then
+   local value=S.get(ps,'TeamID');need(value~=nil,'Native team identity is unavailable.')
+   value.TeamID=teamId;ps.TeamID=value
+  end
+  need(S.team(ps)==teamId,'The game did not change the player team.')
+  S.call(ps,'OnRep_TeamID',{TeamID=old});S.call(ps,'ForceNetUpdate')
+  local pawn=S.get(ps,'PawnPrivate')
+  if S.live(pawn)then
+   need(S.call(p.controller,'UnPossess'),'The controller could not release its old pawn.')
+   need(S.call(pawn,'K2_DestroyActor'),'The old team pawn could not be removed.')
+  end
+  need(S.call(c.mode,'RestartPlayer',p.controller),'Team changed, but the game did not accept the respawn request.')
+ end
+ return requested('Move requested: '..row.name..' to '..teamRow.name..'. Refresh the roster to confirm.')
+end
+local function visibility(c,policy,id)
+ need(policy==1 or policy==2,'Choose Public or Private.')
+ need(S.kind(c)=='lobby','Return to the custom lobby before changing visibility.')
+ need(not rawget(_G,'SGLHostPrivacyPending'),'A visibility change is already pending.')
+ local widgets=S.widgets(c,true)
+ need(not S.live(widgets.setup),'Close the in-game lobby settings before changing visibility in SGL.')
+ need(S.live(widgets.play),'Open the custom lobby screen first.')
+ need(S.call(widgets.play,'OpenLobbySetupScene'),'The game could not open its lobby configuration.')
+ rawset(_G,'SGLHostPrivacyPending',id)
+ local instance,code=S.full(c.instance),c.lobby.code
+ ExecuteWithDelay(320,function()ExecuteInGameThread(function()
+  local opened
+  local ok,err=pcall(function()
+   local fresh=context();need(S.kind(fresh)=='lobby'and S.full(fresh.instance)==instance and fresh.lobby.code==code,'The hosting context changed.')
+   opened=S.widgets(fresh,true).setup;need(S.live(opened),'The lobby settings did not open.')
+   local got,vm=S.call(opened,'GetDataContext');need(got and S.live(vm),'The lobby settings model is unavailable.')
+   local cfg=S.get(vm,'GameLobbyConfig');need(S.live(cfg),'The lobby configuration is unavailable.')
+   set(cfg,'JoinPolicy',policy);S.call(cfg,'K2_BroadcastFieldValueChanged',FName('JoinPolicy',EFindName.FNAME_Find))
+   need(S.call(opened,'ApplyLobbyConfig'),'The game rejected the visibility change.')
+  end)
+  if not ok then rawset(_G,'SGLHostLastControlError',tostring(err):sub(1,256))end
+  if S.live(opened)then S.call(opened,'CloseScene')end
+  if rawget(_G,'SGLHostPrivacyPending')==id then rawset(_G,'SGLHostPrivacyPending',nil)end
+ end)end)
+ return requested('Visibility change requested. The displayed policy updates after the game applies it.')
+end
+local function execute(c,state,action,target,value,reason,id)
+ local allowed=false;for _,name in ipairs(state.actions)do if name==action then allowed=true end end
+ need(allowed,'This action is not available in the current game phase.')
+ if action=='start'then
+  local play=S.widgets(c,true).play
+  need(S.live(play)and S.get(play,'bIsLeader')==true,'The live host start control is unavailable.')
+  need(S.call(play,'RequestStartGame'),'The game rejected starting the match.')
+  return requested('Match start requested.')
+ elseif action=='restart'then
+  need(S.kind(c)=='match','A hosted match must be running.')
+  need(S.call(c.mode,'RestartGame'),'The game rejected restarting this match.')
+  return requested('Match restart requested.')
+ elseif action=='end'then
+  need(S.kind(c)=='match','A hosted match must be running.')
+  local phase=S.phase(c);need(not phase:lower():find('postgame',1,true),'The match has already ended.')
+  local esm,flow=S.get(c.mode,'ExperienceStateMachine'),S.get(c.mode,'GameFlowComponent')
+  local useEsm=S.has(esm,'TransitionToNextExperience')
+  need(useEsm or S.has(flow,'RunNextPhase'),'This mode has no supported match-ending transition.')
+  local function patch(option)
+   if S.live(option)then
+    for _,key in ipairs({'bAllowTiebreaker','bAllowIntermission'})do
+     local old=S.get(option,key);if old~=nil then set(option,key,type(old)=='number'and 0 or false)end
+    end
+   end
+  end
+  patch(S.get(c.mode,'BaseModeOptions'))
+  for _,option in ipairs(S.array(S.get(S.get(c.state,'OptionContainer'),'Options'),256))do
+   local ok,is=pcall(function()return option:IsA('/Script/GameFramework1047.GF1047GameOptions_GameMode')end)
+   if ok and is then patch(option)end
+  end
+  local advanced
+  if useEsm then S.call(esm,'BroadcastExperienceOutcome');advanced=S.call(esm,'TransitionToNextExperience')
+  else advanced=S.call(flow,'RunNextPhase')end
+  -- A failed/uncertain ESM call must not trigger a second transition path.
+  need(advanced,'The game did not accept a match-ending transition.')
+  return requested('Match end requested.')
+ elseif action=='bots'then return bots(c,tonumber(value))
+ elseif action=='visibility'then return visibility(c,tonumber(value),id)
+ else
+  local teams,rows,teamObjects,objects=S.roster(c);local row
+  for _,p in ipairs(rows)do if p.id==target then row=p end end
+  need(row and objects[target],'That player is no longer in this roster. Refresh before trying again.')
+  if action=='kick'then return kick(c,objects[target],row,reason)end
+  if action=='team'then
+   local number=tonumber(value);local group
+   for _,t in ipairs(teams)do if t.id==number then group=t end end
+   need(group and number%1==0,'The selected team is not available.')
+   return team(c,objects[target],row,number,teamObjects[number],group)
+  end
+ end
+ error('Unsupported host action.',0)
+end
+function M.run(id,config)
+ local ok,reply=pcall(function()
+  local build=dofile(dir..'installed-build.lua')
+  need(type(build.gameExecutableSha256)=='string' and build.gameExecutableSha256:lower()=='619e4753e2f68c721764a19afe61b01daee723beaa946ef94ec6bb4e0c7c5747','Host actions require the verified game build.')
+  need(type(id)=='string'and #id==32 and id:match('^[a-f0-9]+$'),'Invalid request identity.')
+  local f=assert(io.open(config.output..'\\control-input-'..id..'.txt','rb'),'Host request input is unavailable.')
+  local body=f:read(4097);f:close();need(#body<=4096 and not body:find('\r',1,true),'Host request exceeds its bounds.')
+  local lines={};for line in body:gmatch('(.-)\n')do lines[#lines+1]=line end
+  need(#lines==10 and body:sub(-1)=='\n'and lines[1]=='SGL-HOST-CONTROL-1'and lines[2]==id,'Invalid host request format.')
+  for _,line in ipairs(lines)do need(not line:find('[%c]'),'Host request contains control characters.')end
+  local expires=tonumber(lines[3]);need(expires and expires%1==0 and expires>=os.time()and expires<=os.time()+15,'This host request has expired.')
+  local ledger=rawget(_G,'SGLHostActionLedger')or {};rawset(_G,'SGLHostActionLedger',ledger)
+  local count=0;for key,entry in pairs(ledger)do if entry.expires<os.time()then ledger[key]=nil else count=count+1 end end
+  if ledger[id]then need(ledger[id].body==body,'A request identity cannot be reused for another action.');return ledger[id].reply end
+  need(count<128,'Too many pending host actions.')
+  local c,state=context()
+  local code=state.code~=''and state.code or '-';local current=state.state~=''and state.state or '-'
+  need(lines[5]==state.instance and lines[6]==code and lines[7]==current,'The game/lobby changed. Refresh before trying again.')
+  local action,target,value,reason=lines[4],lines[8],lines[9],lines[10]
+  if target=='-'then target=''end;if value=='-'then value=''end;if reason=='-'then reason=''end
+  need(#target<=512 and #value<=16 and #reason<=480,'Host action fields exceed their bounds.')
+  local placeholder=result('rejected','This action was already attempted. Refresh status before trying again.')
+  ledger[id]={body=body,expires=expires,reply=placeholder}
+  rawset(_G,'SGLHostLastControlError',nil)
+  local applied,valueOrError=pcall(execute,c,state,action,target,value,reason,id)
+  local response=applied and valueOrError or result('rejected',tostring(valueOrError):sub(1,512))
+  ledger[id].reply=response;return response
+ end)
+ return ok and reply or result('rejected',tostring(reply):sub(1,512))
+end
+return M

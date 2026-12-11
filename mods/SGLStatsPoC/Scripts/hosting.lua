@@ -1,5 +1,5 @@
 -- Read current-world labels on request. No scoreboard, gameplay hooks, or writes.
-return function()
+return function(native_context)
     local function valid(o) local ok,v=pcall(function()return o and o:IsValid()end);return ok and v end
     local function full(o) local ok,v=pcall(function()return o:GetFullName()end);return ok and v or nil end
     local diagnostics={}
@@ -142,9 +142,21 @@ return function()
         diagnostics.lobbyStage='resolved'
     end)
     if not lobbyOk then diagnostics.lobbyError=tostring(lobbyError):sub(1,512) end
+    local function finish(data)
+        local context={instance=instance,subsystem=sub,player=player,world=world,lobby=lobby}
+        pcall(function()context.state=world.GameState;context.mode=world.AuthorityGameMode end)
+        if native_context then return data,context end
+        local ok,controls=pcall(function()
+            local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
+            local dir=assert(source:match('^(.*\\)'))
+            return dofile(dir..'host_state.lua').read(context)
+        end)
+        if ok then data.controls=controls end
+        return data
+    end
     if not authoritative(world) then
-        if lobby then return {status='resolved',source='current_game_instance',gameInstance=instance:GetFullName(),lobby=lobby,diagnostics=diagnostics} end
-        return {status='unavailable',reason='No current authoritative game world',worldSource=worldSource,diagnostics=diagnostics}
+        if lobby then return finish({status='resolved',source='current_game_instance',gameInstance=instance:GetFullName(),lobby=lobby,diagnostics=diagnostics}) end
+        return finish({status='unavailable',reason='No current authoritative game world',worldSource=worldSource,diagnostics=diagnostics})
     end
     local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
     local dir=assert(source:match('^(.*\\)'))
@@ -154,5 +166,5 @@ return function()
     result.modeInfo=info.modeInfo
     result.customMap=info.customMap
     if result.world:find('Hangman',1,true) then pcall(function()result.arena=dofile(dir..'arena.lua')(world)end) end
-    return result
+    return finish(result)
 end

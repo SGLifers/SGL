@@ -7,6 +7,7 @@ namespace SGL.Core;
 public sealed record HostingGameDetails(string Mode, string Map, string Source, string LobbyCode="", string LobbyName="")
 {
     public static HostingGameDetails Unknown => new("", "", "");
+    public HostControlState? Controls { get; init; }
 }
 
 /// <summary>Small, nonce-correlated reads on a separate channel from final scoreboard capture.</summary>
@@ -25,7 +26,7 @@ public sealed class HostingGameReader(string? output = null)
             catch { code="";name=""; }
         }
         if ((string?)data["source"]!="current_game_world" || (string?)data["world"] is not {Length:>0 and <=512} world)
-            return code.Length>0?new("","","memory",code,name):HostingGameDetails.Unknown;
+            return code.Length>0?new("","","memory",code,name){Controls=data["controls"] is null?null:HostControlState.Parse(data["controls"])}:HostingGameDetails.Unknown;
         string Clean(JsonNode? value)
         {
             try { return HostingAnnouncements.Gamemode((string?)value ?? ""); }
@@ -51,7 +52,7 @@ public sealed class HostingGameReader(string? output = null)
             int start = world.IndexOf('/');
             if (start >= 0 && world[start..].Contains("/MAP_", StringComparison.OrdinalIgnoreCase)) map = Clean(JsonValue.Create(StatisticsStatus.Map(world[start..])));
         }
-        return new(mode, map, "memory",code,name);
+        return new(mode, map, "memory",code,name){Controls=data["controls"] is null?null:HostControlState.Parse(data["controls"])};
     }
 
     public async Task<HostingGameDetails> ReadAsync(StatisticsGameSession game, CancellationToken cancel = default)
@@ -77,7 +78,8 @@ public sealed class HostingGameReader(string? output = null)
                 || (string?)report["requestId"] != id || (string?)report["runtimeSession"] != runtime || (bool?)report["success"] != true
                 || !DateTimeOffset.TryParse((string?)report["capturedAt"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var captured)
                 || captured < started.AddSeconds(-2) || captured > DateTimeOffset.UtcNow.AddSeconds(5)) return HostingGameDetails.Unknown;
-            return Parse(report["data"]!.AsObject());
+            var details=Parse(report["data"]!.AsObject());
+            return details.Controls is { } controls ? details with {Controls=controls with {RuntimeSession=runtime}} : details;
         }
         finally
         {

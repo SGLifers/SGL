@@ -20,6 +20,11 @@ local function schema(cls)
     return result
 end
 return function(command, config, request_id)
+    if command == 'hostcontrol' then
+        local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/', '\\')
+        local dir=assert(source:match('^(.*\\)'))
+        return dofile(dir..'host_controls.lua').run(request_id,config)
+    end
     if command == 'hosting' then
         local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/', '\\')
         local dir=assert(source:match('^(.*\\)'))

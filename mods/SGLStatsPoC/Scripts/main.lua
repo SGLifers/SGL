@@ -1,9 +1,9 @@
--- Read-only scoreboard diagnostics. Requests trigger work; no scoreboard polling.
+-- Local scoreboard reads and explicit host actions. Requests trigger work.
 local path = debug.getinfo(1, 'S').source:gsub('^@', ''):gsub('/', '\\')
 local scripts = assert(path:match('^(.*\\)'))
 local config = dofile(scripts .. 'config.lua')
 local json = dofile(scripts .. 'json_encode.lua')
-local sequence, last_request, last_hosting, busy = 0, '', '', false
+local sequence, last_request, last_hosting, last_control, busy = 0, '', '', '', false
 local runtime = os.date('!%Y%m%dT%H%M%S') .. '-' .. math.floor(os.clock()*1000000) .. '-' .. math.random(1,2147483647)
 do
     local f=io.open(config.output .. '\\request.txt','rb')
@@ -26,17 +26,17 @@ local function run(command, request_id)
             local worker = dofile(scripts .. 'worker.lua')
             return worker(command, config, request_id)
         end)
-        local report = {schemaVersion=1, protocolVersion=2, modVersion='0.9.2-live-hosting-context', hostingProtocol=1, counterNamesProtocol='native-context-names-v1', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
+        local report = {schemaVersion=1, protocolVersion=2, modVersion='1.0.0-host-controls', hostingProtocol=1, hostControlProtocol=1, counterNamesProtocol='native-context-names-v1', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
             capturedAt=os.date('!%Y-%m-%dT%H:%M:%SZ'), success=ok}
         if ok then report.data=result else report.error=tostring(result) end
         local filename = command .. '-' .. (request_id or (os.date('!%Y%m%d-%H%M%S') .. '-' .. sequence)) .. '.json'
         local saved, err = pcall(write, filename, report)
-        pcall(write, 'status.json', {ready=true, protocolVersion=2, modVersion='0.9.2-live-hosting-context', hostingProtocol=1, runtimeSession=runtime, lastCommand=command, success=ok, saved=saved, error=not saved and tostring(err) or nil})
+        pcall(write, 'status.json', {ready=true, protocolVersion=2, modVersion='1.0.0-host-controls', hostingProtocol=1, hostControlProtocol=1, runtimeSession=runtime, lastCommand=command, success=ok, saved=saved, error=not saved and tostring(err) or nil})
         print('[SGLStatsPoC] ' .. command .. ': ' .. tostring(ok) .. '\n')
         busy = false
     end)
 end
-write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='0.9.2-live-hosting-context', hostingProtocol=1, counterNamesProtocol='native-context-names-v1', localOnly=true})
+write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='1.0.0-host-controls', hostingProtocol=1, hostControlProtocol=1, counterNamesProtocol='native-context-names-v1', localOnly=true})
 -- Checking a tiny command file does not read player/scoreboard objects.
 LoopAsync(500, function()
     local f = io.open(config.output .. '\\request.txt', 'rb')
@@ -46,6 +46,18 @@ LoopAsync(500, function()
             last_request = request
             local command,id,session = request:match('^(%a+) ([a-f0-9]+) ([%w_-]+)$')
             if (command == 'discover' or command == 'capture' or command == 'names') and #id==32 and session==runtime then run(command,id) end
+        end
+    end
+    -- Explicit host actions have their own bounded nonce/runtime channel.
+    if not busy then
+        local c=io.open(config.output .. '\\control-request.txt','rb')
+        if c then
+            local request=c:read(160);c:close()
+            if request~=last_control then
+                last_control=request
+                local id,session=request:match('^hostcontrol ([a-f0-9]+) ([%w_-]+)$')
+                if id and #id==32 and session==runtime then run('hostcontrol',id) end
+            end
         end
     end
     -- Scoreboard/name requests above take priority. Hosting has a separate
