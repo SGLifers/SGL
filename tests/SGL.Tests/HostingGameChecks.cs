@@ -11,6 +11,15 @@ static class HostingGameChecks
             ["modeInfo"]=new JsonObject{["name"]="King of the Hill",["source"]="game_state_variant",["world"]=where}};
         var data=Memory();
         check(HostingGameReader.Parse(data)==new HostingGameDetails("King of the Hill","Abyss","memory"),"Native mode/map labels were lost");
+        var lobby=new JsonObject{["status"]="resolved",["source"]="current_game_instance",["gameInstance"]="current-instance",
+            ["lobby"]=new JsonObject{["source"]="local_player_lobby_config",["host"]=true,["gameInstance"]="current-instance",["code"]="abc123",["name"]="Friday games"}};
+        check(HostingGameReader.Parse(lobby)==new HostingGameDetails("","","memory","ABC123","Friday games"),"Native frontend lobby identity was lost or a map inferred");
+        lobby["lobby"]!["gameInstance"]="old-instance";
+        check(HostingGameReader.Parse(lobby)==HostingGameDetails.Unknown,"A lobby from another instance was accepted");
+        lobby["lobby"]!["gameInstance"]="current-instance";lobby["lobby"]!["host"]=false;
+        check(HostingGameReader.Parse(lobby)==HostingGameDetails.Unknown,"A client lobby was advertised as locally hosted");
+        lobby["lobby"]!["host"]=true;lobby["lobby"]!["code"]="bad-code";
+        check(HostingGameReader.Parse(lobby)==HostingGameDetails.Unknown,"Malformed native lobby identity was accepted");
         data["modeInfo"]!["world"]="stale world";
         check(HostingGameReader.Parse(data).Mode=="","Stale mode metadata was accepted");
         data=Memory("World /Game/Maps/MAP_WetOcean/WetOcean_Main.WetOcean_Main");

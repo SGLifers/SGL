@@ -14,7 +14,15 @@ public partial class MainWindow
         HostingDetectedMode.Text=details.Mode.Length>0?details.Mode:"Waiting for game";
         HostingDetectedMap.Text=details.Map.Length>0?details.Map:"Waiting for game";
         HostingDetectedMode.ToolTip=HostingDetectedMap.ToolTip="Current game memory";
+        if(hostingOpenCode.Length==0 && !hostingLobbyBusy)
+        {
+            renderingHosting=true;
+            try { HostingLobbyCode.Text=details.LobbyCode;HostingLobbyName.Text=details.LobbyName; }
+            finally { renderingHosting=false; }
+        }
         RefreshHostingLobbyButtons();
+        if(hostingOpenCode.Length>0 && details.LobbyCode.Length>0 && details.LobbyCode!=hostingOpenCode && !hostingLobbyBusy && !hostingRecovering)
+            HostingAnnouncementStatus.Text="A different game lobby is detected. Close the current announcement before opening another lobby.";
     }
 
     async Task RefreshHostingGameDetails()
@@ -42,8 +50,11 @@ public partial class MainWindow
     async Task SynchronizeHostingGameDetails(HostingGameDetails details)
     {
         ApplyHostingGameDetails(details);
+        if(hostingOpenCode.Length==0 && details.LobbyCode.Length>0 && !hostingLobbyBusy && !hostingRecovering && hostingActor!=null)
+            HostingAnnouncementStatus.Text="Game lobby detected. Choose Open Lobby to announce it.";
         if(hostingOpenCode.Length>0 && hostingAnnouncementId!=null && !hostingLobbyBusy && !hostingRecovering
             && details.Mode.Length>0 && DateTime.UtcNow>=hostingGameRetry
+            && (details.LobbyCode.Length==0 || details.LobbyCode==hostingOpenCode)
             && (details.Mode!=hostingPublishedDetails.Mode || details.Map!=hostingPublishedDetails.Map))
         {
             hostingGameRetry=DateTime.UtcNow.AddSeconds(15);

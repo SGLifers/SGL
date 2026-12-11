@@ -39,7 +39,7 @@ public partial class MainWindow
             if(lobby==null)
             {
                 hostingOpenCode="";hostingAnnouncementId=null;ResetStatisticsChoice();SaveHostingRecovery();
-                HostingAnnouncementStatus.Text="No recent open Discord lobby was found. Enter a code and choose Open Lobby.";
+                HostingAnnouncementStatus.Text="No recent open Discord lobby was found. Create a custom lobby in Splitgate, then choose Open Lobby.";
                 return;
             }
             JsonObject saved=new();

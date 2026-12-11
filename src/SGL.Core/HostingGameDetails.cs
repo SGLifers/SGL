@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace SGL.Core;
 
-public sealed record HostingGameDetails(string Mode, string Map, string Source)
+public sealed record HostingGameDetails(string Mode, string Map, string Source, string LobbyCode="", string LobbyName="")
 {
     public static HostingGameDetails Unknown => new("", "", "");
 }
@@ -16,8 +16,16 @@ public sealed class HostingGameReader(string? output = null)
 
     public static HostingGameDetails Parse(JsonObject data)
     {
-        if ((string?)data["status"] != "resolved" || (string?)data["source"] != "current_game_world"
-            || (string?)data["world"] is not { Length: > 0 and <= 512 } world) return HostingGameDetails.Unknown;
+        if ((string?)data["status"] != "resolved" || (string?)data["source"] is not ("current_game_world" or "current_game_instance")) return HostingGameDetails.Unknown;
+        string code="",name="";
+        if(data["lobby"] is JsonObject lobby && (string?)lobby["source"]=="local_player_lobby_config" && (bool?)lobby["host"]==true
+            && (string?)data["gameInstance"] is {Length:>0 and <=512} instance && (string?)lobby["gameInstance"]==instance)
+        {
+            try { code=HostingAnnouncements.Code((string?)lobby["code"]??"");name=HostingAnnouncements.LobbyName((string?)lobby["name"]??""); }
+            catch { code="";name=""; }
+        }
+        if ((string?)data["source"]!="current_game_world" || (string?)data["world"] is not {Length:>0 and <=512} world)
+            return code.Length>0?new("","","memory",code,name):HostingGameDetails.Unknown;
         string Clean(JsonNode? value)
         {
             try { return HostingAnnouncements.Gamemode((string?)value ?? ""); }
@@ -43,7 +51,7 @@ public sealed class HostingGameReader(string? output = null)
             int start = world.IndexOf('/');
             if (start >= 0 && world[start..].Contains("/MAP_", StringComparison.OrdinalIgnoreCase)) map = Clean(JsonValue.Create(StatisticsStatus.Map(world[start..])));
         }
-        return new(mode, map, "memory");
+        return new(mode, map, "memory",code,name);
     }
 
     public async Task<HostingGameDetails> ReadAsync(StatisticsGameSession game, CancellationToken cancel = default)

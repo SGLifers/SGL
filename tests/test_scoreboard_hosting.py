@@ -94,6 +94,52 @@ class HostingReadTests(unittest.TestCase):
         self.assertEqual(result['status'], 'unavailable')
         self.assertEqual(self.lua.globals().metadataReads, 0)
 
+    def hosted_lobby(self):
+        self.lua.execute('''
+          local member
+          instance=object({GetWorld=function()return current end,GetAddress=function()return 100 end,
+            GetFullName=function()return 'PortalWarsGameInstance current-instance' end,
+            LocalPlayers={GetArrayNum=function()return 1 end,ForEach=function(self,fn)fn(0,{get=function()return member end})end}})
+          localPlayer=object({GetAddress=function()return 300 end,GetOuter=function()return object({GetAddress=function()return 999 end})end})
+          member=localPlayer
+          leader=object({GetAddress=function()return 200 end,bIsLobbyLeader=true})
+          config=object({LobbyCode='abc123',LobbyName='Friday games'})
+          vm=object({GameLobbyType=1,PlayerCount=2,LocalLobbyPlayer=leader,LobbyLeader=leader,LobbyConfig=config})
+          sub=object({GetOuter=function()return localPlayer end,GameLobbyVM=vm})
+          function FindFirstOf(name)
+            if name=='PortalWarsGameInstance' then return instance end
+            if name=='PortalWarsUIPlayerDataSubsystem' then return sub end
+            error('Unexpected object lookup')
+          end
+        ''')
+
+    def test_reads_native_hosted_name_and_code_without_sga_dependency(self):
+        self.hosted_lobby()
+        result=json.loads(self.encoder.encode(self.read()))
+        self.assertEqual(result['lobby']['code'],'ABC123')
+        self.assertEqual(result['lobby']['name'],'Friday games')
+        self.assertEqual(result['lobby']['gameInstance'],result['gameInstance'])
+        self.assertTrue(result['lobby']['host'])
+        self.lua.execute('current=object({})')
+        result=json.loads(self.encoder.encode(self.read()))
+        self.assertEqual(result['source'],'current_game_instance')
+        self.assertNotIn('modeInfo',result)
+
+    def test_does_not_reuse_wrong_player_leader_or_foreign_match_lobby(self):
+        for change in [
+            'localPlayer=object({GetAddress=function()return 999 end})',
+            'vm=object({GameLobbyType=1,PlayerCount=2,LocalLobbyPlayer=object({GetAddress=function()return 999 end}),LobbyLeader=leader,LobbyConfig=config})',
+            'vm=object({GameLobbyType=2,PlayerCount=2,LocalLobbyPlayer=leader,LobbyLeader=leader,LobbyConfig=config})',
+            'current=object({GameState=object({})})',
+            "config=object({LobbyCode='invalid',LobbyName='Friday games'})",
+        ]:
+            self.hosted_lobby()
+            self.lua.execute(change)
+            # The model's current values are properties, not cached Lua copies.
+            self.lua.execute('sub=object({GetOuter=function()return localPlayer end,GameLobbyVM=vm}); vm=object({GameLobbyType=vm.GameLobbyType,PlayerCount=vm.PlayerCount,LocalLobbyPlayer=vm.LocalLobbyPlayer,LobbyLeader=vm.LobbyLeader,LobbyConfig=config});sub=object({GetOuter=function()return localPlayer end,GameLobbyVM=vm})')
+            result=json.loads(self.encoder.encode(self.read()))
+            self.assertNotIn('lobby',result,change)
+
 
 if __name__ == '__main__':
     unittest.main()

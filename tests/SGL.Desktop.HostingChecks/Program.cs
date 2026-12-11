@@ -81,7 +81,7 @@ static class HostingDesktopChecks
         Check(collectStats.IsChecked == true, "New lobbies must collect stats by default");
         var code = Control<TextBox>(w, "HostingLobbyCode");
         var lobbyName = Control<TextBox>(w, "HostingLobbyName");
-        Check(code.MaxLength == 6 && code.Width == 160 && lobbyName.MaxLength == 80, "Lobby inputs have incorrect limits or code width");
+        Check(code.MaxLength == 6 && code.Width == 160 && lobbyName.MaxLength == 80 && code.IsReadOnly && lobbyName.IsReadOnly, "Lobby inputs have incorrect limits or code width");
         code.Text = "ABC123";
         Check(!Control<Button>(w, "HostingOpenLobbyButton").IsEnabled && !Control<Button>(w, "HostingCloseLobbyButton").IsEnabled, "Unconfigured app enabled lobby controls");
         using var http = new FakeHosting(); Set(w, "hostingTransport", http); Set(w, "hostingEndpointOverride", "https://bot.example/");
@@ -97,8 +97,8 @@ static class HostingDesktopChecks
         var close = Control<Button>(w, "HostingCloseLobbyButton");
         lobbyName.Text = "Friday night";
         code.Text = "ABC12"; Check(!open.IsEnabled && !close.IsEnabled, "Incomplete code enabled lobby controls");
-        code.Text = "ABC123"; lobbyName.Text = "Friday games"; await Task.Delay(2200);
-        Check(http.Calls.Count == 0 && open.IsEnabled && close.IsEnabled, "Typing announced a lobby or failed to enable buttons");
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","ABC123","Friday games")); await Task.Delay(2200);
+        Check(http.Calls.Count == 0 && open.IsEnabled && !close.IsEnabled, "Detection announced a lobby or failed to enable buttons");
         collectStats.IsChecked = false;
         await (Task)Call(w, "SendHostingAnnouncement", "open")!;
         Check(typeof(MainWindow).GetField("statisticsCollection", Flags)!.GetValue(w) == null && !collectStats.IsEnabled, "Lobby opt-out started collection or left its choice editable");
@@ -109,10 +109,14 @@ static class HostingDesktopChecks
         Check(http.Calls.Count == 1, "Spin published while both fields were Unset");
         await (Task)Call(w, "SendHostingAnnouncement", "open")!;
         Check(http.Calls.Count == 1, "Repeated Open Lobby created another request");
+        await (Task)Call(w,"SynchronizeHostingGameDetails",new HostingGameDetails("SWAT","Abyss","memory","NEW123","New game lobby"))!;
+        Check(http.Calls.Count==1 && code.Text=="ABC123" && lobbyName.Text=="Friday games",
+            "Detecting another lobby retargeted the existing announcement");
         await (Task)Call(w, "SendHostingAnnouncement", "close")!;
         Check(collectStats.IsChecked == true && collectStats.IsEnabled, "Closing a lobby must restore the checked default for the next lobby");
         Check((string?)http.Calls[1]["action"] == "close" && (string?)http.Calls[1]["code"] == "ABC123", "Close Lobby targeted the wrong action/code");
-        Check(Control<TextBlock>(w, "HostingAnnouncementStatus").Text == "Lobby closed in Discord." && open.IsEnabled && !code.IsReadOnly, "Close confirmation or field unlock missing");
+        Check(code.Text=="NEW123" && lobbyName.Text=="New game lobby","Closing the old announcement did not reveal the newly detected lobby");
+        Check(Control<TextBlock>(w, "HostingAnnouncementStatus").Text == "Lobby closed in Discord." && open.IsEnabled && code.IsReadOnly, "Close confirmation or field unlock missing");
         await (Task)Call(w, "SendHostingAnnouncement", "open")!;
         Check(typeof(MainWindow).GetField("statisticsCollection", Flags)!.GetValue(w) != null, "Checked Open Lobby did not arm a statistics session");
         Check((string?)http.Calls[0]["requestId"] != (string?)http.Calls[2]["requestId"], "Reopening reused an old open request identity");
@@ -120,10 +124,10 @@ static class HostingDesktopChecks
         var closingStats=(Task)Call(w,"SendHostingAnnouncement","close")!;await Task.Delay(20);
         Check(typeof(MainWindow).GetField("statisticsCollection",Flags)!.GetValue(w)==null,"Closing lobby did not stop stats before the network response");
         http.Hold.SetResult(new HttpResponseMessage(HttpStatusCode.NotFound){Content=new StringContent("{}")});await closingStats;http.Hold=null;
-        Check(open.IsEnabled && !code.IsReadOnly && Control<TextBlock>(w, "HostingAnnouncementStatus").Text.Contains("No recent announcement"), "Expired server receipt left lobby details permanently locked");
-        Session(new string('a', 32), 'u'); Check(code.Text == "" && lobbyName.Text == "" && !code.IsReadOnly, "Reauthentication retained lobby details from an old session");
+        Check(open.IsEnabled && code.IsReadOnly && Control<TextBlock>(w, "HostingAnnouncementStatus").Text.Contains("No recent announcement"), "Expired server receipt left lobby details permanently locked");
+        Session(new string('a', 32), 'u'); Check(code.Text == "" && lobbyName.Text == "" && code.IsReadOnly, "Reauthentication retained lobby details from an old session");
         Session(new string('b', 32)); Check(code.Text == "", "Account switch retained another host's code");
-        code.Text = "RETRY1"; http.RateLimitOnce = true; collectStats.IsChecked = false;
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","RETRY1","Friday games")); http.RateLimitOnce = true; collectStats.IsChecked = false;
         await (Task)Call(w, "SendHostingAnnouncement", "open")!; await Task.Delay(1200);
         Check(!collectStats.IsEnabled, "An attempted open must retain its stats choice across retries");
         collectStats.IsChecked = true; // Programmatic change must not alter the captured request choice.
@@ -134,7 +138,7 @@ static class HostingDesktopChecks
         Check(retries.Length == 2 && (string?)retries[0]["requestId"] == (string?)retries[1]["requestId"], "Manual retry changed its request identity");
         await (Task)Call(w, "SendHostingAnnouncement", "close")!;
         code.Text = "MODE12";
-        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("SWAT","Stadium","memory"));
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("SWAT","Stadium","memory","MODE12","Friday games"));
         await (Task)Call(w,"SendHostingAnnouncement","open")!;
         Check((string?)http.Calls[^1]["gamemode"]=="SWAT" && (string?)http.Calls[^1]["map"]=="Stadium","Open omitted detected game details");
         Set(w,"hostingGameRetry",DateTime.MinValue);
@@ -164,20 +168,20 @@ static class HostingDesktopChecks
         int afterClose=http.Calls.Count;await (Task)Call(w,"SpinHosting")!;
         Check(http.Calls.Count==afterClose,"Spin reopened a closed lobby");
         Session(new string('g',32));
-        http.Hold = new TaskCompletionSource<HttpResponseMessage>(); code.Text = "SLOW12";
+        http.Hold = new TaskCompletionSource<HttpResponseMessage>(); Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","SLOW12","Slow lobby"));
         var pending = (Task)Call(w, "SendHostingAnnouncement", "open")!; await Task.Delay(20);
         Check(!open.IsEnabled && !close.IsEnabled && code.IsReadOnly, "In-flight lobby request left controls enabled");
         code.Clear();
         http.Hold.SetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"status\":\"sent\"}") }); await pending; http.Hold = null;
-        Check(Control<TextBlock>(w, "HostingAnnouncementStatus").Text.StartsWith("Enter your lobby code"), "Stale response replaced the cleared-code status");
-        http.Hold = new TaskCompletionSource<HttpResponseMessage>(); code.Text = "SLOW13";
+        Check(Control<TextBlock>(w, "HostingAnnouncementStatus").Text.StartsWith("Create a custom lobby"), "Stale response replaced the cleared-code status");
+        http.Hold = new TaskCompletionSource<HttpResponseMessage>(); Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","SLOW13","Slow lobby"));
         pending = (Task)Call(w, "SendHostingAnnouncement", "open")!; await Task.Delay(20);
         Session(new string('c', 32));
         http.Hold.SetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"status\":\"sent\"}") }); await pending; http.Hold = null;
-        Check(code.Text == "" && !open.IsEnabled && !close.IsEnabled && !code.IsReadOnly, "Late response crossed a session change");
+        Check(code.Text == "" && !open.IsEnabled && !close.IsEnabled && code.IsReadOnly, "Late response crossed a session change");
         lobbyName.Text = "Friday games"; code.Text = "ABC123";
         Check(Control<Button>(w, "HostingSignInButton").Visibility == Visibility.Collapsed, "Sign-in button remained visible for a signed-in host");
-        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("Friday SWAT","Stadium","memory"));
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("Friday SWAT","Stadium","memory","ABC123","Friday games"));
         Call(w, "RenderHostingRotation");
         var rootElement = (FrameworkElement)w.Content; w.Content = null;
         var render = new Border { Child = rootElement, Background = (Brush)new BrushConverter().ConvertFromString("#10152B")! }; System.Windows.Documents.TextElement.SetForeground(render, Brushes.White); System.Windows.Documents.TextElement.SetFontFamily(render, new FontFamily("Segoe UI")); System.Windows.Documents.TextElement.SetFontSize(render, 14);

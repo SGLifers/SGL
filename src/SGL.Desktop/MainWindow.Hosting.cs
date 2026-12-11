@@ -68,7 +68,7 @@ public partial class MainWindow
         }
         HostingAccount.Text = actor == null ? "Not signed in" : "Signed in as " + (string?)session?["user"]?["displayName"];
         HostingSignInButton.Visibility = actor == null ? Visibility.Visible : Visibility.Collapsed;
-        if (HostingLobbyCode.Text.Length == 0) HostingAnnouncementStatus.Text = string.IsNullOrWhiteSpace(HostingEndpoint) ? "Lobby announcements will be available after the bot is deployed." : actor == null ? "Sign in with Discord to announce your lobby." : "Enter your lobby code, then choose Open Lobby.";
+        if (HostingLobbyCode.Text.Length == 0) HostingAnnouncementStatus.Text = string.IsNullOrWhiteSpace(HostingEndpoint) ? "Lobby announcements will be available after the bot is deployed." : actor == null ? "Sign in with Discord to announce your lobby." : "Create a custom lobby in Splitgate; its name and code appear automatically.";
         RefreshHostingLobbyButtons();
         if(changed && actor!=null && Arg("--no-host-reconnect")==null)_=ReconnectHostingLobby();
     }
@@ -83,26 +83,27 @@ public partial class MainWindow
         if (!hostingReady || renderingHosting) return;
         hostingGeneration++; hostingAnnouncementRequest?.Cancel();
         RefreshHostingLobbyButtons();
-        if (string.IsNullOrWhiteSpace(HostingLobbyCode.Text)) { HostingAnnouncementStatus.Text = "Enter your lobby code, then choose Open Lobby. Existing Discord announcements are unchanged."; return; }
+        if (string.IsNullOrWhiteSpace(HostingLobbyCode.Text)) { HostingAnnouncementStatus.Text = "Create a custom lobby in Splitgate; its name and code appear automatically. Existing Discord announcements are unchanged."; return; }
         try { HostingAnnouncements.Code(HostingLobbyCode.Text); HostingAnnouncements.LobbyName(HostingLobbyName.Text); } catch (Exception error) { HostingAnnouncementStatus.Text = error.Message; return; }
         if (string.IsNullOrWhiteSpace(HostingEndpoint)) { HostingAnnouncementStatus.Text = "Not announced. The bot endpoint will be connected after deployment."; return; }
         if (hostingActor == null) { HostingAnnouncementStatus.Text = "Sign in with Discord to open or close your lobby announcement."; return; }
-        HostingAnnouncementStatus.Text = hostingOpenCode == "" ? "Ready. Choose Open Lobby to announce, or Close Lobby to close an existing announcement for this code." : "Lobby open in Discord. Choose Close Lobby when you finish hosting.";
+        HostingAnnouncementStatus.Text = hostingOpenCode == "" ? "Ready. Choose Open Lobby to announce this game lobby." : "Lobby open in Discord. Choose Close Lobby when you finish hosting.";
     }
     void RefreshHostingLobbyButtons()
     {
         bool valid = false;
         try { HostingAnnouncements.Code(HostingLobbyCode.Text); HostingAnnouncements.LobbyName(HostingLobbyName.Text); _ = HostingGamemode; _ = HostingMap; valid = true; } catch { }
-        bool available = valid && hostingActor != null && !string.IsNullOrWhiteSpace(HostingEndpoint) && !hostingLobbyBusy && !hostingRecovering;
+        bool connected = hostingActor != null && !string.IsNullOrWhiteSpace(HostingEndpoint) && !hostingLobbyBusy && !hostingRecovering;
+        bool available = valid && connected;
         HostingReconnectButton.IsEnabled=hostingActor!=null && !hostingLobbyBusy && !hostingRecovering && !string.IsNullOrWhiteSpace(HostingEndpoint);
-        HostingOpenLobbyButton.IsEnabled = available && hostingOpenCode == "";
+        HostingOpenLobbyButton.IsEnabled = available && hostingOpenCode == "" && hostingDetails.Source=="memory" && hostingDetails.LobbyCode==HostingLobbyCode.Text;
         HostingCollectStats.IsEnabled = !hostingLobbyBusy && hostingOpenCode == "" && statisticsOpenChoices.Count == 0;
         StatisticsLogPath.IsEnabled = statisticsCollection == null;
-        HostingCloseLobbyButton.IsEnabled = available;
+        HostingCloseLobbyButton.IsEnabled = connected && hostingOpenCode.Length>0;
         HostingUpdateGamemodeButton.Visibility = hostingOpenCode.Length > 0 && hostingAnnouncementId != null ? Visibility.Visible : Visibility.Collapsed;
         HostingUpdateGamemodeButton.IsEnabled = available && hostingOpenCode.Length > 0 && hostingAnnouncementId != null;
         HostingSpinButton.IsEnabled = !hostingLobbyBusy;
-        HostingLobbyCode.IsReadOnly = HostingLobbyName.IsReadOnly = hostingLobbyBusy || hostingOpenCode != "";
+        HostingLobbyCode.IsReadOnly = HostingLobbyName.IsReadOnly = true;
     }
     async void HostingOpenLobby(object sender, RoutedEventArgs e) => await SendHostingAnnouncement("open");
     async void HostingCloseLobby(object sender, RoutedEventArgs e) => await SendHostingAnnouncement("close");
@@ -110,6 +111,7 @@ public partial class MainWindow
     async Task SendHostingAnnouncement(string action)
     {
         if (hostingLobbyBusy || action == "open" && hostingOpenCode != "" || action == "update" && (hostingOpenCode == "" || hostingAnnouncementId == null)) return;
+        if(action=="open" && (hostingDetails.Source!="memory" || hostingDetails.LobbyCode.Length==0 || hostingDetails.LobbyCode!=HostingLobbyCode.Text))return;
         if (action == "close") { StopStatistics(); StatisticsStatus.Text = "Stats collection stopped."; }
         int generation = hostingGeneration;
         string code, lobbyName, gamemode, map;
@@ -138,6 +140,7 @@ public partial class MainWindow
                 foreach (string old in hostingRequestIds.Keys.Where(k => k.StartsWith(actor + ":open:" + code + ":", StringComparison.Ordinal)).ToArray()) hostingRequestIds.Remove(old);
                 ResetStatisticsChoice();
                 HostingAnnouncementStatus.Text = "Lobby closed in Discord.";
+                ApplyHostingGameDetails(hostingDetails);
             }
             else
             {
@@ -155,7 +158,7 @@ public partial class MainWindow
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         catch (HostingApiException error) when (error.Status == HttpStatusCode.Unauthorized)
         {
-            if (Current()) { Session(LibraryRoot).Clear(); RefreshSharingAccount(); HostingAnnouncementStatus.Text = "Sign in with Discord again, then enter the lobby code."; }
+            if (Current()) { Session(LibraryRoot).Clear(); RefreshSharingAccount(); HostingAnnouncementStatus.Text = "Sign in with Discord again to manage your lobby announcement."; }
         }
         catch (Exception error)
         {
@@ -172,7 +175,7 @@ public partial class MainWindow
             if (retry > 0) hostingGameRetry=DateTime.UtcNow.AddSeconds(Math.Max(15,retry));
             if (retry > 0) HostingAnnouncementStatus.Text += $" Wait {retry} seconds, then retry the same button.";
         }
-        finally { if (ReferenceEquals(hostingAnnouncementRequest, cancel)) { hostingAnnouncementRequest = null; hostingLobbyBusy = false; RefreshHostingLobbyButtons(); } }
+        finally { if (ReferenceEquals(hostingAnnouncementRequest, cancel)) { hostingAnnouncementRequest = null; hostingLobbyBusy = false; ApplyHostingGameDetails(hostingDetails); } }
     }
     void HostingPresetChanged(object sender, SelectionChangedEventArgs e)
     {
