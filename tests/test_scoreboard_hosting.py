@@ -96,6 +96,7 @@ class HostingReadTests(unittest.TestCase):
 
     def hosted_lobby(self):
         self.lua.execute('''
+          SGLHostingObjectCache=nil
           local member
           instance=object({GetWorld=function()return current end,GetAddress=function()return 100 end,
             GetFullName=function()return 'PortalWarsGameInstance current-instance' end,
@@ -138,6 +139,26 @@ class HostingReadTests(unittest.TestCase):
         self.assertEqual(result['lobby']['code'],'ABC123')
         self.assertIn('Default__',result['diagnostics']['instanceFirst'])
         self.assertNotIn('Default__',result['diagnostics']['instance'])
+
+    def test_live_object_scan_bootstraps_only_once_when_helpers_expose_only_defaults(self):
+        self.hosted_lobby()
+        self.lua.execute('''
+          local gi,pds=instance,sub
+          instance=object({GetWorld=function()return gi:GetWorld()end,GetFullName=function()return gi:GetFullName()end,
+            GetAddress=function()return gi:GetAddress()end,LocalPlayers=gi.LocalPlayers,
+            GetClass=function()return object({GetFullName=function()return 'Class /Script/PortalWars.PortalWarsGameInstance'end})end})
+          sub=object({GetOuter=function()return pds:GetOuter()end,GameLobbyVM=pds.GameLobbyVM,
+            GetFullName=function()return 'PortalWarsUIPlayerDataSubsystem live-subsystem'end,
+            GetClass=function()return object({GetFullName=function()return 'Class /Script/PortalWarsUI.PortalWarsUIPlayerDataSubsystem'end})end})
+          function FindFirstOf(name)return object({GetFullName=function()return 'Default__'..name end})end
+          function FindAllOf(name)return {FindFirstOf(name)}end
+          scans=0
+          function ForEachUObject(fn)scans=scans+1;fn(instance);fn(sub)end
+        ''')
+        for _ in range(2):
+            result=json.loads(self.encoder.encode(self.read()))
+            self.assertEqual(result['lobby']['code'],'ABC123')
+        self.assertEqual(self.lua.globals().scans,1)
 
     def test_local_player_game_state_resolves_world_when_lua_getworld_is_missing(self):
         self.hosted_lobby()

@@ -3,14 +3,22 @@ return function()
     local function valid(o) local ok,v=pcall(function()return o and o:IsValid()end);return ok and v end
     local function full(o) local ok,v=pcall(function()return o:GetFullName()end);return ok and v or nil end
     local diagnostics={}
+    local cache=rawget(_G,'SGLHostingObjectCache') or {}
+    rawset(_G,'SGLHostingObjectCache',cache)
+    local paths={PortalWarsGameInstance='Class /Script/PortalWars.PortalWarsGameInstance',
+        PortalWarsUIPlayerDataSubsystem='Class /Script/PortalWarsUI.PortalWarsUIPlayerDataSubsystem'}
     local function live(class,key)
+        local saved=cache[class]
+        if valid(saved) and not (full(saved) or ''):find('Default__',1,true) then
+            diagnostics[key..'Cached']=true;return saved
+        end
         local o=FindFirstOf(class)
         diagnostics[key..'First']=full(o)
         if valid(o) and not (full(o) or ''):find('Default__',1,true) then return o end
         -- SGA explicitly excludes CDOs/templates. IsValid alone accepts the
         -- default instance, whose world and local-player array are empty.
         local candidates=FindAllOf(class)
-        if type(candidates)~='table' or #candidates>16 then return nil end
+        if type(candidates)~='table' or #candidates>16 then candidates={} end
         local found
         for _,candidate in ipairs(candidates) do
             if valid(candidate) and not (full(candidate) or ''):find('Default__',1,true) then
@@ -18,7 +26,24 @@ return function()
                 found=candidate
             end
         end
-        return found
+        if found then return found end
+        -- These helpers can expose only the CDO although live objects occur in
+        -- GUObjectArray (also observed by the scoreboard reader). Bootstrap the
+        -- two exact native classes once, then validate cached objects on reads.
+        local collected={PortalWarsGameInstance={},PortalWarsUIPlayerDataSubsystem={}}
+        ForEachUObject(function(candidate)
+            if not valid(candidate) then return end
+            local cls=full(candidate:GetClass())
+            local target=cls==paths.PortalWarsGameInstance and 'PortalWarsGameInstance'
+                or cls==paths.PortalWarsUIPlayerDataSubsystem and 'PortalWarsUIPlayerDataSubsystem' or nil
+            if target and not (full(candidate) or ''):find('Default__',1,true) then
+                assert(#collected[target]<16,'Too many native hosting objects')
+                collected[target][#collected[target]+1]=candidate
+            end
+        end)
+        diagnostics.objectScan=true
+        for name,objects in pairs(collected) do if #objects==1 then cache[name]=objects[1] end end
+        return cache[class]
     end
     local function authoritative(world)
         local ok,result=pcall(function()
