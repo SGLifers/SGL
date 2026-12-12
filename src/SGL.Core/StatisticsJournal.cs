@@ -183,7 +183,10 @@ public sealed class StatisticsJournal : IDisposable
     public (string Id, string Body, string State, int Attempts)? Next(long now)
     {
         using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT id,body,state,attempts FROM outbox WHERE state IN ('pending','received') AND next_attempt<=$now ORDER BY rowid LIMIT 1";
+        // Polling an old receipt must not repeatedly overtake unsent matches.
+        // A completed attempt moves its due time forward, rotating it behind
+        // other due entries while preserving FIFO for equal schedules.
+        cmd.CommandText = "SELECT id,body,state,attempts FROM outbox WHERE state IN ('pending','received') AND next_attempt<=$now ORDER BY next_attempt,rowid LIMIT 1";
         cmd.Parameters.AddWithValue("$now", now);
         using var r = cmd.ExecuteReader();
         return r.Read() ? (r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt32(3)) : null;

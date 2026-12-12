@@ -106,6 +106,23 @@ try
         Check(journal.Next(long.MaxValue) == null, "published result not resent");
     }
     string invalid = Path.Combine(directory, "invalid.sqlite");
+    using (var fair = new StatisticsJournal(Path.Combine(directory,"fair-queue.sqlite"),"collector","fair"))
+    {
+        byte[] several=Encoding.UTF8.GetBytes(MatchText()+MatchText()+MatchText());
+        fair.Ingest(several,0);
+        var first=fair.Next(100)!.Value;
+        fair.Delivery(first.Id,"received",50,100);
+        var second=fair.Next(100)!.Value;
+        Check(second.Id!=first.Id && second.State=="pending","unsent match overtakes repeatedly polled older receipt");
+        fair.Delivery(second.Id,"received",60,1);
+        var third=fair.Next(100)!.Value;
+        Check(third.Id!=first.Id && third.Id!=second.Id,"all untouched uploads receive a turn");
+        fair.Delivery(third.Id,"received",70,1);
+        Check(fair.Next(100)!.Value.Id==first.Id,"receipt polling resumes in earliest-due order after uploads");
+        fair.Delivery(first.Id,"received",110,101);
+        Check(fair.Next(100)!.Value.Id==second.Id,"new receipt polling schedule rotates behind other due entries");
+        Check(fair.Next(49)==null,"future scheduled receipts are not retried early");
+    }
     using (var j = new StatisticsJournal(invalid, "c", "g"))
     {
         bool refused = false;
