@@ -23,6 +23,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public string RuntimeSession { get; init; }="";
     public bool BotCanInitialize { get; init; }
     public bool BotSettingsSupported { get; init; }
+    public bool BotFillSupported { get; init; }
     public bool? BotAutoRebalance { get; init; }
     public bool ModerationSupported { get; init; }
     public IReadOnlyDictionary<string,long>? FinalXp { get; init; }
@@ -85,7 +86,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 selection=new(id,status,Text((string?)selected["message"]??"",256,true));
             }
             return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true))
-                {ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,RotationSupported=(int?)v["rotationProtocol"]==1};
+                {ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotFillSupported=(int?)v["botFillProtocol"]==1,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,RotationSupported=(int?)v["rotationProtocol"]==1};
         }
         catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or OverflowException or NullReferenceException or ArgumentException)
         {return Unavailable("Host controls are not ready. Refresh after the game lobby loads.");}
@@ -122,7 +123,8 @@ public sealed record HostControlState(string Phase,string Instance,string State,
         else if(target.Length>0)throw new InvalidDataException("Unexpected player target.");
         if(action=="return" && (Phase!="match" || !Postgame || value.Length>0 || reason.Length>0))throw new InvalidDataException("Return to lobby is available after the match ends.");
         if(action=="bots" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int count) || count is <0 or >64))throw new InvalidDataException("Choose between 0 and 64 bots.");
-        if(action=="bots" && (reason.Length>0 && (!BotSettingsSupported || reason is not ("balance:on" or "balance:off"))))throw new InvalidDataException("Native bot auto-balance is unavailable. Restart Splitgate after updating its collector.");
+        if(action=="bots" && reason.StartsWith("fill:",StringComparison.Ordinal) && !BotFillSupported)throw new InvalidDataException("Total-player bot targets require the updated collector. Restart Splitgate after updating it.");
+        if(action=="bots" && (reason.Length>0 && (!BotSettingsSupported || reason is not ("balance:on" or "balance:off" or "fill:balance:on" or "fill:balance:off"))))throw new InvalidDataException("Native bot auto-balance is unavailable. Restart Splitgate after updating its collector.");
         if(action=="visibility" && value is not ("1" or "2"))throw new InvalidDataException("Choose Public or Private.");
         if(action=="team" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int team) || !Teams.Any(t=>t.Id==team)))throw new InvalidDataException("Choose an available team.");
         if((action is "start" or "restart" or "end") && value.Length>0)throw new InvalidDataException("Unexpected host action value.");

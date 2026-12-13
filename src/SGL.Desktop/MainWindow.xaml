@@ -69,13 +69,14 @@
                                         <StackPanel>
                                             <TextBlock x:Name="HostBotCount" Text="Bots unavailable" Margin="0,0,0,4"/>
                                             <WrapPanel>
-                                                <TextBox x:Name="HostBotTarget" Text="8" Width="56" MaxLength="2" TextChanged="HostBotTargetChanged" Margin="0,0,8,6" ToolTip="Target count: 0–64 bots." AutomationProperties.Name="Bot target count"/>
-                                                <Button x:Name="HostBotsApplyButton" Content="Set bots" Click="HostApplyBots" IsEnabled="False"/>
+                                                <TextBlock Text="Total players" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                                <TextBox x:Name="HostBotTarget" Text="8" Width="56" MaxLength="2" TextChanged="HostBotTargetChanged" Margin="0,0,8,6" ToolTip="Humans + bots: 1–64. Bots fill remaining places as humans join or leave while SGL is open. 0 disables bots; humans are never removed." AutomationProperties.Name="Total player target (humans and bots)"/>
+                                                <Button x:Name="HostBotsApplyButton" Content="Fill with bots" Click="HostApplyBots" IsEnabled="False"/>
                                                 <Button x:Name="HostBotsOffButton" Content="Disable bots" Click="HostDisableBots" IsEnabled="False"/>
                                                 <Button x:Name="HostBotsDefaultsButton" Content="Use mode defaults" Click="HostUseBotDefaults" IsEnabled="False" ToolTip="Stop carrying bot settings into future matches. The current match is unchanged."/>
                                             </WrapPanel>
-                                            <CheckBox x:Name="HostBotAutoBalance" Content="Auto-balance teams" IsChecked="True" IsEnabled="False" Margin="0,2,0,6" ToolTip="Apply with Set bots. Uses the game's Auto Rebalance setting to redistribute bots when players join or leave. Does not move human players."/>
-                                            <TextBlock x:Name="HostBotPolicyStatus" Text="Set bots saves these settings for future hosted matches." Foreground="#B9B7D6" TextWrapping="Wrap" MaxWidth="460" Margin="0,0,0,8"/>
+                                            <CheckBox x:Name="HostBotAutoBalance" Content="Auto-balance teams" IsChecked="True" IsEnabled="False" Margin="0,2,0,6" ToolTip="Apply with Fill with bots. Uses the game's Auto Rebalance setting to redistribute bots when players join or leave. Does not move human players."/>
+                                            <TextBlock x:Name="HostBotPolicyStatus" Text="Fill with bots saves the total player target for future hosted matches." Foreground="#B9B7D6" TextWrapping="Wrap" MaxWidth="460" Margin="0,0,0,8"/>
                                         </StackPanel>
                                     </WrapPanel>
                                     <DataGrid x:Name="HostPlayers" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" SelectionUnit="FullRow" MinHeight="110" MaxHeight="260" RowHeight="30" FontSize="14" HeadersVisibility="Column" GridLinesVisibility="None" Background="#171A32" RowBackground="#171A32" AlternatingRowBackground="#1D213B" Foreground="White" BorderBrush="#393653" SelectionChanged="HostPlayerSelected" AutomationProperties.Name="Current game players">

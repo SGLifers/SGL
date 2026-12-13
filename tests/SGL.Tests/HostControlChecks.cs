@@ -22,8 +22,12 @@ static class HostControlChecks
         var balanced=state with {BotSettingsSupported=true,BotAutoRebalance=false};
         check(balanced.Command(id,1,"bots",value:"4",reason:"balance:on").EndsWith("\n4\nbalance:on\n"),"Bot balance choice was lost from bounded command");
         Reject(()=>balanced.Command(id,1,"bots",value:"4",reason:"balance:maybe"),"Invalid bot balance value accepted");
+        Reject(()=>balanced.Command(id,1,"bots",value:"8",reason:"fill:balance:on"),"A total-player target was silently sent as a bot count to an older collector");
+        check((balanced with {BotFillSupported=true}).Command(id,1,"bots",value:"8",reason:"fill:balance:on").EndsWith("\n8\nfill:balance:on\n"),"Total-player target was lost in transit");
         check(HostingBotSettings.Read(null)==null,"No saved bot preference became an implicit override");
         foreach(int count in new[]{0,5,64})check(HostingBotSettings.Read(new HostingBotSettings(count,false).ToJson())==new HostingBotSettings(count,false),"Bot preference failed round trip");
+        check(HostingBotSettings.Read(new JsonObject{["count"]=5,["autoRebalance"]=true})==new HostingBotSettings(5,true),"Preview preference did not migrate to total population");
+        check(new HostingBotSettings(8,true).ToJson()["totalPlayers"]!.GetValue<int>()==8,"Saved target still means bot count");
         foreach(var bad in new JsonNode[]{new JsonObject{["count"]=-1,["autoRebalance"]=true},new JsonObject{["count"]=65,["autoRebalance"]=true},new JsonObject{["count"]=4},new JsonObject{["count"]=4,["autoRebalance"]="true"}})
             Reject(()=>HostingBotSettings.Read(bad),"Malformed saved bot preference was accepted");
         Reject(()=>state.Command(id,1,"console",value:"quit"),"An arbitrary command was accepted");
@@ -36,6 +40,8 @@ static class HostControlChecks
         check(HostControlState.Parse(initialBots) is {BotCanInitialize:true,BotCount:0} && HostControlState.Parse(initialBots).Allows("bots"),"Native bot initialization capability was discarded");
         initialBots["botSettingsProtocol"]=1;initialBots["botAutoRebalance"]=false;
         check(HostControlState.Parse(initialBots) is {BotSettingsSupported:true,BotAutoRebalance:false},"Native false balance setting was discarded");
+        initialBots["botFillProtocol"]=1;
+        check(HostControlState.Parse(initialBots).BotFillSupported,"Native total-population capability was lost");
         json["players"]!.AsArray().Add(json["players"]![0]!.DeepClone());
         check(HostControlState.Parse(json).Phase=="unavailable","Duplicate native targets were accepted");
         var resolver=new HostingAccountResolver();string account=new('a',32);

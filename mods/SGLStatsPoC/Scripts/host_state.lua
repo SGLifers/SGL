@@ -257,7 +257,7 @@ function M.read(c)
    end
    local methods=spawner
    if not methods then local _,template=M.botFactory(c,players);methods=template end
-   if known and M.has(methods,'RebalanceBots')then result.botSettingsProtocol=1;result.botAutoRebalance=balance end
+   if known and M.has(methods,'RebalanceBots')then result.botSettingsProtocol=1;result.botFillProtocol=1;result.botAutoRebalance=balance end
   end
  end
  local canKick=kind=='lobby'and M.has(vm,'KickPlayer')or (kind=='match'and M.has(M.get(c.mode,'GameSession'),'KickPlayer'))

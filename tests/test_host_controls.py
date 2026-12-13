@@ -227,6 +227,55 @@ class HostControlTests(unittest.TestCase):
         self.assertEqual(self.run_action('bots',value='3')['status'],'rejected')
         self.assertEqual(self.lua.globals().writes,0)
 
+    def test_total_population_fills_only_remaining_places(self):
+        # Two active humans plus an existing bot: total eight needs six bots.
+        self.lua.execute('botOptions.bAutoRebalance=false;writes=0')
+        self.assertEqual(self.snapshot()['botFillProtocol'],1)
+        body=self.body('bots',value='8',reason='fill:balance:on')
+        self.assertEqual(self.run_action('bots',body=body)['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],6)
+        self.assertEqual(self.lua.globals().botOptions.MaxBots,6)
+        self.assertEqual(self.lua.globals().calls.spawn,5)
+        self.run_action('bots',body=body)
+        self.assertEqual(self.lua.globals().calls.spawn,5)
+        self.assertEqual(self.lua.globals().calls.rebalance,1)
+
+    def test_total_population_rechecks_humans_at_dispatch_and_ignores_spectators(self):
+        body=self.body('bots',value='4',reason='fill:balance:off')
+        self.lua.execute('remotePS.bIsSpectator=true')
+        self.assertEqual(self.run_action('bots',body=body)['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],3)
+        self.lua.execute('remotePS.bIsSpectator=false')
+        self.assertEqual(self.run_action('bots',value='4',reason='fill:balance:off',nonce='b'*32)['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],2)
+        self.lua.execute('state.PlayerArray=array({hostPS,botPS})')
+        self.assertEqual(self.run_action('bots',value='4',reason='fill:balance:off',nonce='c'*32)['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],3)
+        self.assertIsNone(self.lua.globals().calls.kick)
+
+    def test_humans_over_target_only_removes_bots_and_zero_disables(self):
+        self.assertEqual(self.run_action('bots',value='1',reason='fill:balance:on')['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],0)
+        self.assertIsNone(self.lua.globals().calls.kick)
+        self.assertEqual(self.run_action('bots',value='0',reason='fill:balance:on',nonce='b'*32)['status'],'verified')
+        self.assertFalse(self.lua.globals().botOptions.bEnabled)
+
+    def test_full_human_roster_without_spawner_does_not_create_one(self):
+        self.initially_disabled_bots()
+        self.assertEqual(self.run_action('bots',value='2',reason='fill:balance:on')['status'],'verified')
+        self.assertIsNone(self.lua.globals().calls.createBotController)
+        self.assertEqual(self.run_action('bots',value='3',reason='fill:balance:on',nonce='b'*32)['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],1)
+        self.assertEqual(self.lua.globals().calls.createBotController,1)
+
+    def test_fill_refuses_missing_host_roster_and_postgame_without_writes(self):
+        self.lua.execute('state.PlayerArray=array({remotePS,botPS});writes=0')
+        self.assertEqual(self.run_action('bots',value='8',reason='fill:balance:on')['status'],'rejected')
+        self.assertEqual(self.lua.globals().writes,0)
+        self.lua.execute("state.PlayerArray=array({hostPS,remotePS,botPS});state.CurrentExperienceBlock={TagName='Experience.Name.PostGame'};writes=0")
+        self.assertEqual(self.run_action('bots',value='8',reason='fill:balance:on',nonce='b'*32)['status'],'rejected')
+        self.assertEqual(self.lua.globals().writes,0)
+
     def test_auto_balance_uses_native_option_and_one_native_rebalance(self):
         self.lua.execute('botOptions.bAutoRebalance=false;writes=0')
         before=self.snapshot();self.assertFalse(before['botAutoRebalance']);self.assertEqual(before['botSettingsProtocol'],1)

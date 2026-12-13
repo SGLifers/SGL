@@ -19,7 +19,7 @@ public partial class MainWindow
             rememberedHostingBots=HostingBotSettings.Read(node);
             if(rememberedHostingBots is {} settings)
             {
-                HostBotTarget.Text=settings.Count.ToString(CultureInfo.InvariantCulture);
+                HostBotTarget.Text=settings.TotalPlayers.ToString(CultureInfo.InvariantCulture);
                 HostBotAutoBalance.IsChecked=settings.AutoRebalance;
             }
             RenderHostingBotPolicy();
@@ -29,8 +29,8 @@ public partial class MainWindow
     void RenderHostingBotPolicy()
     {
         HostBotPolicyStatus.Text=rememberedHostingBots is {} settings
-            ? "Saved for future matches: "+settings.Count+" bots · Auto-balance "+(settings.AutoRebalance?"on":"off")+"."
-            : "Set bots saves these settings for future hosted matches.";
+            ? settings.TotalPlayers==0?"Saved for future matches: bots disabled.":"Saved total: "+settings.TotalPlayers+" humans + bots · Auto-balance "+(settings.AutoRebalance?"on":"off")+"."
+            : "Fill with bots saves the total player target for future hosted matches.";
     }
     void SaveHostingBotSettings(HostingBotSettings? settings)
     {
@@ -48,26 +48,27 @@ public partial class MainWindow
     async Task ApplyHostingBots(HostingBotSettings settings,bool remember)
     {
         var state=hostControlState;
-        if(hostControlBusy || hostingRotationRun!=null || !state.Allows("bots"))return;
+        if(hostControlBusy || hostingRotationRun!=null || !state.Allows("bots") || state.Postgame)return;
+        if(!state.BotFillSupported || !state.BotSettingsSupported)
+        {HostBotPolicyStatus.Text="Restart Splitgate after the collector update to use total-player bot targets.";return;}
         string context=HostContextKey(state);
         // Pregame has its own temporary spawner/options. A manual choice there
         // still needs restoring after the real gameplay phase starts.
-        hostingBotAttemptContext=state.Experience=="Experience.Name.Primary"?context:"";
-        bool supported=state.BotSettingsSupported;
-        var result=await RunHostControl("bots",value:settings.Count.ToString(CultureInfo.InvariantCulture),reason:supported?(settings.AutoRebalance?"balance:on":"balance:off"):"");
+        hostingBotAttemptContext=state.Experience=="Experience.Name.Primary"?HostingBotPopulationKey(state):"";
+        var result=await RunHostControl("bots",value:settings.TotalPlayers.ToString(CultureInfo.InvariantCulture),reason:settings.AutoRebalance?"fill:balance:on":"fill:balance:off");
         if(statisticsClosed || HostContextKey(hostControlState)!=context || result==null)return;
         if(result.Status is "verified" or "requested")
         {
-            if(remember && supported)
+            if(remember)
             {
                 try {SaveHostingBotSettings(settings);}
                 catch(Exception error){HostBotPolicyStatus.Text="Applied this match, but bot settings could not be saved: "+error.Message;}
             }
-            else if(!supported)HostBotPolicyStatus.Text="Applied this match only. Restart Splitgate after the collector update to save bot settings and use auto-balance.";
             else RenderHostingBotPolicy();
         }
-        else HostBotPolicyStatus.Text="Bot settings were not confirmed. No automatic retry was sent; use Set bots to try again.";
+        else HostBotPolicyStatus.Text="Bot filling was not confirmed. No retry for this population was sent; use Fill with bots to try again.";
     }
+    static string HostingBotPopulationKey(HostControlState state)=>HostContextKey(state)+"\n"+state.Players.Count(p=>!p.IsBot && !p.IsSpectator);
     async Task ApplyRememberedHostingBots()
     {
         var state=hostControlState;
@@ -80,10 +81,11 @@ public partial class MainWindow
         }
         if(rememberedHostingBots is not {} settings || hostControlBusy || hostingRotationRun!=null || statisticsClosed || hostControlGame==null
             || state.Phase!="match" || state.Experience!="Experience.Name.Primary" || state.Code.Length==0 || state.RuntimeSession.Length==0
-            || !state.BotSettingsSupported || !state.Allows("bots"))return;
-        if(hostingBotAttemptContext==HostContextKey(state))return;
-        // Mark before dispatch, including uncertain results. Each match gets a
-        // single automatic attempt; native Auto Rebalance handles later joins.
+            || !state.BotSettingsSupported || !state.BotFillSupported || !state.Players.Any(p=>p.IsHost) || !state.Allows("bots"))return;
+        if(hostingBotAttemptContext==HostingBotPopulationKey(state))return;
+        // Reconcile once when the number of active humans changes. Mark before
+        // dispatch so uncertain results are not retried on every poll. Native
+        // Auto Rebalance distributes bots without moving human players.
         await ApplyHostingBots(settings,false);
     }
 }

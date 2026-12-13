@@ -73,7 +73,8 @@ public partial class MainWindow
                 hostVisibilityDirty=false;
             }
             HostVisibilityLabel.Text="Visibility · "+(snapshot.Visibility==1?"Public":snapshot.Visibility==2?"Private":snapshot.Visibility==3?"Closed":"Unknown");
-            HostBotCount.Text=snapshot.BotCanInitialize?"Bots · 0 · Set bots to enable":snapshot.BotCount is int bots?"Bots · "+bots:"Live bot control unavailable for this match";
+            HostBotCount.Text=snapshot.BotCanInitialize?"Bots · 0 · Fill with bots to enable":snapshot.BotCount is int bots?"Players · "+snapshot.Players.Count(p=>!p.IsBot && !p.IsSpectator)+" humans + "+bots+" bots":"Live bot control unavailable for this match";
+            if(snapshot.Allows("bots") && !snapshot.BotFillSupported)HostBotCount.Text="Restart Splitgate after the collector update to use total-player bot targets.";
             if(snapshot.BotAutoRebalance is bool balance)HostBotCount.Text+=" · Auto-balance "+(balance?"on":"off");
         }
         finally {renderingHostControls=false;}
@@ -108,11 +109,11 @@ public partial class MainWindow
         HostRestartMatchButton.IsEnabled=ready && hostControlState.Allows("restart");
         HostEndMatchButton.IsEnabled=ready && hostControlState.Allows("end");
         HostVisibility.IsEnabled=HostVisibilityButton.IsEnabled=ready && hostControlState.Allows("visibility");
-        HostBotTarget.IsEnabled=ready && hostControlState.Allows("bots");
+        HostBotTarget.IsEnabled=ready && !hostControlState.Postgame && hostControlState.BotFillSupported && hostControlState.BotSettingsSupported && hostControlState.Allows("bots");
         HostBotAutoBalance.IsEnabled=HostBotTarget.IsEnabled && hostControlState.BotSettingsSupported;
         HostBotsDefaultsButton.IsEnabled=!hostControlBusy && hostingRotationRun==null && hostingBotPreferencePresent;
         HostBotsApplyButton.IsEnabled=HostBotTarget.IsEnabled && int.TryParse(HostBotTarget.Text,NumberStyles.None,CultureInfo.InvariantCulture,out int count)&&count is >=0 and <=64;
-        HostBotsOffButton.IsEnabled=HostBotTarget.IsEnabled && (hostControlState.BotCount>0 || rememberedHostingBots?.Count>0);
+        HostBotsOffButton.IsEnabled=HostBotTarget.IsEnabled && (hostControlState.BotCount>0 || rememberedHostingBots?.TotalPlayers>0);
         var selected=HostPlayers.SelectedItem as HostPlayerRow;
         HostPlayerTeam.IsEnabled=ready && selected!=null && hostControlState.Allows("team");
         HostMovePlayerButton.IsEnabled=HostPlayerTeam.IsEnabled && HostPlayerTeam.SelectedValue is int team && team!=selected!.Player.TeamId;

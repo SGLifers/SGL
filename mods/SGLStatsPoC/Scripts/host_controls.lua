@@ -58,8 +58,22 @@ local function kick(c,p,row,reason,expectedConnection)
  end
  return requested('Removal requested for '..row.name..'. Checking the roster…')
 end
-local function bots(c,count,balance)
+local function bots(c,count,balance,fill)
  need(count and count%1==0 and count>=0 and count<=64,'Choose between 0 and 64 bots.')
+ local target=count;local humans=0
+ if fill then
+  local phase=S.phase(c):lower()
+  need(S.kind(c)=='match'and not phase:find('postgame',1,true)and not phase:find('postmatch',1,true),'Bot filling is unavailable after a match ends.')
+  -- Read the authoritative roster at dispatch time, not a possibly stale UI
+  -- count. Spectators and existing bots never consume active human slots.
+  local _,players=S.roster(c);local host=false
+  for _,p in ipairs(players)do
+   if p.isHost then host=true end
+   if not p.isBot and not p.isSpectator then humans=humans+1 end
+  end
+  need(host,'The active human roster is unavailable.')
+  count=math.max(0,target-humans)
+ end
  local component=S.bot(c);local factory,template,transform
  if not component then
   factory,template=S.botFactory(c)
@@ -108,7 +122,7 @@ local function bots(c,count,balance)
  end
  S.call(c.state,'ForceNetUpdate')
  local after=#S.array(S.get(component,'SpawnedBotList'),64)
- return result(after==count and 'verified'or 'requested','Bot target: '..count..'. Current count: '..after..'.')
+ return result(after==count and 'verified'or 'requested',fill and('Total player target: '..target..'. Humans: '..humans..'. Bots: '..after..' (target '..count..').')or('Bot target: '..count..'. Current count: '..after..'.'))
 end
 local function team(c,p,row,teamId,teamObject,teamRow)
  need(teamObject,'The selected team is no longer available.')
@@ -209,9 +223,10 @@ local function execute(c,state,action,target,value,reason,id)
   return requested('Return to lobby requested.')
  elseif action=='select'then return dofile(dir..'host_selection.lua').begin(c,id,target,value,reason)
  elseif action=='bots'then
-  need(reason==''or reason=='balance:on'or reason=='balance:off','Invalid bot auto-balance setting.')
-  local balance;if reason~=''then balance=reason=='balance:on'end
-  return bots(c,tonumber(value),balance)
+  need(reason==''or reason=='balance:on'or reason=='balance:off'or reason=='fill:balance:on'or reason=='fill:balance:off','Invalid bot auto-balance setting.')
+  local fill=reason:sub(1,5)=='fill:'
+  local balance;if reason~=''then balance=reason=='balance:on'or reason=='fill:balance:on'end
+  return bots(c,tonumber(value),balance,fill)
  elseif action=='visibility'then return visibility(c,tonumber(value),id)
  else
   local teams,rows,teamObjects,objects=S.roster(c);local row
