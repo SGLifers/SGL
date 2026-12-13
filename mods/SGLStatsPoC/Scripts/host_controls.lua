@@ -174,6 +174,13 @@ local function execute(c,state,action,target,value,reason,id)
   -- A failed/uncertain ESM call must not trigger a second transition path.
   need(advanced,'The game did not accept a match-ending transition.')
   return requested('Match end requested.')
+ elseif action=='return'then
+  local phase=S.phase(c):lower()
+  need(S.kind(c)=='match'and (phase:find('postgame',1,true)or phase:find('postmatch',1,true)),'Return to lobby is available only after the match ends.')
+  local ok,accepted=S.call(c.mode,'ReturnToMainMenuHost')
+  need(ok and accepted~=false,'The game did not accept returning to the custom lobby.')
+  return requested('Return to lobby requested.')
+ elseif action=='select'then return dofile(dir..'host_selection.lua').begin(c,id,target,value,reason)
  elseif action=='bots'then return bots(c,tonumber(value))
  elseif action=='visibility'then return visibility(c,tonumber(value),id)
  else
@@ -210,7 +217,7 @@ function M.run(id,config)
   need(lines[5]==state.instance and lines[6]==code and lines[7]==current,'The game/lobby changed. Refresh before trying again.')
   local action,target,value,reason=lines[4],lines[8],lines[9],lines[10]
   if target=='-'then target=''end;if value=='-'then value=''end;if reason=='-'then reason=''end
-  need(#target<=512 and #value<=(action=='kick'and 80 or 16)and #reason<=480,'Host action fields exceed their bounds.')
+  need(#target<=512 and #value<=(action=='select'and 480 or action=='kick'and 80 or 16)and #reason<=480,'Host action fields exceed their bounds.')
   local placeholder=result('rejected','This action was already attempted. Refresh status before trying again.')
   ledger[id]={body=body,expires=expires,reply=placeholder}
   rawset(_G,'SGLHostLastControlError',nil)

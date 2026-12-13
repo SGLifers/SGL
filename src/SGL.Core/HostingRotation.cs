@@ -43,6 +43,12 @@ public sealed class HostingRotation
     }
     public string[] MapsFor(string mode) => Assignments.GetValueOrDefault(mode, []).SelectMany(list => MapLists.GetValueOrDefault(list, [])).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     public static string CopyModeName(string mode) => mode switch { "Team Deathmatch" => "Team Deathmatch (1 Round)", "Takedown" => "Takedown (OG)", _ => mode };
+    public static string NativeModeSelector(string mode,IEnumerable<string> installedNames)
+    {
+        if(installedNames.Contains(mode,StringComparer.OrdinalIgnoreCase))return mode;
+        string name=mode switch {"FFA OITC"=>"FFA One in the Chamber","Swat"=>"Team SWAT (Aeros)",_=>CopyModeName(mode)};
+        return BaseModes.All.SingleOrDefault(b=>b.Name.Equals(name,StringComparison.OrdinalIgnoreCase))?.Variant??mode;
+    }
 }
 
 public sealed record HostingSpin(string Gamemode, string Map);

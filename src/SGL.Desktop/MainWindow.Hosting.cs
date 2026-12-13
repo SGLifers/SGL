@@ -58,6 +58,8 @@ public partial class MainWindow
         bool changed=actor != hostingActor || sessionKey != hostingSessionKey;
         if (changed)
         {
+            StopHostingRotation("Account changed. Rotation stopped.",true);
+            rotationLastMatch=null;rotationCurrentMatch="";
             hostingRecoveryCancel?.Cancel();hostingRecoveryCancel=null;hostingRecovering=false;
             ResetStatisticsChoice();
             hostingActor = actor; hostingSessionKey = sessionKey; hostingRequestIds.Clear(); hostingOpenCode = ""; hostingAnnouncementId = null;
@@ -102,7 +104,7 @@ public partial class MainWindow
         HostingCloseLobbyButton.IsEnabled = connected && hostingOpenCode.Length>0;
         HostingUpdateGamemodeButton.Visibility = hostingOpenCode.Length > 0 && hostingAnnouncementId != null ? Visibility.Visible : Visibility.Collapsed;
         HostingUpdateGamemodeButton.IsEnabled = available && hostingOpenCode.Length > 0 && hostingAnnouncementId != null;
-        HostingSpinButton.IsEnabled = !hostingLobbyBusy;
+        HostingSpinButton.IsEnabled = !hostingLobbyBusy && hostingRotationRun==null;
         HostingLobbyCode.IsReadOnly = HostingLobbyName.IsReadOnly = true;
     }
     async void HostingOpenLobby(object sender, RoutedEventArgs e) => await SendHostingAnnouncement("open");
@@ -180,6 +182,7 @@ public partial class MainWindow
     void HostingPresetChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!hostingReady || renderingHosting || HostingPreset.SelectedItem == null) return;
+        StopHostingRotation("Rotation preset changed.",true);
         hostingSpinner.Reset(); hostingResult = null; RenderHostingRotation();
         var prefs = Preferences(); prefs["hostingPreset"] = (string)HostingPreset.SelectedItem; SGL.Core.Json.Atomic(Path.Combine(dataRoot, "settings.json"), prefs.ToJsonString());
     }
@@ -197,6 +200,7 @@ public partial class MainWindow
     }
     void SaveHostingRotation(string message)
     {
+        StopHostingRotation("Rotation settings changed.",true);
         string json = HostingRotation.Write(hostingRotations);
         if (File.Exists(HostingRotationsPath)) File.Copy(HostingRotationsPath, HostingRotationsPath + ".previous", true);
         SGL.Core.Json.Atomic(HostingRotationsPath, json);
@@ -221,7 +225,7 @@ public partial class MainWindow
     async void HostingSpinClick(object sender, RoutedEventArgs e) => await SpinHosting();
     Task SpinHosting()
     {
-        if (hostingLobbyBusy) return Task.CompletedTask;
+        if (hostingLobbyBusy || hostingRotationRun!=null) return Task.CompletedTask;
         try { hostingResult = hostingSpinner.Spin(CurrentHostingRotation); HostingSpinMode.Text = hostingResult.Gamemode; HostingSpinMap.Text = hostingResult.Map; CopyHostingModeButton.IsEnabled = CopyHostingMapButton.IsEnabled = true; HostingSpinStatus.Text = "Using " + string.Join(" + ", CurrentHostingRotation.Assignments[hostingResult.Gamemode]) + ". Spin again for another matchup.";
 
         }

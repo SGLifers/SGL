@@ -9,15 +9,23 @@ public sealed record HostPlayer(string Id,string Name,int TeamId,bool IsBot,bool
     public string ConnectionId { get; init; }="";
 }
 public sealed record HostTeam(int Id,string Name,bool IsSpectator);
-public sealed record HostControlResult(string Status,string Message);
+public sealed record HostControlResult(string Status,string Message)
+{
+    public string RequestId { get; init; }="";
+}
+public sealed record HostSelection(string Id,string Status,string Message);
 
 public sealed record HostControlState(string Phase,string Instance,string State,string Code,int Visibility,int? BotCount,
     HostPlayer[] Players,HostTeam[] Teams,string[] Actions,string Message)
 {
     public string RuntimeSession { get; init; }="";
     public bool BotCanInitialize { get; init; }
+    public string Experience { get; init; }="";
+    public HostSelection? Selection { get; init; }
+    public bool RotationSupported { get; init; }
+    public bool Postgame => Experience.Contains("postgame",StringComparison.OrdinalIgnoreCase) || Experience.Contains("postmatch",StringComparison.OrdinalIgnoreCase);
     public const string Profile="sgl-host-controls-v1";
-    public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","visibility"];
+    public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","visibility","select","return"];
     public static HostControlState Unavailable(string message="Waiting for your hosted game lobby.")=>new("unavailable","","","",0,null,[],[],[],message);
     public bool Allows(string action)=>Actions.Contains(action,StringComparer.Ordinal);
     public static string Text(string value,int limit,bool empty=false)
@@ -50,7 +58,15 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 || actions.Distinct().Count()!=actions.Length || actions.Any(a=>!KnownActions.Contains(a)))throw new InvalidDataException("Ambiguous host snapshot.");
             int visibility=(int?)v["visibility"]??0;int? bots=(int?)v["botCount"];
             if(visibility is <0 or >3 || bots is <0 or >64)throw new InvalidDataException("Invalid host configuration.");
-            return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true)){BotCanInitialize=(bool?)v["botCanInitialize"]==true};
+            HostSelection? selection=null;
+            if(v["selection"] is JsonObject selected)
+            {
+                string id=(string?)selected["id"]??"",status=(string?)selected["status"]??"";
+                if(!System.Text.RegularExpressions.Regex.IsMatch(id,"\\A[a-f0-9]{32}\\z") || status is not ("pending" or "verified" or "rejected"))throw new InvalidDataException("Invalid lobby selection status.");
+                selection=new(id,status,Text((string?)selected["message"]??"",256,true));
+            }
+            return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true))
+                {BotCanInitialize=(bool?)v["botCanInitialize"]==true,Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,RotationSupported=(int?)v["rotationProtocol"]==1};
         }
         catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or OverflowException or NullReferenceException or ArgumentException)
         {return Unavailable("Host controls are not ready. Refresh after the game lobby loads.");}
@@ -58,7 +74,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public string Command(string nonce,long expires,string action,string target="",string value="",string reason="")
     {
         if(!Allows(action) || !System.Text.RegularExpressions.Regex.IsMatch(nonce,"\\A[a-f0-9]{32}\\z") || expires<=0)throw new InvalidDataException("This host action is not available.");
-        Text(target,512,true);Text(reason,120,true);Text(value,action=="kick"?80:16,true);
+        Text(target,action=="select"?120:512,true);Text(reason,120,true);Text(value,action=="select"?120:action=="kick"?80:16,true);
         if(action is "kick" or "team")
         {
             var player=Players.SingleOrDefault(p=>p.Id==target)??throw new InvalidDataException("Refresh the player roster before trying again.");
@@ -70,7 +86,18 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 if(value.Length>0 && !System.Text.RegularExpressions.Regex.IsMatch(value,"\\AIpConnection_[0-9]{1,20}\\z"))throw new InvalidDataException("Unverified player connection.");
             }
         }
+        else if(action=="select")
+        {
+            HostingRotation.Name(target);HostingRotation.Name(value);
+            if(Phase!="lobby")throw new InvalidDataException("Choose an available map in your custom lobby.");
+            if(reason.Length>0)
+            {
+                if(!Guid.TryParse(reason,out var file) || file==Guid.Empty)throw new InvalidDataException("Choose an available map identity.");
+                reason=file.ToString("D");
+            }
+        }
         else if(target.Length>0)throw new InvalidDataException("Unexpected player target.");
+        if(action=="return" && (Phase!="match" || !Postgame || value.Length>0 || reason.Length>0))throw new InvalidDataException("Return to lobby is available after the match ends.");
         if(action=="bots" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int count) || count is <0 or >64))throw new InvalidDataException("Choose between 0 and 64 bots.");
         if(action=="visibility" && value is not ("1" or "2"))throw new InvalidDataException("Choose Public or Private.");
         if(action=="team" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int team) || !Teams.Any(t=>t.Id==team)))throw new InvalidDataException("Choose an available team.");
@@ -117,7 +144,7 @@ public sealed class HostingControlClient(string? output=null)
                     || captured<started.AddSeconds(-2) || captured>DateTimeOffset.UtcNow.AddSeconds(5))return new("unconfirmed","The game did not confirm this request. Refresh status before trying again.");
                 var result=report["data"]!;string resultStatus=(string?)result["status"]??"";
                 if((string?)result["profile"]!=HostControlState.Profile || resultStatus is not ("requested" or "verified" or "rejected"))return new("unconfirmed","The game returned an unsupported response. Refresh status before trying again.");
-                return new(resultStatus,HostControlState.Text((string?)result["message"]??"",512));
+                return new(resultStatus,HostControlState.Text((string?)result["message"]??"",512)){RequestId=id};
             }
             catch(OperationCanceledException)when(!cancel.IsCancellationRequested)
             {return new("unconfirmed","No confirmation received. Refresh status before trying again; this action was not retried.");}

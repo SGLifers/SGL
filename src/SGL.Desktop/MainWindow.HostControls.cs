@@ -100,7 +100,7 @@ public partial class MainWindow
     void RefreshHostControlButtons()
     {
         if(!hostingReady || HostPlayers==null || HostBanList==null || HostStartMatchButton==null)return;
-        bool ready=!hostControlBusy && hostControlGame!=null && (hostControlState.Phase is "lobby" or "match");
+        bool ready=!hostControlBusy && hostingRotationRun==null && hostControlGame!=null && (hostControlState.Phase is "lobby" or "match");
         HostStartMatchButton.IsEnabled=ready && hostControlState.Allows("start");
         HostRestartMatchButton.IsEnabled=ready && hostControlState.Allows("restart");
         HostEndMatchButton.IsEnabled=ready && hostControlState.Allows("end");
@@ -114,6 +114,7 @@ public partial class MainWindow
         HostKickPlayerButton.IsEnabled=ready && hostKickPending==null && selected is {Player.IsBot:false,Player.IsHost:false} && hostControlState.Allows("kick");
         HostBanPlayerButton.IsEnabled=HostKickPlayerButton.IsEnabled && selected?.AccountId!=null && hostBanIssue==null;
         HostUnbanButton.IsEnabled=!hostControlBusy && HostBanList.SelectedItem is HostBan;
+        RefreshRotationButtons();
     }
     void HostPlayerSelected(object sender,SelectionChangedEventArgs e)
     {
@@ -166,10 +167,10 @@ public partial class MainWindow
         try {HostBanStore.Remove(ban.AccountId);RefreshHostBanList();HostControlStatus.Text="Unbanned "+ban.Name+".";}
         catch(Exception error){HostControlStatus.Text=error.Message;}
     }
-    async Task RunHostControl(string action,string target="",string value="",string reason="")
+    async Task<HostControlResult?> RunHostControl(string action,string target="",string value="",string reason="")
     {
         var state=hostControlState;var game=hostControlGame;
-        if(hostControlBusy || game==null || (action=="kick" && hostKickPending!=null))return;
+        if(hostControlBusy || game==null || (action=="kick" && hostKickPending!=null))return null;
         string actor=hostingActor??"",code=hostingOpenCode;
         bool resume=(action is "end" or "restart") && statisticsCollection!=null;
         using var cancel=new CancellationTokenSource();hostControlCancel=cancel;hostControlBusy=true;RefreshHostControlButtons();
@@ -197,10 +198,12 @@ public partial class MainWindow
                     hostKickPending=new(HostContextKey(state),target,player.ConnectionId,name,hostControlClock().AddSeconds(8));
                     if(result.Status=="requested")HostControlStatus.Text="Removal requested for "+name+". Checking the roster…";
                 }
+                return result;
             }
+            return null;
         }
-        catch(OperationCanceledException)when(cancel.IsCancellationRequested){ }
-        catch(Exception error){if(!statisticsClosed)HostControlStatus.Text=error.Message;}
+        catch(OperationCanceledException)when(cancel.IsCancellationRequested){return null;}
+        catch(Exception error){if(!statisticsClosed)HostControlStatus.Text=error.Message;return new("rejected",error.Message);}
         finally
         {
             hostControlBusy=false;if(ReferenceEquals(hostControlCancel,cancel))hostControlCancel=null;

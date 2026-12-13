@@ -4,6 +4,8 @@ Hosting is the first tab in SGL 0.6.0. It combines the SpinGate spinner with exp
 
 ## SpinGate
 
+The [rotation preview](host-rotation.md) adds Next match and optional automatic rotation, applying SpinGate selections directly to the native lobby configuration. The official 0.6.8 release retains manual selection; the preview needs its updated bridge and controlled live validation.
+
 The spinner is a native port of [SpinGate](https://github.com/djcowchaser/SpinGate)'s spinner. It works offline and requires no Discord account. **Original** and **Quick Play** retain the existing built-in gamemode pools, map lists and compatible assignments, including simulation maps for Takedown.
 
 Select a preset and choose **Spin**. Only gamemodes with assigned maps participate. A mode avoids its most recent half-pool of draws; maps share a global cooldown across overlapping lists. If unequal overlapping pools temporarily exhaust their cooldown, the oldest eligible map is used. One-item pools remain usable. **Copy gamemode** retains SpinGate's in-game menu-name overrides for Team Deathmatch and Takedown. Spin chooses a result; it does not change or install content in the running game.

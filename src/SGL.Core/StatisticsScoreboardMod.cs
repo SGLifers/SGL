@@ -3,7 +3,7 @@ namespace SGL.Core;
 
 public static class StatisticsScoreboardMod
 {
-    public const string Version = "1.0.3-host-bots";
+    public const string Version = "1.1.0-host-rotation";
     internal static readonly Dictionary<string,string> Legacy = new(StringComparer.OrdinalIgnoreCase)
     {
         ["arena.lua"] = "51D97D0264CE534E261E9254154CBE2E790445D5F2415234C9AF6E469DB6D3FC",
@@ -36,7 +36,7 @@ public static class StatisticsScoreboardMod
     public static Dictionary<string,byte[]> Files()
     {
         var files = new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (string name in Legacy.Keys.Append("metadata.lua").Append("counters.lua").Append("counter_names.lua").Append("hosting.lua").Append("host_state.lua").Append("host_controls.lua"))
+        foreach (string name in Legacy.Keys.Append("metadata.lua").Append("counters.lua").Append("counter_names.lua").Append("hosting.lua").Append("host_state.lua").Append("host_controls.lua").Append("host_selection.lua"))
         {
             using var input = typeof(StatisticsScoreboardMod).Assembly.GetManifestResourceStream("scoreboard." + name)
                 ?? throw new InvalidDataException("Bundled scoreboard collector is missing.");

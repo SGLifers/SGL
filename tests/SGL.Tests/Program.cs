@@ -16,6 +16,7 @@ await ModChecks.Run(Check);
 await HostingChecks.Run(Check);
 await HostingGameChecks.Run(Check);
 await HostControlChecks.Run(Check);
+HostingMatchRotationChecks.Run(Check);
 var searchableFields = Configuration.Fields.ToArray();
 Check(searchableFields.Where(f => SettingSearch.Matches(f, "friendly-fire")).Any(f => (string?)f["id"] == "friendlyFire"), "Setting search missed punctuation-separated words");
 Check(searchableFields.Where(f => SettingSearch.Matches(f, "BOTS difficulty")).Any(f => (string?)f["id"] == "botDifficulty"), "Setting search missed another category");

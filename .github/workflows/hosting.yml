@@ -1,9 +1,9 @@
 name: Validate native host controls
 on:
   push:
-    paths: ['mods/SGLStatsPoC/**', 'src/SGL.Core/Hosting*.cs', 'src/SGL.Desktop/MainWindow.Host*.cs', 'src/SGL.Desktop/MainWindow.xaml', 'tests/test_host_controls.py', 'tests/test_scoreboard*.py', 'tests/SGL.Desktop.HostingChecks/**', 'tests/SGL.Tests/**', '.github/workflows/hosting.yml']
+    paths: ['mods/SGLStatsPoC/**', 'src/SGL.Core/Hosting*.cs', 'src/SGL.Desktop/MainWindow.Host*.cs', 'src/SGL.Desktop/MainWindow.xaml', 'tests/test_host*.py', 'tests/test_scoreboard*.py', 'tests/SGL.Desktop.HostingChecks/**', 'tests/SGL.Tests/**', '.github/workflows/hosting.yml']
   pull_request:
-    paths: ['mods/SGLStatsPoC/**', 'src/SGL.Core/Hosting*.cs', 'src/SGL.Desktop/MainWindow.Host*.cs', 'src/SGL.Desktop/MainWindow.xaml', 'tests/test_host_controls.py', 'tests/test_scoreboard*.py', 'tests/SGL.Desktop.HostingChecks/**', 'tests/SGL.Tests/**', '.github/workflows/hosting.yml']
+    paths: ['mods/SGLStatsPoC/**', 'src/SGL.Core/Hosting*.cs', 'src/SGL.Desktop/MainWindow.Host*.cs', 'src/SGL.Desktop/MainWindow.xaml', 'tests/test_host*.py', 'tests/test_scoreboard*.py', 'tests/SGL.Desktop.HostingChecks/**', 'tests/SGL.Tests/**', '.github/workflows/hosting.yml']
 permissions: {contents: read}
 jobs:
   hosting:

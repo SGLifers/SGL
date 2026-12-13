@@ -198,6 +198,13 @@ function M.read(c)
  local kind=M.kind(c)
  local result={profile=M.profile,host=kind~='unavailable',phase=kind,instance=M.full(c.instance),state=kind=='match' and M.full(c.state)or '',
   code=c.lobby and c.lobby.code or '',actions=json.array(),players=json.array(),teams=json.array(),message=''}
+ result.experience=kind=='match'and M.phase(c)or ''
+ result.rotationProtocol=1
+ local selection=rawget(_G,'SGLHostSelection')
+ if selection and selection.instance==M.full(c.instance)and c.lobby and selection.code==c.lobby.code then
+  if selection.status=='pending'and os.time()>selection.expires then selection.status='rejected';selection.message='Lobby selection timed out. No start request was sent.'end
+  result.selection={id=selection.id,status=selection.status,message=selection.message}
+ end
  local last=rawget(_G,'SGLHostLastControlError');if type(last)=='string'then result.message=last:sub(1,256)end
  if kind=='unavailable'then result.message='Host controls are available only in your own lobby.';return result end
  local teams,players,_,objects=M.roster(c);result.players=json.array(players);result.teams=json.array(teams)
@@ -206,9 +213,12 @@ function M.read(c)
   local widgets=M.widgets(c)
   if M.live(widgets.play) and M.has(widgets.play,'RequestStartGame')then result.actions[#result.actions+1]='start' end
   if M.live(widgets.play) and M.has(widgets.play,'OpenLobbySetupScene')then result.actions[#result.actions+1]='visibility'end
+  if M.live(widgets.play)and M.has(widgets.play,'OpenLobbySetupScene')and M.has(widgets.play,'RequestStartGame')then result.actions[#result.actions+1]='select'end
  else
   if M.has(c.mode,'RestartGame')then result.actions[#result.actions+1]='restart'end
   if M.has(M.get(c.mode,'ExperienceStateMachine'),'TransitionToNextExperience') or M.has(M.get(c.mode,'GameFlowComponent'),'RunNextPhase')then result.actions[#result.actions+1]='end'end
+  local phase=M.phase(c):lower()
+  if (phase:find('postgame',1,true)or phase:find('postmatch',1,true))and M.has(c.mode,'ReturnToMainMenuHost')then result.actions[#result.actions+1]='return'end
   local ok,spawner=pcall(M.bot,c)
   if ok and spawner then
    result.botCount=#M.array(M.get(spawner,'SpawnedBotList'),64)

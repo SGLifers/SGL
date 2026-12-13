@@ -1,5 +1,7 @@
 # Local host controls
 
+Map and gamemode rotation is available in the [rotation preview](host-rotation.md), with a Next match button and optional automatic advancement after completed matches. Its controlled live validation is still pending.
+
 Included in SGL 0.6.8. Hosting controls use SGL's automatically installed bridge; a separate SGA installation is not required. Automated checks and user testing confirm team assignment, kicking, ban/rejoin enforcement, name display, unban and enabling bots from zero. Other actions still need broader controlled live validation.
 
 ## Scope

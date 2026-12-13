@@ -30,6 +30,42 @@ static class HostingDesktopChecks
         var task = Run(); var frame = new DispatcherFrame(); task.ContinueWith(_ => app.Dispatcher.BeginInvoke(() => frame.Continue = false)); Dispatcher.PushFrame(frame); task.GetAwaiter().GetResult(); app.Shutdown();
         Console.WriteLine("Passed Hosting desktop checks: spinner and announcements; native-control capabilities, exact player selection across refresh/departure, serialized actions, stats shutdown ordering, stale acknowledgements, policy edits and narrow layout. No real game or Discord writes.");
     }
+    static async Task CheckHostRotation(MainWindow w)
+    {
+        Check(Control<CheckBox>(w,"HostingAutoRotate").IsChecked!=true,"Automatic map rotation was enabled without opt-in");
+        var time=DateTimeOffset.UtcNow;
+        var game=new StatisticsGameSession(123,time,"fixture",StatisticsScoreboard.VerifiedGameBuild);
+        HostControlState State(string phase,string match="first",bool ended=false)=>new(phase,"fixture-instance",phase=="match"?match:"","ABC123",1,0,[],[],["select","start","end","return"],"")
+            {RuntimeSession="fixture-runtime",RotationSupported=true,Experience=ended?"Experience.Name.PostGame":"Experience.Name.Primary"};
+        var sent=new List<string>();string selection=new('a',32);
+        Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>time));Set(w,"hostControlGame",game);
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+            ((g,s,a,t,v,r,c)=>{sent.Add(a);return Task.FromResult(new HostControlResult("requested","Requested"){RequestId=selection});}));
+        Control<CheckBox>(w,"HostingCollectStats").IsChecked=false;
+        Call(w,"ApplyHostControls",State("lobby"));
+        Set(w,"hostingResult",new HostingSpin("Custom A","Map A"));Call(w,"BeginHostingRotation",false);
+        Check(!Control<Button>(w,"HostingNextMatchButton").IsEnabled && !Control<Button>(w,"HostingSpinButton").IsEnabled,"Concurrent next/spin clicks were allowed");
+        await (Task)Call(w,"TickHostingRotation")!;time=time.AddSeconds(2);await (Task)Call(w,"TickHostingRotation")!;
+        Check(sent.SequenceEqual(new[]{"select"}),"Lobby rotation did not select once before starting");
+        Call(w,"ApplyHostControls",State("lobby") with {Selection=new(new('b',32),"verified","")});
+        await (Task)Call(w,"TickHostingRotation")!;Check(sent.Count==1,"Stale selection started the match");
+        Call(w,"ApplyHostControls",State("lobby") with {Selection=new(selection,"verified","")});
+        await (Task)Call(w,"TickHostingRotation")!;Check(sent.SequenceEqual(new[]{"select","start"}),"Verified lobby selection did not start exactly once");
+        Call(w,"ApplyHostControls",State("match","next"));await (Task)Call(w,"TickHostingRotation")!;
+        Check(typeof(MainWindow).GetField("hostingRotationRun",Flags)!.GetValue(w)==null,"Launched rotation stayed active");
+        // Observe a live match, then naturally completed postgame; require its local scoreboard.
+        sent.Clear();Control<CheckBox>(w,"HostingAutoRotate").IsChecked=true;
+        Call(w,"ApplyHostControls",State("match","automatic"));await (Task)Call(w,"TickHostingRotation")!;
+        Control<CheckBox>(w,"HostingCollectStats").IsChecked=true;Set(w,"hostingOpenCode","ABC123");
+        time=time.AddSeconds(60);Call(w,"ApplyHostControls",State("match","automatic",true));await (Task)Call(w,"TickHostingRotation")!;
+        time=time.AddSeconds(10);await (Task)Call(w,"TickHostingRotation")!;
+        Check(sent.Count==0 && Control<TextBlock>(w,"HostingRotationStatus").Text.Contains("scoreboard"),"Automatic rotation discarded a pending scoreboard");
+        // Cancelling blocks all subsequent native actions, even with a valid later snapshot.
+        Call(w,"HostingCancelRotation",w,new RoutedEventArgs());
+        Control<CheckBox>(w,"HostingCollectStats").IsChecked=false;await (Task)Call(w,"TickHostingRotation")!;
+        Check(sent.Count==0 && Control<CheckBox>(w,"HostingAutoRotate").IsChecked==false,"Cancelled automatic rotation still ran");
+        Set(w,"hostingOpenCode","");Set(w,"hostControlTransport",null);Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
+    }
     static async Task CheckHostControls(MainWindow w)
     {
         var game=new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild);
@@ -308,6 +344,7 @@ static class HostingDesktopChecks
         Check(Control<Button>(w, "HostingSignInButton").Visibility == Visibility.Collapsed, "Sign-in button remained visible for a signed-in host");
         Call(w,"ApplyHostingGameDetails",new HostingGameDetails("Friday SWAT","Stadium","memory","ABC123","Friday games"));
         await CheckHostControls(w);
+        await CheckHostRotation(w);
         Call(w, "RenderHostingRotation");
         var rootElement = (FrameworkElement)w.Content; w.Content = null;
         var render = new Border { Child = rootElement, Background = (Brush)new BrushConverter().ConvertFromString("#10152B")! }; System.Windows.Documents.TextElement.SetForeground(render, Brushes.White); System.Windows.Documents.TextElement.SetFontFamily(render, new FontFamily("Segoe UI")); System.Windows.Documents.TextElement.SetFontSize(render, 14);

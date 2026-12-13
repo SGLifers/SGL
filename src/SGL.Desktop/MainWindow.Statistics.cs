@@ -133,6 +133,7 @@ public partial class MainWindow
                 StatisticsStatus.Text="Stats setup needs attention in Settings.";
             if(queue.LastMatch is { } last)
             {
+                rotationLastMatch=last;
                 StatisticsLastMatch.Text=$"{StatisticsHealth.Mode(last.Mode)} · {StatisticsHealth.Map(last.Map)} · {last.RecordedAt.ToLocalTime():g}";
                 StatisticsLastMatchDetail.Text=StatisticsHealth.LastMatchDelivery(last);
             }
