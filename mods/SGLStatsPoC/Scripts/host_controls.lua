@@ -16,9 +16,10 @@ local function set(o,key,value)
  need(S.live(o),'Native object is no longer available.')
  o[key]=value
 end
-local function kick(c,p,row,reason)
+local function kick(c,p,row,reason,expectedConnection)
  need(not row.isHost and not row.isBot,'The local host and bots cannot be kicked with this action.')
  if S.kind(c)=='lobby'then
+  need(expectedConnection=='','Unexpected lobby connection identity.')
   local vm=S.config(c)
   need(not same(p.lobbyPlayer,S.get(vm,'LocalLobbyPlayer')),'Refusing to kick the local host.')
   local ok,accepted=S.call(vm,'KickPlayer',p.lobbyPlayer)
@@ -28,6 +29,7 @@ local function kick(c,p,row,reason)
   need(S.live(pc),'The player controller is no longer available.')
   local ok,localController=S.call(pc,'IsLocalPlayerController')
   need(ok and localController==false and not same(pc,S.get(c.player,'PlayerController')),'Refusing to kick an unverified or local controller.')
+  need((S.connection(p.state,pc)or '')==expectedConnection,'The player connection changed. Refresh before trying again.')
   -- This native controller RPC closes the remote connection on the server.
   -- Only use GameSession when the RPC is absent; an uncertain RPC outcome
   -- must not trigger a second action or destroy the controller/player state.
@@ -164,7 +166,7 @@ local function execute(c,state,action,target,value,reason,id)
   local teams,rows,teamObjects,objects=S.roster(c);local row
   for _,p in ipairs(rows)do if p.id==target then row=p end end
   need(row and objects[target],'That player is no longer in this roster. Refresh before trying again.')
-  if action=='kick'then return kick(c,objects[target],row,reason)end
+  if action=='kick'then return kick(c,objects[target],row,reason,value)end
   if action=='team'then
    local number=tonumber(value);local group
    for _,t in ipairs(teams)do if t.id==number then group=t end end
@@ -194,7 +196,7 @@ function M.run(id,config)
   need(lines[5]==state.instance and lines[6]==code and lines[7]==current,'The game/lobby changed. Refresh before trying again.')
   local action,target,value,reason=lines[4],lines[8],lines[9],lines[10]
   if target=='-'then target=''end;if value=='-'then value=''end;if reason=='-'then reason=''end
-  need(#target<=512 and #value<=16 and #reason<=480,'Host action fields exceed their bounds.')
+  need(#target<=512 and #value<=(action=='kick'and 80 or 16)and #reason<=480,'Host action fields exceed their bounds.')
   local placeholder=result('rejected','This action was already attempted. Refresh status before trying again.')
   ledger[id]={body=body,expires=expires,reply=placeholder}
   rawset(_G,'SGLHostLastControlError',nil)

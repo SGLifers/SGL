@@ -36,6 +36,16 @@ function M.kind(c)
 end
 function M.phase(c)return M.text(M.get(M.get(c.state,'CurrentExperienceBlock'),'TagName'),128)end
 local function same(a,b)return M.valid(a) and M.valid(b) and a:GetAddress()==b:GetAddress()end
+function M.connection(ps,pc)
+ -- Resolve only the current remote controller's own native connection. Never
+ -- dereference FUniqueNetIdRepl or infer account identity from a display name.
+ local ok,isLocal=M.call(pc,'IsLocalPlayerController')
+ if not ok or isLocal~=false or not same(M.get(pc,'PlayerState'),ps)then return nil end
+ local connection=M.get(pc,'NetConnection')
+ if not M.live(connection)or not same(M.get(connection,'PlayerController'),pc)or not same(M.get(pc,'Player'),connection)then return nil end
+ local id=M.full(connection):match('%.(IpConnection_%d+)$')
+ if id and #id<=80 then return id end
+end
 function M.config(c)
  local vm=M.get(c.subsystem,'GameLobbyVM')
  local cfg=M.get(vm,'LobbyConfig');if not M.valid(cfg) then cfg=M.get(c.subsystem,'GameLobbyConfigVM')end
@@ -139,7 +149,8 @@ function M.roster(c)
      localHost=localHost==true or same(pc,localPC) or same(ps,M.get(localPC,'PlayerState'))
      local bot=M.get(ps,'bIsABot');bot=bot==true or bot==1
      local spectator=M.get(ps,'bIsSpectator');spectator=spectator==true or spectator==1 or (M.team(spec)==team)
-     objects[id]={state=ps,controller=pc};players[#players+1]={id=id,name=name,teamId=team,isBot=bot,isHost=localHost==true,isSpectator=spectator}
+     objects[id]={state=ps,controller=pc};players[#players+1]={id=id,name=name,teamId=team,isBot=bot,isHost=localHost==true,isSpectator=spectator,
+      connectionId=not bot and not localHost and M.connection(ps,pc)or nil}
     end
    end
   end

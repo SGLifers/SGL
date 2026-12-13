@@ -120,6 +120,26 @@ class HostControlTests(unittest.TestCase):
         self.assertIsNone(self.lua.globals().calls.kick)
         self.assertTrue(self.lua.eval('lastKick==remotePC'))
 
+    def test_connection_identity_requires_bidirectional_native_ownership(self):
+        self.lua.execute("remotePC.PlayerState=remotePS;connection=object('IpConnection /Engine/Transient.IpConnection_123',{PlayerController=remotePC});remotePC.NetConnection=connection;remotePC.Player=connection")
+        def remote():return next(p for p in self.snapshot()['players'] if p['name']=='Alice')
+        self.assertEqual(remote()['connectionId'],'IpConnection_123')
+        self.assertNotIn('connectionId',next(p for p in self.snapshot()['players'] if p['name']=='Bot'))
+        self.lua.execute('connection.PlayerController=hostPC')
+        self.assertNotIn('connectionId',remote())
+        self.lua.execute('connection.PlayerController=remotePC;remotePC.PlayerState=hostPS')
+        self.assertNotIn('connectionId',remote())
+        self.lua.execute('remotePC.PlayerState=remotePS;remotePC.Player=hostPC')
+        self.assertNotIn('connectionId',remote())
+
+    def test_kick_revalidates_connection_before_native_call(self):
+        self.lua.execute("remotePC.PlayerState=remotePS;connection=object('IpConnection /Engine/Transient.IpConnection_123',{PlayerController=remotePC});remotePC.NetConnection=connection;remotePC.Player=connection;remotePC.ServerKickForInactivity=function()record('controllerKick')end")
+        self.assertEqual(self.run_action('kick','PlayerState /Fixture.Remote',value='IpConnection_999')['status'],'rejected')
+        self.assertEqual(self.run_action('kick','PlayerState /Fixture.Remote',nonce='b'*32)['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.controllerKick)
+        self.assertEqual(self.run_action('kick','PlayerState /Fixture.Remote',value='IpConnection_123',nonce='c'*32)['status'],'requested')
+        self.assertEqual(self.lua.globals().calls.controllerKick,1)
+
     def test_controller_kick_failure_does_not_try_a_second_native_action(self):
         for body in ["return false", "error('uncertain native call')"]:
             with self.subTest(body=body):

@@ -46,13 +46,14 @@ public partial class MainWindow
             if(statisticsClosed || modStore?.Root!=root) return;
             hostControlGame=game;
             await SynchronizeHostingGameDetails(details);
-            await EnforceHostBans();
         }
         finally { hostingGameBusy=false; }
     }
     async Task SynchronizeHostingGameDetails(HostingGameDetails details)
     {
         ApplyHostingGameDetails(details);
+        // Enforce local policy before waiting on a Discord announcement update.
+        await EnforceHostBans();
         if(hostingOpenCode.Length==0 && details.LobbyCode.Length>0 && !hostingLobbyBusy && !hostingRecovering && hostingActor!=null)
             HostingAnnouncementStatus.Text="Game lobby detected. Choose Open Lobby to announce it.";
         if(hostingOpenCode.Length>0 && hostingAnnouncementId!=null && !hostingLobbyBusy && !hostingRecovering

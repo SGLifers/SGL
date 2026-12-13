@@ -4,7 +4,10 @@ using System.Text.Json.Nodes;
 
 namespace SGL.Core;
 
-public sealed record HostPlayer(string Id,string Name,int TeamId,bool IsBot,bool IsHost,bool IsSpectator);
+public sealed record HostPlayer(string Id,string Name,int TeamId,bool IsBot,bool IsHost,bool IsSpectator)
+{
+    public string ConnectionId { get; init; }="";
+}
 public sealed record HostTeam(int Id,string Name,bool IsSpectator);
 public sealed record HostControlResult(string Status,string Message);
 
@@ -36,11 +39,13 @@ public sealed record HostControlState(string Phase,string Instance,string State,
             var rows=v["players"]!.AsArray();var groups=v["teams"]!.AsArray();var available=v["actions"]!.AsArray();
             if(rows.Count>64 || groups.Count>32 || available.Count>KnownActions.Length)throw new InvalidDataException("Host snapshot exceeds limits.");
             var players=rows.Select(p=>new HostPlayer(Text((string?)p!["id"]??"",512),Text((string?)p["name"]??"",160),
-                (int)p["teamId"]!,(bool)p["isBot"]!,(bool)p["isHost"]!,(bool)p["isSpectator"]!)).ToArray();
+                (int)p["teamId"]!,(bool)p["isBot"]!,(bool)p["isHost"]!,(bool)p["isSpectator"]!)
+                {ConnectionId=Text((string?)p["connectionId"]??"",80,true)}).ToArray();
             var teams=groups.Select(t=>new HostTeam((int)t!["id"]!,Text((string?)t["name"]??"",120),(bool)t["isSpectator"]!)).ToArray();
             var actions=available.Select(a=>(string)a!).ToArray();
             if(players.Select(p=>p.Id).Distinct().Count()!=players.Length || teams.Select(t=>t.Id).Distinct().Count()!=teams.Length
-                || players.Any(p=>p.TeamId is <0 or >255) || teams.Any(t=>t.Id is <0 or >255)
+                || players.Any(p=>p.TeamId is <0 or >255 || p.ConnectionId.Length>0 && !System.Text.RegularExpressions.Regex.IsMatch(p.ConnectionId,"\\AIpConnection_[0-9]{1,20}\\z")) || teams.Any(t=>t.Id is <0 or >255)
+                || players.Where(p=>p.ConnectionId.Length>0).Select(p=>p.ConnectionId).Distinct().Count()!=players.Count(p=>p.ConnectionId.Length>0)
                 || actions.Distinct().Count()!=actions.Length || actions.Any(a=>!KnownActions.Contains(a)))throw new InvalidDataException("Ambiguous host snapshot.");
             int visibility=(int?)v["visibility"]??0;int? bots=(int?)v["botCount"];
             if(visibility is <0 or >3 || bots is <0 or >64)throw new InvalidDataException("Invalid host configuration.");
@@ -52,17 +57,23 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public string Command(string nonce,long expires,string action,string target="",string value="",string reason="")
     {
         if(!Allows(action) || !System.Text.RegularExpressions.Regex.IsMatch(nonce,"\\A[a-f0-9]{32}\\z") || expires<=0)throw new InvalidDataException("This host action is not available.");
-        Text(target,512,true);Text(reason,120,true);Text(value,16,true);
+        Text(target,512,true);Text(reason,120,true);Text(value,action=="kick"?80:16,true);
         if(action is "kick" or "team")
         {
             var player=Players.SingleOrDefault(p=>p.Id==target)??throw new InvalidDataException("Refresh the player roster before trying again.");
             if(action=="kick" && (player.IsHost || player.IsBot))throw new InvalidDataException("The local host and bots cannot be kicked with this action.");
+            if(action=="kick")
+            {
+                if(value.Length>0 && value!=player.ConnectionId)throw new InvalidDataException("The player connection changed. Refresh before trying again.");
+                value=player.ConnectionId;
+                if(value.Length>0 && !System.Text.RegularExpressions.Regex.IsMatch(value,"\\AIpConnection_[0-9]{1,20}\\z"))throw new InvalidDataException("Unverified player connection.");
+            }
         }
         else if(target.Length>0)throw new InvalidDataException("Unexpected player target.");
         if(action=="bots" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int count) || count is <0 or >64))throw new InvalidDataException("Choose between 0 and 64 bots.");
         if(action=="visibility" && value is not ("1" or "2"))throw new InvalidDataException("Choose Public or Private.");
         if(action=="team" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int team) || !Teams.Any(t=>t.Id==team)))throw new InvalidDataException("Choose an available team.");
-        if((action is "start" or "restart" or "end" or "kick") && value.Length>0)throw new InvalidDataException("Unexpected host action value.");
+        if((action is "start" or "restart" or "end") && value.Length>0)throw new InvalidDataException("Unexpected host action value.");
         Text(Instance,512);Text(State,512,true);if(Code.Length>0)_=HostingAnnouncements.Code(Code);
         string body=string.Join('\n',["SGL-HOST-CONTROL-1",nonce,expires.ToString(CultureInfo.InvariantCulture),action,Instance,Code.Length>0?Code:"-",State.Length>0?State:"-",target.Length>0?target:"-",value.Length>0?value:"-",reason.Length>0?reason:"-"])+"\n";
         if(Encoding.UTF8.GetByteCount(body)>4096)throw new InvalidDataException("Host action request is too large.");
