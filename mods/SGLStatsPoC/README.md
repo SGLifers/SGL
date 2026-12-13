@@ -2,11 +2,11 @@
 
 The Arena Royale extension reads the selected/current zone in the same postgame request as the scoreboard. It distinguishes the arena from the parent Split Worlds map, rejects ambiguous selections and stale world objects, and adds no gameplay polling. Run `python -m pip install lupa==2.8` then `python tests/arena_lua_checks.py` from the repository root for the isolated resolver and Lua syntax checks. Parser/attachment tests run in `tests/SGL.Statistics.Tests`.
 
-Reads the host's existing Unreal scoreboard view model and saves a local JSON snapshot after a match. SGL integrates it with Collect stats and local combined match records. The Lua collector has no network code and does not modify game objects. Cloud-enabled SGL builds can submit a separate bounded display projection for supported modes; native object paths, raw game IDs and process diagnostics remain local. Existing game-log observations stay unchanged.
+Reads the host's existing Unreal scoreboard view model and saves a local JSON snapshot after a match. SGL integrates it with Collect stats and local combined match records. The stats reader has no network code and does not modify game objects. The bundled host-control module performs only explicit validated host actions; automatic local ban enforcement removes recognized banned accounts while SGL runs. Cloud-enabled SGL builds can submit a separate bounded display projection for supported modes; native object paths, raw game IDs and process diagnostics remain local. Existing game-log observations stay unchanged.
 
 For the app workflow, SGL automatically prepares the collector and pinned runtime while Splitgate is closed. Launch the game afterward, then open a checked Collect stats lobby. **Settings → Repair stats setup** is a fallback. **Open local match records** opens the account's combined JSON folder. Collection continues across matches and stops when hosting collection closes or the account changes. See the [preview guide](../../docs/scoreboard-local-preview.md). The standalone tools below remain available for diagnostics.
 
-The separate hosting channel periodically reads current-world mode/map labels without reading scoreboards or combat counters. It is read-only and uses the same runtime/nonce checks; it does not create Discord announcements. Lobby name/code extraction remains unverified.
+The separate hosting channel periodically reads current-world mode/map labels without reading scoreboards or combat counters. It is read-only and uses the same runtime/nonce checks; it does not create Discord announcements. Lobby name/code extraction and automatic announcement details have been verified in hosted games.
 
 ## Standalone diagnostic install and use
 

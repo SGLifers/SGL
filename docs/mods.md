@@ -1,6 +1,6 @@
 # Mods
 
-Reborn support is included in the SGL 0.6.8 preview. The public 0.6.7 app supports the earlier package layout only.
+SGL 0.6.8 supports the published Splitgate Reborn package layout and migration from the earlier mod packages.
 
 ## Install and configure
 

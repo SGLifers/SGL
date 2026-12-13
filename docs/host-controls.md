@@ -1,6 +1,6 @@
 # Local host controls
 
-Implemented as a local preview on `codex/hosting-controls`. Hosting controls use SGL's automatically installed bridge; a separate SGA installation is not required. The preview has automated validation and user-confirmed live team assignment, kicking, ban/rejoin enforcement, name display and unban. It is not an official release; other actions still need controlled live validation.
+Included in SGL 0.6.8. Hosting controls use SGL's automatically installed bridge; a separate SGA installation is not required. Automated checks and user testing confirm team assignment, kicking, ban/rejoin enforcement, name display, unban and enabling bots from zero. Other actions still need broader controlled live validation.
 
 ## Scope
 
@@ -42,13 +42,13 @@ Before an end/restart action, stop and await the active stats collector so the c
 
 ## Validation and current limits
 
-The preview bundles collector `1.0.3-host-bots`. Local automated checks passed for native Lua operations, command transport, core/save guards, statistics collection and the Hosting/Mods desktop workflows. Fixtures verify exact-target selection across roster reorder/departure, runtime changes, expired/replayed requests, delayed visibility context changes, no double end transition, bot bounds and missing-method handling, stable-account bans/unban/backups, and stats shutdown before ending a match. Kick fixtures cover the controller RPC, absent-method fallback, explicit native rejection, replay protection, delayed exact-target removal verification, still-connected timeouts, and unavailable/changed contexts. SGL waits up to eight seconds using normal read-only Hosting polls; an accepted call alone is not reported as a confirmed removal. Additional kick/ban requests wait for verification. Rendered UI checks cover the player roster and narrow layouts. These fixtures do not invoke live gameplay or post Discord messages.
+The release bundles collector `1.0.3-host-bots`. Local automated checks passed for native Lua operations, command transport, core/save guards, statistics collection and the Hosting/Mods desktop workflows. Fixtures verify exact-target selection across roster reorder/departure, runtime changes, expired/replayed requests, delayed visibility context changes, no double end transition, bot bounds and missing-method handling, stable-account bans/unban/backups, and stats shutdown before ending a match. Kick fixtures cover the controller RPC, absent-method fallback, explicit native rejection, replay protection, delayed exact-target removal verification, still-connected timeouts, and unavailable/changed contexts. SGL waits up to eight seconds using normal read-only Hosting polls; an accepted call alone is not reported as a confirmed removal. Additional kick/ban requests wait for verification. Rendered UI checks cover the player roster and narrow layouts. These fixtures do not invoke live gameplay or post Discord messages.
 
 Visibility and spectator moves are available only in the custom lobby. Other live controls are offered only when the native host snapshot exposes the necessary capability. Bans use an unambiguous account identity from current server connection/login records and are enforced while SGL runs; they are not a game-wide or Discord ban service.
 
 Still required: controlled private bot-lobby tests of start/restart/end, visibility, live bots; further team/spectator coverage and broader mode coverage for ban/rejoin validation. Native methods can have mode-specific semantics, so do not claim all modes verified from synthetic fixtures. Install the bridge with the game closed using normal backups, then test read-only roster/capabilities before mutation.
 
-The local executable is `artifacts/host-bots-preview/SGL.exe` (0.6.8 preview). The normal installer includes all bridge modules and no SGA host mod dependency. Public releases and cloud services remain unchanged.
+SGL 0.6.8 includes all bridge modules with no separate SGA host mod dependency. This desktop release requires no cloud-service changes. Local development previews remain under artifacts; users should install the published SGL.zip.
 
 ### December 12 kick follow-up
 
@@ -74,4 +74,6 @@ Collector `1.0.3-host-bots` adds an explicit creation path to Set bots. Read-onl
 
 Read-only inspection verified the exact native function parameter metadata, the native transform return, and the game blueprint's AIF1047BotSpawningComponent inheritance. Actor component API reference: [AddComponentByClass](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/GameFramework/AActor/AddComponentByClass?application_version=5.5), [GetTransform](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/GameFramework/AActor/GetTransform?application_version=5.5). No constructor or bot-spawn method was invoked in the active match during investigation. Diagnostic wrappers were restored immediately and installed files were verified against the original receipt.
 
-Synthetic tests verify read-only discovery, initial creation, no duplicate controller across disable/re-enable, no creation for a zero target, missing native dependencies/transform, replayed failed creation, and rejection of stale/unmanaged controllers. Live creation remains unverified until a backed-up installation with Splitgate closed and an explicit Set bots test in a short hosted match. The preview is not an official release. No cloud changes are needed.
+Synthetic tests verify read-only discovery, initial creation, no duplicate controller across disable/re-enable, no creation for a zero target, missing native dependencies/transform, replayed failed creation, and rejection of stale/unmanaged controllers. After a backed-up installation and game restart, the user confirmed that enabling bots from an initially disabled match works. Broader mode combinations still need live coverage. No cloud changes are needed.
+
+SGL 0.6.8 promotes this implementation into the signed application update feed. The app remains an unsigned Windows executable. Collector installation still requires Splitgate closed and preserves the normal backup/receipt checks.

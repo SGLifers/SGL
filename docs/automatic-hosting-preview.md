@@ -1,6 +1,6 @@
-# Automatic Hosting preview
+# Automatic Hosting setup
 
-Local preview version: **0.6.8**. This is not a published release.
+Included in **SGL 0.6.8**.
 
 ## Behavior
 
@@ -9,7 +9,7 @@ Local preview version: **0.6.8**. This is not a published release.
 - Hosting collection status contains only Current match and Last match.
 - Map/mode inputs are replaced by read-only detected labels. A separate nonce/runtime-bound collector channel reads current authoritative game metadata periodically. It does not sample combat counters or compete for the postgame transport lock. Memory is the only source for these labels; unavailable or unverifiable values stay unknown. Game logs continue to supply statistics, not Hosting metadata.
 - Existing Discord cards update when detected details change. Spins remain suggestions, and missing custom/arena titles do not inherit the previous map or the parent world name.
-- Lobby name/code remain manual. Their reliable native read paths have not been established.
+- Lobby name/code are read from the native custom-lobby configuration after proving current-instance ownership and local leadership; no manual or log fallback is used.
 
 ## Validation
 
@@ -20,4 +20,4 @@ Local preview version: **0.6.8**. This is not a published release.
 - Real pinned UE4SS packages were staged and installed in a non-executable fixture without enabling unrelated mods.
 - The preview was launched locally with Splitgate closed. Automatic collector setup completed with a backup; the simplified UI and enabled update preference were inspected.
 
-Fresh-match verification of periodic live map/mode detection and its Discord update remains pending. Mocked/native-source checks do not replace that gameplay trial. No production bot/service change is needed because the existing announcement API already accepts both fields.
+Fresh-match checks confirmed periodic live map/mode detection and updates to the existing Discord announcement. Lobby name/code were checked against the in-game lobby. Broader mode combinations still need testing. No production bot/service change is needed because the existing announcement API already accepts both fields.
