@@ -15,6 +15,7 @@ class HostControlTests(unittest.TestCase):
           function object(name,fields)
             fields=fields or {};nextAddress=nextAddress+1;local address=nextAddress
             fields.IsValid=function()return true end;fields.GetFullName=function()return name end;fields.GetAddress=function()return address end
+            fields.GetClass=fields.GetClass or function()return {IsValid=function()return true end,GetFullName=function()return 'Class /Fixture.Mock'end}end
             return setmetatable({},{__index=fields,__newindex=function(_,k,v)writes=writes+1;fields[k]=v end})
           end
           function array(values)return {GetArrayNum=function()return #values end,ForEach=function(self,fn)for i,v in ipairs(values)do fn(i-1,{get=function()return v end})end end}end
@@ -69,10 +70,10 @@ class HostControlTests(unittest.TestCase):
           instance=object('PortalWarsGameInstance /Fixture.Instance')
           ctx={instance=instance,player=object('LocalPlayer /Fixture.Player',{PlayerController=hostPC}),subsystem=object('Subsystem /Fixture.Subsystem',{GameLobbyVM=lobbyVM}),state=state,mode=mode,lobby={host=true,code='ABC123',name='Test lobby'}}
           setupVisible=false
-          setup=object('Setup /Fixture.Instance.Setup',{IsA=function(self,path)return path:find('CustomGameLobbySetupScene',1,true)~=nil end,
+          setup=object('WBP_S_CustomLobbySetup_C /Fixture.Instance.Setup',{IsA=function(self,path)return path:find('CustomGameLobbySetupScene',1,true)~=nil end,
             IsVisible=function()return setupVisible end,GetDataContext=function()return object('SetupVM /Fixture.SetupVM',{GameLobbyConfig=cfg})end,
             ApplyLobbyConfig=function()record('applyPolicy')end,CloseScene=function()setupVisible=false;record('closeSetup')end})
-          play=object('Play /Fixture.Instance.Play',{bIsLeader=true,IsVisible=function()return true end,
+          play=object('WBP_LobbyPlayButton_C /Fixture.Instance.Play',{bIsLeader=true,IsVisible=function()return true end,
             IsA=function(self,path)return path:find('LobbyPlayButtonWidget',1,true)~=nil end,
             RequestStartGame=function()record('start')end,OpenLobbySetupScene=function()setupVisible=true;record('openSetup')end})
           function ForEachUObject(fn)fn(play);fn(setup)end
@@ -116,6 +117,19 @@ class HostControlTests(unittest.TestCase):
         self.assertEqual([t['id']for t in s['teams']],[0,1,255])
         self.assertTrue(next(p for p in s['players']if p['name']=='Host')['isHost'])
         self.assertEqual(self.lua.globals().writes,0)
+
+    def test_widget_lookup_never_reuses_wrappers_even_when_world_name_repeats(self):
+        self.lua.execute("""
+          lobbyContext();ctx.world=object('World /Fixture.NewMenu')
+          SGLHostWidgetCache={instance=instance:GetFullName(),world=ctx.world:GetFullName(),play={IsValid=function()error('Old wrapper inspected')end}}
+        """)
+        self.assertIn('start',self.snapshot()['actions'])
+        self.assertIsNone(self.lua.globals().SGLHostWidgetCache)
+
+    def test_native_call_retains_explicit_null_object_parameter(self):
+        self.lua.execute("obj=object('FunctionOwner /Fixture.Call',{Native=function(self,first,...)assert(select('#',...)==1 and (...)==nil);return first end})")
+        ok,value=self.state.call(self.lua.globals().obj,'Native','value',None)
+        self.assertTrue(ok);self.assertEqual(value,'value')
 
     def test_kick_uses_exact_remote_target_and_never_host_or_bot(self):
         r=self.run_action('kick','PlayerState /Fixture.Remote')
@@ -282,6 +296,21 @@ class HostControlTests(unittest.TestCase):
         self.assertEqual(next(t for t in s['teams']if t['id']==7)['name'],'FFA')
         self.assertEqual(len(s['players']),2)
         self.assertEqual(self.run_action('team','LobbyPlayer /Fixture.Remote','7')['status'],'requested')
+
+    def test_lobby_uses_native_mode_flag_to_ignore_inactive_ffa_mirror(self):
+        self.lua.execute("""
+          lobbyContext();lobbyVM.FFATeam=object('Team /Fixture.FFA',{TeamID={TeamID=255},Players=array({remoteLP,hostLP})})
+          config.GameConfig=object('GameConfig /Fixture.Game',{GameModeInfo=object('ModeInfo /Fixture.ModeInfo',{GameOptions=object('ModeOptions /Fixture.ModeOptions',{bIsFreeForAll=false})})})
+        """)
+        snapshot=self.snapshot();self.assertEqual(len(snapshot['players']),2)
+        self.assertEqual({p['name']:p['teamId'] for p in snapshot['players']},{'Alice':0,'Host':1})
+        self.lua.execute('config.GameConfig.GameModeInfo.GameOptions.bIsFreeForAll=true')
+        snapshot=self.snapshot();self.assertEqual(len(snapshot['players']),2)
+        self.assertEqual({p['teamId'] for p in snapshot['players']},{255})
+
+    def test_unknown_mode_with_conflicting_membership_is_still_rejected(self):
+        self.lua.execute("lobbyContext();lobbyVM.FFATeam=object('Team /Fixture.FFA',{TeamID={TeamID=255},Players=array({remoteLP,hostLP})})")
+        with self.assertRaises(Exception):self.snapshot()
 
     def test_visibility_commits_only_in_same_lobby_and_never_during_match(self):
         self.assertEqual(self.run_action('visibility',value='2')['status'],'rejected')

@@ -151,7 +151,7 @@ return function(native_context)
             local dir=assert(source:match('^(.*\\)'))
             return dofile(dir..'host_state.lua').read(context)
         end)
-        if ok then data.controls=controls end
+        if ok then data.controls=controls else diagnostics.hostControlsError=tostring(controls):sub(1,512) end
         return data
     end
     if not authoritative(world) then

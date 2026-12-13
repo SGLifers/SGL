@@ -74,7 +74,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public string Command(string nonce,long expires,string action,string target="",string value="",string reason="")
     {
         if(!Allows(action) || !System.Text.RegularExpressions.Regex.IsMatch(nonce,"\\A[a-f0-9]{32}\\z") || expires<=0)throw new InvalidDataException("This host action is not available.");
-        Text(target,action=="select"?120:512,true);Text(reason,120,true);Text(value,action=="select"?120:action=="kick"?80:16,true);
+        Text(target,action=="select"?120:512,true);Text(reason,action=="select"?180:120,true);Text(value,action=="select"?120:action=="kick"?80:16,true);
         if(action is "kick" or "team")
         {
             var player=Players.SingleOrDefault(p=>p.Id==target)??throw new InvalidDataException("Refresh the player roster before trying again.");
@@ -92,8 +92,12 @@ public sealed record HostControlState(string Phase,string Instance,string State,
             if(Phase!="lobby")throw new InvalidDataException("Choose an available map in your custom lobby.");
             if(reason.Length>0)
             {
-                if(!Guid.TryParse(reason,out var file) || file==Guid.Empty)throw new InvalidDataException("Choose an available map identity.");
-                reason=file.ToString("D");
+                if(!Maps.ValidId(reason))throw new InvalidDataException("Choose an available map identity.");
+                if(Guid.TryParse(reason,out var file))
+                {
+                    if(file==Guid.Empty)throw new InvalidDataException("Choose an available map identity.");
+                    reason=file.ToString("D");
+                }
             }
         }
         else if(target.Length>0)throw new InvalidDataException("Unexpected player target.");

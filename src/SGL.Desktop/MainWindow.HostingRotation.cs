@@ -33,6 +33,9 @@ public partial class MainWindow
     }
     void HostingAutoRotateChanged(object sender,RoutedEventArgs e)
     {
+        // Arming future automatic cycles must not cancel an already requested
+        // manual transition. Unchecking still explicitly cancels rotation.
+        if(hostingRotationRun!=null && HostingAutoRotate.IsChecked==true){RefreshRotationButtons();return;}
         StopHostingRotation(HostingAutoRotate.IsChecked==true?"Automatic rotation armed for the next completed match. Keep SGL open.":"Automatic rotation off.");
         _=TickHostingRotation();
     }

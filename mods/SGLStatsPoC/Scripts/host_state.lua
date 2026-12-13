@@ -6,7 +6,7 @@ function M.full(o)local ok,v=pcall(function()return o:GetFullName()end);return o
 function M.live(o)local n=M.full(o);return M.valid(o) and #n>0 and not n:find('Default__',1,true)end
 function M.call(o,method,...)
  if not M.valid(o) then return false end
- local args={...};return pcall(function()return o[method](o,table.unpack(args))end)
+ local args=table.pack(...);return pcall(function()return o[method](o,table.unpack(args,1,args.n))end)
 end
 function M.has(o,method)local ok,v=pcall(function()return o[method]end);return ok and v~=nil end
 function M.text(v,limit)
@@ -97,14 +97,11 @@ function M.botFactory(c,players)
  return cls,template
 end
 function M.widgets(c,force)
- local cache=rawget(_G,'SGLHostWidgetCache') or {};rawset(_G,'SGLHostWidgetCache',cache)
+ -- UObject wrappers must not survive map travel. MainMenu can reuse the same
+ -- object path on a later visit, so even a world-name keyed cache is unsafe.
+ rawset(_G,'SGLHostWidgetCache',nil)
+ local cache={}
  local instance=M.full(c.instance)
- if cache.instance~=instance then cache={instance=instance,last=-100};rawset(_G,'SGLHostWidgetCache',cache)end
- if not force and M.live(cache.play) and M.get(cache.play,'bIsLeader')==true then
-  local ok,visible=M.call(cache.play,'IsVisible');if ok and visible then return cache end
- end
- if not force and os.clock()-(cache.last or -100)<5 then return cache end
- cache.last=os.clock()
  local wanted={play='/Script/PortalWarsUI.PortalWarsUILobbyPlayButtonWidget',setup='/Script/PortalWarsUI.PortalWarsUICustomGameLobbySetupScene'}
  local found={play={},setup={}}
  local path=instance:match('^[^ ]+ (.+)$')
@@ -113,6 +110,9 @@ function M.widgets(c,force)
   if not M.valid(o) then return end
   local n=M.full(o)
   if n:find('Default__',1,true) or not n:find(path,1,true) then return end
+  local typeName=n:match('^([^ ]+) ')
+  if typeName~='WBP_LobbyPlayButton_C'and typeName~='WBP_CustomLobbyPlayButton_C'and typeName~='PortalWarsUILobbyPlayButtonWidget'
+   and typeName~='WBP_S_CustomLobbySetup_C'and typeName~='PortalWarsUICustomGameLobbySetupScene'then return end
   for key,cls in pairs(wanted)do
    local ok,is=pcall(function()return o:IsA(cls)end)
    if ok and is then
@@ -150,12 +150,20 @@ function M.roster(c)
  local ffa=M.get(vm,'FFATeam')
  if M.live(ffa)then local id=M.team(ffa);if id and not seen[id]then addTeam(ffa,false,'FFA')end end
  if M.kind(c)=='lobby' then
+  -- The lobby keeps both its team rows and an FFA mirror populated. Only the
+  -- native selected mode's active view owns the displayed team assignment.
+  local _,cfg=M.config(c)
+  local freeForAll=M.get(M.get(M.get(M.get(cfg,'GameConfig'),'GameModeInfo'),'GameOptions'),'bIsFreeForAll')
   local all={}
-  for id,t in pairs(teamObjects)do all[#all+1]={id=id,object=t}end
+  for id,t in pairs(teamObjects)do
+   if same(t,spec)or freeForAll==nil or (freeForAll==true and same(t,ffa))or (freeForAll==false and not same(t,ffa))then
+    all[#all+1]={id=id,object=t}
+   end
+  end
   if M.live(ffa)then
    local id=M.team(ffa);local present=false
    for _,group in ipairs(all)do if same(group.object,ffa)then present=true end end
-   if id and not present then all[#all+1]={id=id,object=ffa}end
+   if id and not present and freeForAll~=false then all[#all+1]={id=id,object=ffa}end
   end
   for _,group in ipairs(all)do
    for _,p in ipairs(M.array(M.get(group.object,'Players'),64))do

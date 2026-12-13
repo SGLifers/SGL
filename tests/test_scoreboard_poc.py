@@ -168,6 +168,7 @@ class ScoreboardTests(unittest.TestCase):
             if path.endswith('json_encode.lua'): return self.encoder
             if path.endswith('config.lua'): return self.lua.table_from({'output':'out'})
             if path.endswith('worker.lua'): return self.lua.eval("function() reads=reads+1;return {status='captured'} end")
+            if path.endswith('host_selection.lua'): return self.lua.eval("{tick=function() selectionTicks=(selectionTicks or 0)+1;SGLHostSelection.continue=nil end}")
             raise RuntimeError(path)
         self.lua.globals().dofile=module
         self.lua.execute((ROOT/'main.lua').read_text(),name='@C:\\poc\\Scripts\\main.lua')
@@ -204,6 +205,10 @@ class ScoreboardTests(unittest.TestCase):
         self.assertEqual(control['runtimeSession'],runtime)
         self.assertEqual(files['out\\request.txt'],f'capture {nonce} {runtime}')
         loop();self.assertEqual(self.lua.globals().reads,3)
+        self.lua.execute("SGLHostSelection={status='pending',due=-1,continue=function()end}")
+        loop();self.assertEqual(self.lua.globals().selectionTicks,1)
+        self.assertEqual(self.lua.globals().reads,3)
+        loop();self.assertEqual(self.lua.globals().selectionTicks,1)
 
     def test_worker_scans_live_boards_when_findallof_would_miss_them(self):
         world, post, common, obj, _ = self.fixture('Experience.Name.PostGame')

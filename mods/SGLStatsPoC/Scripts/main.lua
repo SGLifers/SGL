@@ -21,22 +21,30 @@ local function run(command, request_id)
     if busy then return end
     busy = true
     ExecuteInGameThread(function()
+        if command == 'selection' then
+            local ok,err=pcall(function()dofile(scripts .. 'host_selection.lua').tick()end)
+            if not ok then
+                local job=rawget(_G,'SGLHostSelection')
+                if job then job.status='rejected';job.message=tostring(err):sub(1,256);job.continue=nil end
+            end
+            busy=false;return
+        end
         sequence = sequence + 1
         local ok, result = pcall(function()
             local worker = dofile(scripts .. 'worker.lua')
             return worker(command, config, request_id)
         end)
-        local report = {schemaVersion=1, protocolVersion=2, modVersion='1.1.0-host-rotation', hostingProtocol=1, hostControlProtocol=1, counterNamesProtocol='native-context-names-v1', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
+        local report = {schemaVersion=1, protocolVersion=2, modVersion='1.1.2-host-rotation', hostingProtocol=1, hostControlProtocol=1, counterNamesProtocol='native-context-names-v1', runtimeSession=runtime, requestId=request_id, command=command, sequence=sequence,
             capturedAt=os.date('!%Y-%m-%dT%H:%M:%SZ'), success=ok}
         if ok then report.data=result else report.error=tostring(result) end
         local filename = command .. '-' .. (request_id or (os.date('!%Y%m%d-%H%M%S') .. '-' .. sequence)) .. '.json'
         local saved, err = pcall(write, filename, report)
-        pcall(write, 'status.json', {ready=true, protocolVersion=2, modVersion='1.1.0-host-rotation', hostingProtocol=1, hostControlProtocol=1, runtimeSession=runtime, lastCommand=command, success=ok, saved=saved, error=not saved and tostring(err) or nil})
+        pcall(write, 'status.json', {ready=true, protocolVersion=2, modVersion='1.1.2-host-rotation', hostingProtocol=1, hostControlProtocol=1, runtimeSession=runtime, lastCommand=command, success=ok, saved=saved, error=not saved and tostring(err) or nil})
         print('[SGLStatsPoC] ' .. command .. ': ' .. tostring(ok) .. '\n')
         busy = false
     end)
 end
-write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='1.1.0-host-rotation', hostingProtocol=1, hostControlProtocol=1, counterNamesProtocol='native-context-names-v1', localOnly=true})
+write('status.json', {ready=true, protocolVersion=2, runtimeSession=runtime, modVersion='1.1.2-host-rotation', hostingProtocol=1, hostControlProtocol=1, counterNamesProtocol='native-context-names-v1', localOnly=true})
 -- Checking a tiny command file does not read player/scoreboard objects.
 LoopAsync(500, function()
     local f = io.open(config.output .. '\\request.txt', 'rb')
@@ -73,6 +81,8 @@ LoopAsync(500, function()
             end
         end
     end
+    local selection=rawget(_G,'SGLHostSelection')
+    if not busy and selection and selection.status=='pending'and selection.continue and os.clock()>=(selection.due or 0)then run('selection')end
     return false
 end)
 RegisterKeyBind(Key.F6, function() run('discover') end)

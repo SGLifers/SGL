@@ -44,6 +44,9 @@ static class HostingDesktopChecks
         Control<CheckBox>(w,"HostingCollectStats").IsChecked=false;
         Call(w,"ApplyHostControls",State("lobby"));
         Set(w,"hostingResult",new HostingSpin("Custom A","Map A"));Call(w,"BeginHostingRotation",false);
+        var manualRun=Get<HostingMatchRotation>(w,"hostingRotationRun");
+        Control<CheckBox>(w,"HostingAutoRotate").IsChecked=true;
+        Check(ReferenceEquals(manualRun,Get<HostingMatchRotation>(w,"hostingRotationRun")),"Arming automatic rotation cancelled the pending manual transition");
         Check(!Control<Button>(w,"HostingNextMatchButton").IsEnabled && !Control<Button>(w,"HostingSpinButton").IsEnabled,"Concurrent next/spin clicks were allowed");
         await (Task)Call(w,"TickHostingRotation")!;time=time.AddSeconds(2);await (Task)Call(w,"TickHostingRotation")!;
         Check(sent.SequenceEqual(new[]{"select"}),"Lobby rotation did not select once before starting");

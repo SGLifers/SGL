@@ -21,6 +21,35 @@ class HostSelectionTests(unittest.TestCase):
           config.GameConfig=gameConfig
           modeVM=object('Mode /Fixture.Mode',{ModeName='Team Deathmatch',ExtendedModeName='Team Deathmatch (1 Round)'})
           mapVM=object('Map /Fixture.Map',{MapAssetId={PrimaryAssetName='MapData_Abyss'},UgcId=''})
+          categoryVisible=false;selectorVisible=false
+          local categoryEntry=object('Category /Fixture.CustomModes',{CategoryDisplayName='Custom Modes',CategoryStruct={customModes=true}})
+          categoryTile=object('CategoryTile /Fixture.Instance.CustomTile',{GetDataContext=function()return categoryEntry end})
+          category=object('WBP_S_CustomLobbySetupGamemodeCategorySelection_C /Fixture.Instance.Categories',{
+            IsA=function(self,path)return path:find('GamemodeCategorySelectionWidget',1,true)~=nil end,
+            GetOuter=function()return instance end,IsVisible=function()return categoryVisible end,
+            CategoryTileView=object('Tile /Fixture.Tile',{GetListItems=function()return {categoryEntry}end,GetDisplayedEntryWidgets=function()return {categoryTile}end}),
+            OnCategorySelected=function(self,struct,widget)assert(struct.customModes and widget==categoryTile);categoryVisible=false;selectorVisible=true;record('savedCategory')end})
+          selector=object('WBP_S_CustomLobbySetupGamemodeSelection_C /Fixture.Instance.ModeSelector',{
+            IsA=function(self,path)return path:find('GamemodeSelectionScene',1,true)~=nil end,
+            GetOuter=function()return instance end,IsVisible=function()return selectorVisible end,
+            SelectGamemode=function(self,vm)gameConfig.GameModeInfo=vm;selectorVisible=false;record('selectSavedMode')end})
+          selector.GamemodeList=object('List /Fixture.Modes',{GetListItems=function()return {modeVM}end})
+          modeVM.GetClass=function()return object('Class /Script/PortalWarsUI.PortalWarsUIGameModeInfoViewModel')end
+          modeVM.GetOuter=function()return category end
+          local oldEach=ForEachUObject;function ForEachUObject(fn)oldEach(fn);fn(category);fn(selector);fn(modeVM)end
+          setup.InitGameModeSelection=function()categoryVisible=true;record('openModes')end
+          mapBrowserVisible=false;mapProviderReady=false
+          local mapModel=object('MapModel /Fixture.Instance.BrowserModel',{
+            UGCMyMapsProvider=object('Provider /Fixture.Instance.MyMaps'),
+            SwitchToProviderAndUpdate=function(self,provider)mapProviderReady=true;record('switchLocalMaps')end,
+            SetFilterString=function(self,value)record('filterMap')end})
+          mapBrowser=object('WBP_S_MapBrowser_C /Fixture.Instance.MapBrowser',{
+            IsA=function()return false end,GetOuter=function()return instance end,
+            IsVisible=function()return mapBrowserVisible end,CloseScene=function()mapBrowserVisible=false end,
+            GetDataContext=function()return mapModel end,
+            MapEntries=object('MapList /Fixture.Instance.Maps',{GetListItems=function()return mapProviderReady and {mapVM}or {}end})})
+          local mapEach=ForEachUObject;function ForEachUObject(fn)mapEach(fn);fn(mapBrowser)end
+          setup.InitGameMapSelection=function()mapBrowserVisible=true;record('openMaps')end
           global=object('Global /Fixture.Instance.Global',{GameModeViewModels=array({modeVM}),GameMapViewModels=array({mapVM})})
           oldStatic=StaticFindObject
           function StaticFindObject(path)
@@ -32,11 +61,19 @@ class HostSelectionTests(unittest.TestCase):
           end
           setup.ApplyLobbyConfig=function()record('applySelection');if rejectApply then return false end end
           function flush()
-            for _=1,30 do if #delayed==0 then return end;local fn=table.remove(delayed,1);fn()end
+            for _=1,30 do
+              if SGLHostSelection and SGLHostSelection.status=='pending'then
+                SGLHostSelection.due=-1
+                selection.tick()
+              elseif #delayed>0 then local fn=table.remove(delayed,1);fn()
+              else return end
+            end
             error('Delayed job did not terminate')
           end
         ''')
+        self.lua.globals().selection=self.module('host_selection.lua')
     def test_selection_commits_both_targets_then_verifies_without_starting(self):
+        self.lua.execute("ExecuteWithDelay=function()error('Selection must use the existing poll loop')end")
         self.assertIn('select',self.snapshot()['actions'])
         result=self.run_action('select','Team Deathmatch (1 Round)','Abyss')
         self.assertEqual(result['status'],'requested')
@@ -66,16 +103,89 @@ class HostSelectionTests(unittest.TestCase):
         self.assertEqual(self.run_action('select','Team Deathmatch (1 Round)','Abyss')['status'],'rejected')
         self.assertIsNone(self.lua.globals().calls.openSetup)
     def test_missing_or_ambiguous_mode_rejects_before_any_ui_write(self):
-        for code in ["global.GameModeViewModels=array({})", "global.GameModeViewModels=array({modeVM,object('OtherMode /Fixture.Other',{ModeName='Team Deathmatch',ExtendedModeName='Team Deathmatch (1 Round)'})})"]:
+        self.lua.execute("modeVM.GameVariantAssetId={PrimaryAssetName='GV_Deathmatch_Team_1round_Default'}")
+        for code in ["global.GameModeViewModels=array({})", "global.GameModeViewModels=array({modeVM,object('OtherMode /Fixture.Other',{GameVariantAssetId={PrimaryAssetName='GV_Deathmatch_Team_1round_Default'}})})"]:
             self.lua.execute(code+';writes=0')
-            result=self.run_action('select','Team Deathmatch (1 Round)','Abyss',nonce=('b'if 'OtherMode'in code else'c')*32)
+            result=self.run_action('select','PortalWarsGameVariant:GV_Deathmatch_Team_1round_Default','Abyss',nonce=('b'if 'OtherMode'in code else'c')*32)
             self.assertEqual(result['status'],'rejected')
             self.assertEqual(self.lua.globals().writes,0)
+    def test_saved_mode_resolves_exact_native_composite_name(self):
+        self.lua.execute("modeVM.ExtendedModeName='Team Deathmatch (Sticky Fists TDM)'")
+        r=self.run_action('select','Sticky Fists TDM','Abyss');self.lua.globals().flush()
+        self.assertEqual(r['status'],'requested')
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+        self.assertTrue(self.lua.eval('gameConfig.GameModeInfo==modeVM'))
+        self.assertEqual(self.lua.globals().calls.selectSavedMode,1)
+    def test_virtualized_saved_category_scrolls_before_native_selection(self):
+        self.lua.execute("""
+          local list=category.CategoryTileView;local shown=false
+          list.GetDisplayedEntryWidgets=function()return shown and {categoryTile}or {}end
+          list.BP_ScrollItemIntoView=function()shown=true;record('scrollCategory')end
+        """)
+        self.run_action('select','Team Deathmatch (1 Round)','Abyss');self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+        self.assertEqual(self.lua.globals().calls.scrollCategory,1)
+        self.assertEqual(self.lua.globals().calls.savedCategory,1)
+    def test_unavailable_saved_category_tile_never_mutates_lobby(self):
+        self.lua.execute("category.CategoryTileView.GetDisplayedEntryWidgets=function()return {}end;category.CategoryTileView.BP_ScrollItemIntoView=function()end")
+        self.run_action('select','Team Deathmatch (1 Round)','Abyss');self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.savedCategory)
+        self.assertIsNone(self.lua.globals().calls.applySelection)
+    def test_committed_model_may_be_a_native_clone_with_same_identities(self):
+        self.lua.execute("""
+          modeVM.GameVariantAssetId={PrimaryAssetName='GV_Deathmatch_Team_1round_Default'}
+          setup.ApplyLobbyConfig=function()
+            config.GameConfig=object('ClonedGame /Fixture.Clone',{
+              GameModeInfo=object('ClonedMode /Fixture.CloneMode',{GameVariantAssetId=modeVM.GameVariantAssetId,ExtendedModeName=modeVM.ExtendedModeName}),
+              GameMapInfo=object('ClonedMap /Fixture.CloneMap',{MapAssetId=mapVM.MapAssetId,UgcId=''})})
+          end
+        """)
+        self.run_action('select','PortalWarsGameVariant:GV_Deathmatch_Team_1round_Default','Abyss');self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+        self.assertIsNone(self.lua.globals().SGLHostSelection.modeVM)
+        self.assertIsNone(self.lua.globals().SGLHostSelection.setup)
+    def test_saved_mode_catalog_is_opened_before_missing_mode_rejects(self):
+        self.lua.execute("global.GameModeViewModels=array({});setup.InitGameModeSelection=function()record('openModes')end")
+        self.run_action('select','Missing custom mode','Abyss');self.lua.globals().flush()
+        self.assertEqual(self.lua.globals().calls.openModes,1)
+        self.assertEqual(self.snapshot()['selection']['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.applySelection)
+    def test_official_catalog_ignores_other_lobby_mode_clones(self):
+        self.lua.execute("""
+          modeVM.GameVariantAssetId={PrimaryAssetName='GV_Deathmatch_Team_1round_Default'}
+          local cloned=object('Mode /Fixture.Instance.OtherLobby.Mode',{GameVariantAssetId={PrimaryAssetName='GV_Deathmatch_Team_1round_Default'},IsA=function()return true end,GetOuter=function()return instance end})
+          local oldEach=ForEachUObject;function ForEachUObject(fn)oldEach(fn);fn(cloned)end
+        """)
+        self.run_action('select','PortalWarsGameVariant:GV_Deathmatch_Team_1round_Default','Abyss');self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
     def test_custom_map_uses_ugc_file_identity_and_rejects_display_name_substitution(self):
         fid='01234567-89ab-cdef-0123-456789abcdef'
         self.lua.execute("mapVM.UgcId='"+fid+"';mapVM.MapAssetId={PrimaryAssetName='MapData_WetOcean'}")
         result=self.run_action('select','Team Deathmatch (1 Round)','My custom map',fid)
         self.assertEqual(result['status'],'requested');self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+    def test_custom_map_accepts_installed_catalog_slug_identity(self):
+        fid='ncs-2tg-334_cxgplays_portaltown-rainfall'
+        self.lua.execute("mapVM.UgcId='';mapVM.bCanBeSelectedByPlayer=false;mapVM.GetMapAsOnlineGameContent=function()return {FileId='"+fid+"',SaveId='custom-map'}end;mapVM.MapAssetId={PrimaryAssetName='MapData_WetOcean'}")
+        self.assertEqual(self.run_action('select','Team Deathmatch (1 Round)','Portaltown',fid)['status'],'requested')
+        self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+        self.assertEqual(self.lua.globals().calls.switchLocalMaps,1)
+    def test_custom_map_comes_from_current_browser_when_absent_from_builtin_catalog(self):
+        fid='ncs-2tg-334_cxgplays_portaltown-rainfall'
+        self.lua.execute("global.GameMapViewModels=array({});mapVM.UgcId='';mapVM.GetMapAsOnlineGameContent=function()return {FileId='"+fid+"'}end")
+        self.run_action('select','Team Deathmatch (1 Round)','Portaltown',fid);self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+    def test_custom_map_ignores_retained_clones_outside_current_browser(self):
+        fid='ncs-2tg-334_cxgplays_portaltown-rainfall'
+        self.lua.execute("mapVM.GetMapAsOnlineGameContent=function()return {FileId='"+fid+"'}end;global.GameMapViewModels=array({object('OldMap /Fixture.Previous',{UgcId='"+fid+"'})})")
+        self.run_action('select','Team Deathmatch (1 Round)','Portaltown',fid);self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+        self.assertTrue(self.lua.eval('gameConfig.GameMapInfo==mapVM'))
+    def test_saved_mode_reuses_native_entries_owned_by_an_older_category(self):
+        self.lua.execute("modeVM.GetOuter=function()return object('WBP_S_CustomLobbySetupGamemodeCategorySelection_C /Fixture.Instance.OlderCategory')end")
+        self.run_action('select','Team Deathmatch (1 Round)','Abyss');self.lua.globals().flush()
         self.assertEqual(self.snapshot()['selection']['status'],'verified')
     def test_lobby_change_cancels_delayed_commit(self):
         self.run_action('select','Team Deathmatch (1 Round)','Abyss')

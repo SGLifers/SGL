@@ -49,6 +49,10 @@ static class HostingMatchRotationChecks
         check(declined.Stage=="stopped" && declined.Message=="Unavailable","Rejected selection could start a match");
         string wire=lobby.Command(id,now.ToUnixTimeSeconds()+10,"select","Custom Mode","Custom Map",Guid.NewGuid().ToString());
         check(wire.Contains("Custom Mode\nCustom Map\n"),"Selection wire lost bounded names");
+        const string catalogId="ncs-2tg-334_cxgplays_portaltown-rainfall";
+        check(lobby.Command(id,now.ToUnixTimeSeconds()+10,"select","Custom Mode","Custom Map",catalogId).EndsWith(catalogId+"\n"),"Native map catalog identity was rejected or changed");
+        bool invalidId=false;try{lobby.Command(id,1,"select","Mode","Map","../map");}catch(InvalidDataException){invalidId=true;}
+        check(invalidId,"Map path was accepted as an identity");
         bool rejected=false;try{match.Command(id,1,"select","Mode","Map");}catch(InvalidDataException){rejected=true;}
         check(rejected,"Selection was permitted in an active match");
         rejected=false;try{match.Command(id,1,"return");}catch(InvalidDataException){rejected=true;}
