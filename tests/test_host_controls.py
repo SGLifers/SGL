@@ -49,8 +49,9 @@ class HostControlTests(unittest.TestCase):
           spawning=object('Spawner /Fixture.Spawner',{SpawnedBotList=array(botList),bEnableAI=true,
             IsA=function(self,path)return path=='/Script/AIFramework1047.AIF1047BotSpawningComponent'end,
             GetOwner=function()return ctx.state end,SpawnOneBot=function()botList[#botList+1]=object('Bot /Fixture.Bot'..(#botList+1));record('spawn')end,
+            RebalanceBots=function()record('rebalance')end,
             RemoveOneBot=function()table.remove(botList);record('remove')end,RemoveAllBots=function()for i=#botList,1,-1 do table.remove(botList,i)end;record('clear')end})
-          botOptions=object('Options /Fixture.Bots',{bEnabled=true,bSpawnCustomAmountOfBots=false,MaxBots=1,IsA=function(self,path)return path:find('BotSpawning',1,true)~=nil end})
+          botOptions=object('Options /Fixture.Bots',{bEnabled=true,bAutoRebalance=true,bSpawnCustomAmountOfBots=false,MaxBots=1,IsA=function(self,path)return path:find('BotSpawning',1,true)~=nil end})
           modeOptions=object('Options /Fixture.Mode',{bAllowTiebreaker=true,bAllowIntermission=true,IsA=function(self,path)return path:find('GameOptions_GameMode',1,true)~=nil end})
           esm=object('StateMachine /Fixture.ESM',{BroadcastExperienceOutcome=function()record('outcome')end,TransitionToNextExperience=function()record('next');if failEsm then error('uncertain native transition')end end})
           flow=object('Flow /Fixture.Flow',{RunNextPhase=function()record('flow')end})
@@ -66,7 +67,7 @@ class HostControlTests(unittest.TestCase):
           botClass=object('BlueprintGeneratedClass /Game/GameModes/Components/BP_BotSpawner.BP_BotSpawner_C')
           botTemplate=object('BP_BotSpawner_C /Game/GameModes/Components/BP_BotSpawner.Default__BP_BotSpawner_C',{
             IsA=function(self,path)return path=='/Script/AIFramework1047.AIF1047BotSpawningComponent'end,
-            SpawnOneBot=function()end,RemoveOneBot=function()end,RemoveAllBots=function()end})
+            SpawnOneBot=function()end,RemoveOneBot=function()end,RemoveAllBots=function()end,RebalanceBots=function()end})
           instance=object('PortalWarsGameInstance /Fixture.Instance')
           ctx={instance=instance,player=object('LocalPlayer /Fixture.Player',{PlayerController=hostPC}),subsystem=object('Subsystem /Fixture.Subsystem',{GameLobbyVM=lobbyVM}),state=state,mode=mode,lobby={host=true,code='ABC123',name='Test lobby'}}
           setupVisible=false
@@ -225,6 +226,39 @@ class HostControlTests(unittest.TestCase):
         self.lua.execute('spawning.SpawnOneBot=nil;writes=0')
         self.assertEqual(self.run_action('bots',value='3')['status'],'rejected')
         self.assertEqual(self.lua.globals().writes,0)
+
+    def test_auto_balance_uses_native_option_and_one_native_rebalance(self):
+        self.lua.execute('botOptions.bAutoRebalance=false;writes=0')
+        before=self.snapshot();self.assertFalse(before['botAutoRebalance']);self.assertEqual(before['botSettingsProtocol'],1)
+        self.assertEqual(self.lua.globals().writes,0)
+        body=self.body('bots',value='3',reason='balance:on')
+        self.assertEqual(self.run_action('bots',body=body)['status'],'verified')
+        self.assertTrue(self.snapshot()['botAutoRebalance'])
+        self.assertEqual(self.lua.globals().calls.rebalance,1)
+        self.run_action('bots',body=body)
+        self.assertEqual(self.lua.globals().calls.rebalance,1)
+        self.assertEqual(self.run_action('bots',value='3',reason='balance:off',nonce='b'*32)['status'],'verified')
+        self.assertFalse(self.snapshot()['botAutoRebalance'])
+        self.assertEqual(self.lua.globals().calls.rebalance,1)
+
+    def test_missing_native_balance_support_rejects_before_options_change(self):
+        self.lua.execute('spawning.RebalanceBots=nil;writes=0')
+        self.assertNotIn('botSettingsProtocol',self.snapshot())
+        self.assertEqual(self.run_action('bots',value='3',reason='balance:on')['status'],'rejected')
+        self.assertEqual(self.lua.globals().writes,0)
+
+    def test_invalid_balance_text_is_not_a_command(self):
+        self.assertEqual(self.run_action('bots',value='3',reason='balance:maybe')['status'],'rejected')
+        self.assertEqual(self.lua.globals().writes,0)
+
+    def test_disabling_before_bot_controller_exists_updates_native_options_without_creation(self):
+        self.initially_disabled_bots()
+        self.lua.execute('botOptions.bEnabled=true;writes=0')
+        self.assertEqual(self.run_action('bots',value='0',reason='balance:off')['status'],'verified')
+        self.assertFalse(self.lua.globals().botOptions.bEnabled)
+        self.assertFalse(self.lua.globals().botOptions.bAutoRebalance)
+        self.assertEqual(self.lua.globals().botOptions.MaxBots,0)
+        self.assertIsNone(self.lua.globals().calls.createBotController)
 
     def initially_disabled_bots(self):
         self.lua.execute('missingSpawner=true;botOptions.bEnabled=false;state.PlayerArray=array({remotePS,hostPS});for i=#botList,1,-1 do table.remove(botList,i)end;writes=0')

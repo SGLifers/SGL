@@ -45,16 +45,18 @@ local function kick(c,p,row,reason,expectedConnection)
  end
  return requested('Removal requested for '..row.name..'. Checking the roster…')
 end
-local function bots(c,count)
+local function bots(c,count,balance)
  need(count and count%1==0 and count>=0 and count<=64,'Choose between 0 and 64 bots.')
  local component=S.bot(c);local factory,template,transform
  if not component then
   factory,template=S.botFactory(c)
   need(factory and template,'This mode has no supported bot controller.')
-  if count==0 then return result('verified','Bots are already disabled. No component was created.')end
-  local got,value=S.call(c.state,'GetTransform')
-  need(got and (type(value)=='userdata'or type(value)=='table'),'The native component transform is unavailable.')
-  transform=value
+  if count==0 and balance==nil then return result('verified','Bots are already disabled. No component was created.')end
+  if count>0 then
+   local got,value=S.call(c.state,'GetTransform')
+   need(got and (type(value)=='userdata'or type(value)=='table'),'The native component transform is unavailable.')
+   transform=value
+  end
  end
  local methods=component or template
  local before=component and #S.array(S.get(component,'SpawnedBotList'),64)or 0
@@ -62,11 +64,20 @@ local function bots(c,count)
  elseif count>before then need(S.has(methods,'SpawnOneBot'),'This mode cannot add bots.')
  elseif count<before then need(S.has(methods,'RemoveOneBot'),'This mode cannot remove individual bots.')end
  local options=S.botOptions(c)
+ if balance~=nil then
+  need(#options>0,'Native bot settings are unavailable.')
+  for _,option in ipairs(options)do
+   local old=S.get(option,'bAutoRebalance');need(type(old)=='boolean'or old==0 or old==1,'Native bot auto-balance is unavailable.')
+  end
+  if balance and count>0 then need(S.has(methods,'RebalanceBots'),'This mode cannot rebalance bots.')end
+ end
  for _,option in ipairs(options)do
    local enabled=S.get(option,'bEnabled');set(option,'bEnabled',type(enabled)=='number'and(count>0 and 1 or 0)or count>0)
    local custom=S.get(option,'bSpawnCustomAmountOfBots');set(option,'bSpawnCustomAmountOfBots',type(custom)=='number'and 1 or true)
    set(option,'MaxBots',count)
+   if balance~=nil then local old=S.get(option,'bAutoRebalance');set(option,'bAutoRebalance',type(old)=='number'and(balance and 1 or 0)or balance)end
  end
+ if not component and count==0 then return result('verified','Bots disabled. No component was created.')end
  if not component then
   -- Called only by an explicit, validated Set bots action. Reuse the typed
   -- native transform; do not fabricate structs or retry uncertain creation.
@@ -79,6 +90,9 @@ local function bots(c,count)
  if count==0 and before>0 then need(S.call(component,'RemoveAllBots',true),'The game rejected removing bots.')
  elseif count>before then for _=1,count-before do need(S.call(component,'SpawnOneBot'),'The game could not add the requested bots.')end
  elseif count<before then for _=1,before-count do need(S.call(component,'RemoveOneBot'),'The game could not remove the requested bots.')end end
+ if balance and count>0 then
+  local ok,accepted=S.call(component,'RebalanceBots');need(ok and accepted~=false,'Bot settings changed, but the game did not confirm rebalancing. No retry was sent.')
+ end
  S.call(c.state,'ForceNetUpdate')
  local after=#S.array(S.get(component,'SpawnedBotList'),64)
  return result(after==count and 'verified'or 'requested','Bot target: '..count..'. Current count: '..after..'.')
@@ -181,7 +195,10 @@ local function execute(c,state,action,target,value,reason,id)
   need(ok and accepted~=false,'The game did not accept returning to the custom lobby.')
   return requested('Return to lobby requested.')
  elseif action=='select'then return dofile(dir..'host_selection.lua').begin(c,id,target,value,reason)
- elseif action=='bots'then return bots(c,tonumber(value))
+ elseif action=='bots'then
+  need(reason==''or reason=='balance:on'or reason=='balance:off','Invalid bot auto-balance setting.')
+  local balance;if reason~=''then balance=reason=='balance:on'end
+  return bots(c,tonumber(value),balance)
  elseif action=='visibility'then return visibility(c,tonumber(value),id)
  else
   local teams,rows,teamObjects,objects=S.roster(c);local row

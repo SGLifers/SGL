@@ -55,6 +55,7 @@ public partial class MainWindow
         // Enforce local policy before waiting on a Discord announcement update.
         await EnforceHostBans();
         await TickHostingRotation();
+        await ApplyRememberedHostingBots();
         if(hostingOpenCode.Length==0 && details.LobbyCode.Length>0 && !hostingLobbyBusy && !hostingRecovering && hostingActor!=null)
             HostingAnnouncementStatus.Text="Game lobby detected. Choose Open Lobby to announce it.";
         if(hostingOpenCode.Length>0 && hostingAnnouncementId!=null && !hostingLobbyBusy && !hostingRecovering

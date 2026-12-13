@@ -235,6 +235,18 @@ function M.read(c)
    local available,factory=pcall(M.botFactory,c,players)
    if available and factory then result.botCount=0;result.botCanInitialize=true;result.actions[#result.actions+1]='bots'end
   end
+  if result.botCount~=nil then
+   local options=M.botOptions(c);local balance,known=nil,#options>0
+   for _,option in ipairs(options)do
+    local value=M.get(option,'bAutoRebalance')
+    if type(value)=='number'and (value==0 or value==1)then value=value==1 end
+    if type(value)~='boolean'or (balance~=nil and balance~=value)then known=false;break end
+    balance=value
+   end
+   local methods=spawner
+   if not methods then local _,template=M.botFactory(c,players);methods=template end
+   if known and M.has(methods,'RebalanceBots')then result.botSettingsProtocol=1;result.botAutoRebalance=balance end
+  end
  end
  local canKick=kind=='lobby'and M.has(vm,'KickPlayer')or (kind=='match'and M.has(M.get(c.mode,'GameSession'),'KickPlayer'))
  if kind=='match'and not canKick then

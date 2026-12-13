@@ -17,7 +17,7 @@ static class HostingDesktopChecks
     const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
     static object? Call(object target, string method, params object?[] args) => target.GetType().GetMethod(method, Flags | BindingFlags.Public)!.Invoke(target, args);
     static void Set(MainWindow w, string name, object? value) => typeof(MainWindow).GetField(name, Flags)!.SetValue(w, value);
-    static T Get<T>(MainWindow w, string name) => (T)(typeof(MainWindow).GetField(name, Flags)?.GetValue(w) ?? typeof(MainWindow).GetProperty(name, Flags)!.GetValue(w))!;
+    static T Get<T>(MainWindow w, string name) { var field=typeof(MainWindow).GetField(name,Flags);return (T)(field!=null?field.GetValue(w):typeof(MainWindow).GetProperty(name,Flags)!.GetValue(w))!; }
     static T Control<T>(MainWindow w, string name) => (T)w.FindName(name);
     static void Check(bool result, string message) { if (!result) throw new Exception(message); }
     [STAThread]
@@ -28,7 +28,7 @@ static class HostingDesktopChecks
         var resources = XDocument.Load("src/SGL.Desktop/App.xaml").Root!.Elements().Single();
         app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(new XElement(XName.Get("ResourceDictionary", "http://schemas.microsoft.com/winfx/2006/xaml/presentation"), new XAttribute(XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml"), new XAttribute(XNamespace.Xmlns + "local", "clr-namespace:SGL.Desktop;assembly=SGL"), resources.Elements()).ToString());
         var task = Run(); var frame = new DispatcherFrame(); task.ContinueWith(_ => app.Dispatcher.BeginInvoke(() => frame.Continue = false)); Dispatcher.PushFrame(frame); task.GetAwaiter().GetResult(); app.Shutdown();
-        Console.WriteLine("Passed Hosting desktop checks: spinner and announcements; native-control capabilities, exact player selection across refresh/departure, serialized actions, stats shutdown ordering, stale acknowledgements, policy edits and narrow layout. No real game or Discord writes.");
+        Console.WriteLine("Passed Hosting desktop checks: spinner/announcements, native controls, bot balance/persistence, exact player selection, serialized actions, stats shutdown ordering, stale acknowledgements, policy edits and narrow layout. No real game or Discord writes.");
     }
     static async Task CheckHostRotation(MainWindow w)
     {
@@ -194,6 +194,64 @@ static class HostingDesktopChecks
         Check((string)visibility.SelectedValue=="1","An old lobby's unapplied policy crossed into another lobby");
         Call(w,"ApplyHostControls",state);roster.SelectedIndex=0;
     }
+    static async Task CheckHostingBotSettings(MainWindow w)
+    {
+        var game=new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild);
+        HostControlState State(string name)=>new("match","bot-instance",name,"ABC123",1,0,[],[],["bots"],"")
+            {RuntimeSession="bot-runtime",BotCanInitialize=true,BotSettingsSupported=true,BotAutoRebalance=false,Experience="Experience.Name.Primary"};
+        var sent=new List<(string Count,string Balance)>();
+        Set(w,"hostControlGame",game);
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+            ((g,s,a,t,v,r,c)=>{Check(a=="bots","Bot policy sent an unrelated action");sent.Add((v,r));return Task.FromResult(new HostControlResult("verified","Applied"));}));
+        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
+        Call(w,"ApplyHostControls",State("first"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==0,"A gamemode's own bot settings were overridden without a saved choice");
+        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(5,true),true)!;
+        Check(sent.SequenceEqual(new[]{("5","balance:on")}),"Manual bot count/balance did not use the native transport");
+        Set(w,"rememberedHostingBots",null);Call(w,"InitializeHostingBotSettings");
+        Check(Get<HostingBotSettings>(w,"rememberedHostingBots")==new HostingBotSettings(5,true),"Bot settings were not persisted/reloaded");
+        Check(Control<TextBox>(w,"HostBotTarget").Text=="5" && Control<CheckBox>(w,"HostBotAutoBalance").IsChecked==true,"Saved bot settings were not restored to the controls");
+        await (Task)Call(w,"ApplyRememberedHostingBots")!;Check(sent.Count==1,"Manual bot choice was immediately applied a second time");
+        Call(w,"ApplyHostControls",State("second") with {Experience="Experience.Name.PreGame"});await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==1,"Saved bot settings were consumed by the temporary pregame spawner");
+        Call(w,"ApplyHostControls",State("second"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Call(w,"ApplyHostControls",HostControlState.Unavailable());await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Call(w,"ApplyHostControls",State("lobby") with {Phase="lobby",State="",Actions=[]});await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Call(w,"ApplyHostControls",State("second"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==2,"Next match did not restore once, or a transient read caused a repeat");
+        Call(w,"ApplyHostControls",State("third") with {Experience="Experience.Name.PostGame"});await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==2,"Bot policy spawned bots in a completed match");
+        Call(w,"ApplyHostControls",State("lobby") with {Phase="lobby",State="",Actions=["start","select"]});await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Call(w,"ApplyHostControls",State("second"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==3,"Reused match object names prevented restoring bot settings after a lobby return");
+        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(0,false),true)!;
+        Call(w,"ApplyHostControls",State("fourth"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==5 && sent[^1]==("0","balance:off"),"Disabling bots did not carry into the next match");
+        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
+        Call(w,"ApplyHostControls",State("fifth"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==5 && Get<HostingBotSettings?>(w,"rememberedHostingBots")==null,"Use mode defaults did not clear the saved override");
+        Call(w,"SaveHostingBotSettings",new HostingBotSettings(4,true));
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+            ((g,s,a,t,v,r,c)=>{sent.Add((v,r));return Task.FromResult(new HostControlResult("unconfirmed","Unknown outcome"));}));
+        Call(w,"ApplyHostControls",State("sixth"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        await (Task)Call(w,"ApplyRememberedHostingBots")!;Check(sent.Count==6,"An uncertain automatic bot change was retried");
+        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
+        var pending=new TaskCompletionSource<HostControlResult>();
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+            ((g,s,a,t,v,r,c)=>pending.Task));
+        var stale=(Task)Call(w,"ApplyHostingBots",new HostingBotSettings(7,true),true)!;
+        Call(w,"ApplyHostControls",State("seventh"));pending.SetResult(new("verified","Old result"));await stale;
+        Check(Get<HostingBotSettings?>(w,"rememberedHostingBots")==null,"A stale match response persisted bot settings");
+        int warmupSends=0;
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+            ((g,s,a,t,v,r,c)=>{warmupSends++;return Task.FromResult(new HostControlResult("verified","Applied"));}));
+        Call(w,"ApplyHostControls",State("warmup") with {Experience="Experience.Name.PreGame"});
+        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(3,true),true)!;
+        Call(w,"ApplyHostControls",State("warmup"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(warmupSends==2,"Applying bots manually during pregame prevented restoration to the gameplay spawner");
+        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
+        Set(w,"hostControlTransport",null);
+    }
     static async Task Run()
     {
         string temp = Path.Combine(Path.GetTempPath(), "SGL-hosting-ui-" + Guid.NewGuid().ToString("N")), data = Path.Combine(temp, "Data"), cloud = Path.Combine(temp, "CloudSave");
@@ -348,6 +406,7 @@ static class HostingDesktopChecks
         Call(w,"ApplyHostingGameDetails",new HostingGameDetails("Friday SWAT","Stadium","memory","ABC123","Friday games"));
         await CheckHostControls(w);
         await CheckHostRotation(w);
+        await CheckHostingBotSettings(w);
         Call(w, "RenderHostingRotation");
         var rootElement = (FrameworkElement)w.Content; w.Content = null;
         var render = new Border { Child = rootElement, Background = (Brush)new BrushConverter().ConvertFromString("#10152B")! }; System.Windows.Documents.TextElement.SetForeground(render, Brushes.White); System.Windows.Documents.TextElement.SetFontFamily(render, new FontFamily("Segoe UI")); System.Windows.Documents.TextElement.SetFontSize(render, 14);

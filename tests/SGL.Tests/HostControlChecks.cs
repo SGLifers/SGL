@@ -18,6 +18,14 @@ static class HostControlChecks
         Reject(()=>state.Command(id,1,"team","p1","42"),"Unknown team could be selected");
         Reject(()=>state.Command(id,1,"bots",value:"65"),"Excess bot count was accepted");
         Reject(()=>state.Command(id,1,"bots",value:"1\nend"),"Control line injection was accepted");
+        Reject(()=>state.Command(id,1,"bots",value:"4",reason:"balance:on"),"Old collector accepted bot settings it cannot apply");
+        var balanced=state with {BotSettingsSupported=true,BotAutoRebalance=false};
+        check(balanced.Command(id,1,"bots",value:"4",reason:"balance:on").EndsWith("\n4\nbalance:on\n"),"Bot balance choice was lost from bounded command");
+        Reject(()=>balanced.Command(id,1,"bots",value:"4",reason:"balance:maybe"),"Invalid bot balance value accepted");
+        check(HostingBotSettings.Read(null)==null,"No saved bot preference became an implicit override");
+        foreach(int count in new[]{0,5,64})check(HostingBotSettings.Read(new HostingBotSettings(count,false).ToJson())==new HostingBotSettings(count,false),"Bot preference failed round trip");
+        foreach(var bad in new JsonNode[]{new JsonObject{["count"]=-1,["autoRebalance"]=true},new JsonObject{["count"]=65,["autoRebalance"]=true},new JsonObject{["count"]=4},new JsonObject{["count"]=4,["autoRebalance"]="true"}})
+            Reject(()=>HostingBotSettings.Read(bad),"Malformed saved bot preference was accepted");
         Reject(()=>state.Command(id,1,"console",value:"quit"),"An arbitrary command was accepted");
         Reject(()=>state.Command(id,1,"kick","departed"),"A departed player target was accepted");
         var json=new JsonObject{["profile"]=HostControlState.Profile,["host"]=true,["phase"]="match",["instance"]="instance",["state"]="match-state",["code"]="ABC123",
@@ -26,6 +34,8 @@ static class HostControlChecks
         check(HostControlState.Parse(json).Allows("kick"),"Verified native control snapshot was lost");
         var initialBots=json.DeepClone().AsObject();initialBots["actions"]=new JsonArray("bots");initialBots["botCount"]=0;initialBots["botCanInitialize"]=true;
         check(HostControlState.Parse(initialBots) is {BotCanInitialize:true,BotCount:0} && HostControlState.Parse(initialBots).Allows("bots"),"Native bot initialization capability was discarded");
+        initialBots["botSettingsProtocol"]=1;initialBots["botAutoRebalance"]=false;
+        check(HostControlState.Parse(initialBots) is {BotSettingsSupported:true,BotAutoRebalance:false},"Native false balance setting was discarded");
         json["players"]!.AsArray().Add(json["players"]![0]!.DeepClone());
         check(HostControlState.Parse(json).Phase=="unavailable","Duplicate native targets were accepted");
         var resolver=new HostingAccountResolver();string account=new('a',32);
