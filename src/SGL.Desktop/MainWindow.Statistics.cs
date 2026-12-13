@@ -42,7 +42,7 @@ public partial class MainWindow
         statisticsStatusTimer = new DispatcherTimer { Interval=TimeSpan.FromSeconds(3) };
         statisticsStatusTimer.Tick += async (_,_)=> { _=EnsureStatisticsSetup(); await RetryStatisticsSession(); await RefreshStatisticsView(); await RefreshHostingGameDetails(); };
         Loaded += async (_,_)=> { statisticsStatusTimer.Start(); _=EnsureStatisticsSetup(); await RefreshStatisticsView(); };
-        Closed+=(_,_)=>{statisticsClosed=true;statisticsViewGeneration++;statisticsStatusTimer.Stop();StopStatistics();};
+        Closed+=(_,_)=>{statisticsClosed=true;statisticsViewGeneration++;statisticsStatusTimer.Stop();CloseHostingEvents();StopStatistics();};
     }
     void StatisticsPathSaved(object sender,RoutedEventArgs e)
     {

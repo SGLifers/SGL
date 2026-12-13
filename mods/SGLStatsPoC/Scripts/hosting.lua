@@ -1,5 +1,6 @@
--- Read current-world labels on request. No scoreboard, gameplay hooks, or writes.
-return function(native_context)
+-- Read current-world labels on request. Supplemental activity/final-XP reads
+-- are explicit; no gameplay hooks or writes are installed here.
+return function(native_context,read_kind)
     local function valid(o) local ok,v=pcall(function()return o and o:IsValid()end);return ok and v end
     local function full(o) local ok,v=pcall(function()return o:GetFullName()end);return ok and v or nil end
     local diagnostics={}
@@ -149,7 +150,7 @@ return function(native_context)
         local ok,controls=pcall(function()
             local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
             local dir=assert(source:match('^(.*\\)'))
-            return dofile(dir..'host_state.lua').read(context)
+            return dofile(dir..'host_state.lua').read(context,{activity=read_kind=='activity',xp=read_kind=='hostxp'or read_kind=='hostingxp'})
         end)
         if ok then data.controls=controls else diagnostics.hostControlsError=tostring(controls):sub(1,512) end
         return data
@@ -162,6 +163,9 @@ return function(native_context)
     local dir=assert(source:match('^(.*\\)'))
     local result={status='resolved',world=world:GetFullName(),source='current_game_world',lobby=lobby,worldSource=worldSource,diagnostics=diagnostics}
     if valid(instance) then result.gameInstance=full(instance) end
+    -- Supplemental activity/XP reads and explicit controls need current native
+    -- ownership, not global map/arena label discovery.
+    if native_context or read_kind=='activity'or read_kind=='hostxp'then return finish(result)end
     local info=dofile(dir..'metadata.lua')(world)
     result.modeInfo=info.modeInfo
     result.customMap=info.customMap

@@ -47,6 +47,22 @@ class HostingReadTests(unittest.TestCase):
         self.assertEqual(self.lua.globals().metadataReads, 1)
         self.assertEqual(self.lua.globals().arenaReads, 0)
 
+    def test_activity_and_final_xp_reads_skip_global_label_discovery(self):
+        original=self.module
+        def modules(path):
+            if path.endswith('host_state.lua'):
+                return self.lua.eval('{read=function(c,options)return {activity=options.activity,xp=options.xp}end}')
+            return original(path)
+        self.lua.globals().dofile=modules
+        for kind in ['activity','hostxp']:
+            data=json.loads(self.encoder.encode(self.read(False,kind)))
+            self.assertEqual(data['controls']['activity'],kind=='activity')
+            self.assertEqual(data['controls']['xp'],kind=='hostxp')
+        self.assertEqual(self.lua.globals().metadataReads,0)
+        self.assertEqual(self.lua.globals().arenaReads,0)
+        self.read(True)
+        self.assertEqual(self.lua.globals().metadataReads,0)
+
     def test_client_menu_or_missing_world_does_not_read_metadata(self):
         for fixture in ('nil', 'object({GameState=object({})})', 'object({AuthorityGameMode=object({})})'):
             self.lua.globals().current = self.lua.eval(fixture)

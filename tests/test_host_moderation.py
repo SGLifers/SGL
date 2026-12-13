@@ -4,7 +4,9 @@ import test_host_controls as fixtures
 ROOT=fixtures.ROOT
 
 class ModerationNativeTests(unittest.TestCase):
-    snapshot=fixtures.HostControlTests.snapshot
+    def snapshot(self):
+        import json
+        return json.loads(self.encoder.encode(self.state.read(self.lua.globals().ctx,self.lua.table_from({'activity':True,'xp':True}))))
     body=fixtures.HostControlTests.body
     run_action=fixtures.HostControlTests.run_action
     def module(self,path):
@@ -51,6 +53,19 @@ class ModerationNativeTests(unittest.TestCase):
         self.assertNotIn('activity',next(p for p in self.snapshot()['players']if p['name']=='Alice'))
         self.lua.execute('alive=true;now=now+3')
         self.assertEqual(next(p for p in self.snapshot()['players']if p['name']=='Alice')['activity']['idleSeconds'],0)
+    def test_normal_hosting_snapshots_do_not_sample_disabled_activity_or_xp(self):
+        self.lua.execute("state.CurrentExperienceBlock={TagName='Experience.Name.PostGame'}")
+        reads=[]
+        def refuse(path):
+            if path.endswith(('host_activity.lua','host_xp.lua')):
+                reads.append(path)
+                raise AssertionError('Disabled optional reader was invoked')
+            return self.module(path)
+        self.lua.globals().dofile=refuse
+        data=fixtures.HostControlTests.snapshot(self)
+        self.assertNotIn('finalXp',data)
+        self.assertTrue(all('activity' not in p for p in data['players']))
+        self.assertEqual(reads,[])
     def test_auto_afk_rechecks_activity_immediately_before_kick(self):
         for t in range(100,134,3):self.lua.globals().now=t;self.snapshot()
         p=next(p for p in self.snapshot()['players']if p['name']=='Alice')

@@ -50,14 +50,23 @@ static class HostingGameChecks
                 string request=Path.Combine(output,"hosting-request.txt");
                 while(!File.Exists(request))await Task.Delay(10,timeout.Token);
                 string[] parts=(await File.ReadAllTextAsync(request,timeout.Token)).Split(' ');
-                var report=new JsonObject{["protocolVersion"]=2,["command"]="hosting",["requestId"]=parts[1],
+                var report=new JsonObject{["protocolVersion"]=2,["command"]=parts[0],["requestId"]=parts[1],
                     ["runtimeSession"]=stale?"wrong-runtime":"fixture",["success"]=true,["capturedAt"]=DateTimeOffset.UtcNow.ToString("O"),["data"]=Memory()};
-                SGL.Core.Json.Atomic(Path.Combine(output,"hosting-"+parts[1]+".json"),report.ToJsonString());
+                SGL.Core.Json.Atomic(Path.Combine(output,parts[0]+"-"+parts[1]+".json"),report.ToJsonString());
             }
             var reply=Respond(false);var value=await reader.ReadAsync(game);await reply;
             check(value.Map=="Abyss" && File.ReadAllText(scoreboardCommand)=="capture untouched","Hosting transport lost labels or touched the scoreboard channel");
             File.Delete(Path.Combine(output,"hosting-request.txt"));reply=Respond(true);value=await reader.ReadAsync(game);await reply;
             check(value==HostingGameDetails.Unknown,"A different game runtime satisfied the hosting request");
+            File.Delete(Path.Combine(output,"hosting-request.txt"));
+            check(await reader.ReadAsync(game,kind:HostingReadKind.Activity)==HostingGameDetails.Unknown && !File.Exists(Path.Combine(output,"hosting-request.txt")),"An older collector received an unsupported activity request");
+            File.WriteAllText(Path.Combine(output,"status.json"),new JsonObject{["runtimeSession"]="fixture",["hostingProtocol"]=1,["hostingReadProtocol"]=2}.ToJsonString());
+            foreach(var kind in new[]{HostingReadKind.Activity,HostingReadKind.FinalXp,HostingReadKind.SnapshotWithXp})
+            {
+                reply=Respond(false);value=await reader.ReadAsync(game,kind:kind);await reply;
+                check(value.Map=="Abyss" && File.ReadAllText(scoreboardCommand)=="capture untouched","Supplemental request crossed channels or lost response correlation");
+                File.Delete(Path.Combine(output,"hosting-request.txt"));
+            }
 
             bool running=false;
             ModStore Store(string name,Action<int>? fault=null)

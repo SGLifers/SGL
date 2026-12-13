@@ -194,6 +194,21 @@ static class HostingDesktopChecks
         Check((string)visibility.SelectedValue=="1","An old lobby's unapplied policy crossed into another lobby");
         Call(w,"ApplyHostControls",state);roster.SelectedIndex=0;
     }
+    static void CheckEventReadPolicy(MainWindow w)
+    {
+        var state=new HostControlState("match","instance","state","ABC123",1,0,[],[],[],""){Experience="Experience.Name.Primary"};
+        Set(w,"hostControlState",state);Set(w,"hostingMemoryRefreshRequested",false);Set(w,"hostingEventSettleUntil",DateTime.MinValue);
+        Set(w,"hostingRotationRun",null);Set(w,"hostKickPending",null);
+        Check(!(bool)Call(w,"HostingNeedsMemoryRead")!,"An unchanged active match still requested periodic full memory reads");
+        Call(w,"RequestHostingMemoryRefresh");
+        Check((bool)Call(w,"HostingNeedsMemoryRead")!,"An event or explicit host action did not request a snapshot");
+        Set(w,"hostingMemoryRefreshRequested",false);
+        Check((bool)Call(w,"HostingNeedsMemoryRead")!,"Transition settling reads were suppressed too early");
+        Set(w,"hostingEventSettleUntil",DateTime.MinValue);
+        foreach(string phase in new[]{"Experience.Name.PreGame","Experience.Name.PostGame"})
+        {Set(w,"hostControlState",state with {Experience=phase});Check((bool)Call(w,"HostingNeedsMemoryRead")!,"Pregame/postgame polling was suppressed");}
+        Set(w,"hostControlState",state);Set(w,"hostingMemoryRefreshRequested",true);
+    }
     static async Task CheckHostingBotSettings(MainWindow w)
     {
         var game=new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild);
@@ -466,6 +481,7 @@ static class HostingDesktopChecks
         await CheckHostRotation(w);
         await CheckHostingBotSettings(w);
         await CheckAutomaticKicks(w);
+        CheckEventReadPolicy(w);
         Call(w, "RenderHostingRotation");
         var rootElement = (FrameworkElement)w.Content; w.Content = null;
         var render = new Border { Child = rootElement, Background = (Brush)new BrushConverter().ConvertFromString("#10152B")! }; System.Windows.Documents.TextElement.SetForeground(render, Brushes.White); System.Windows.Documents.TextElement.SetFontFamily(render, new FontFamily("Segoe UI")); System.Windows.Documents.TextElement.SetFontSize(render, 14);

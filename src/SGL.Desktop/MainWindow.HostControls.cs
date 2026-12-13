@@ -133,7 +133,7 @@ public partial class MainWindow
     void HostBanSelected(object sender,SelectionChangedEventArgs e)=>RefreshHostControlButtons();
     void HostVisibilitySelected(object sender,SelectionChangedEventArgs e){if(!renderingHostControls)hostVisibilityDirty=true;}
     void HostBotTargetChanged(object sender,TextChangedEventArgs e)=>RefreshHostControlButtons();
-    async void HostRefreshPlayers(object sender,RoutedEventArgs e){hostingGameReadAfter=DateTime.MinValue;await RefreshHostingGameDetails();}
+    async void HostRefreshPlayers(object sender,RoutedEventArgs e){RequestHostingMemoryRefresh();await RefreshHostingGameDetails();}
     async void HostStartMatch(object sender,RoutedEventArgs e)=>await RunHostControl("start");
     async void HostRestartMatch(object sender,RoutedEventArgs e)
     {
@@ -214,6 +214,7 @@ public partial class MainWindow
         catch(Exception error){if(!statisticsClosed)HostControlStatus.Text=error.Message;return new("rejected",error.Message);}
         finally
         {
+            RequestHostingMemoryRefresh();
             hostControlBusy=false;if(ReferenceEquals(hostControlCancel,cancel))hostControlCancel=null;
             if(resume && !statisticsClosed && actor==hostingActor && code==hostingOpenCode && code.Length>0 && !hostingLobbyBusy && HostingCollectStats.IsChecked==true)
             {

@@ -4,6 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace SGL.Core;
 
+public enum HostingReadKind { Snapshot, Activity, FinalXp, SnapshotWithXp }
+
 public sealed record HostingGameDetails(string Mode, string Map, string Source, string LobbyCode="", string LobbyName="")
 {
     public static HostingGameDetails Unknown => new("", "", "");
@@ -55,7 +57,7 @@ public sealed class HostingGameReader(string? output = null)
         return new(mode, map, "memory",code,name){Controls=data["controls"] is null?null:HostControlState.Parse(data["controls"])};
     }
 
-    public async Task<HostingGameDetails> ReadAsync(StatisticsGameSession game, CancellationToken cancel = default)
+    public async Task<HostingGameDetails> ReadAsync(StatisticsGameSession game, CancellationToken cancel = default, HostingReadKind kind=HostingReadKind.Snapshot)
     {
         if (!game.ExecutableSha256.Equals(StatisticsScoreboard.VerifiedGameBuild, StringComparison.OrdinalIgnoreCase)) return HostingGameDetails.Unknown;
         string statusPath = Path.Combine(directory, "status.json");
@@ -63,18 +65,20 @@ public sealed class HostingGameReader(string? output = null)
         var status = ScoreboardFileCapture.Read(statusPath);
         string? runtime = (string?)status["runtimeSession"];
         if ((int?)status["hostingProtocol"] != 1 || runtime is null || !Regex.IsMatch(runtime, "\\A[A-Za-z0-9_-]{1,96}\\z")) return HostingGameDetails.Unknown;
+        string command=kind switch {HostingReadKind.Activity=>"activity",HostingReadKind.FinalXp=>"hostxp",HostingReadKind.SnapshotWithXp=>"hostingxp",_=>"hosting"};
+        if(kind!=HostingReadKind.Snapshot && (int?)status["hostingReadProtocol"]!=2)return HostingGameDetails.Unknown;
         string id = Guid.NewGuid().ToString("N"), request = Path.Combine(directory, "hosting-request.txt"), temp = request + "." + id + ".tmp";
-        string response = Path.Combine(directory, "hosting-" + id + ".json");
+        string response = Path.Combine(directory, command+"-" + id + ".json");
         DateTimeOffset started = DateTimeOffset.UtcNow;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
         try
         {
-            await File.WriteAllTextAsync(temp, "hosting " + id + " " + runtime, timeout.Token);
+            await File.WriteAllTextAsync(temp, command+" " + id + " " + runtime, timeout.Token);
             File.Move(temp, request, true);
             while (!File.Exists(response)) await Task.Delay(100, timeout.Token);
             var report = ScoreboardFileCapture.Read(response);
-            if ((int?)report["protocolVersion"] != 2 || (string?)report["command"] != "hosting"
+            if ((int?)report["protocolVersion"] != 2 || (string?)report["command"] != command
                 || (string?)report["requestId"] != id || (string?)report["runtimeSession"] != runtime || (bool?)report["success"] != true
                 || !DateTimeOffset.TryParse((string?)report["capturedAt"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var captured)
                 || captured < started.AddSeconds(-2) || captured > DateTimeOffset.UtcNow.AddSeconds(5)) return HostingGameDetails.Unknown;

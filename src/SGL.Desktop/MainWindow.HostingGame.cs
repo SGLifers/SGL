@@ -35,10 +35,26 @@ public partial class MainWindow
         try
         {
             var game=await Task.Run(()=>statisticsProbe.Read(root));
+            await ObserveHostingEvents(game);
+            bool activityOnly=!HostingNeedsMemoryRead() && hostAutoKickSettings.IdleEnabled;
+            if(game!=null && !HostingNeedsMemoryRead() && !activityOnly)return;
+            bool snapshotRequested=hostingMemoryRefreshRequested;
+            hostingMemoryRefreshRequested=false;
             HostingGameDetails details=HostingGameDetails.Unknown;
             if(game!=null)
             {
-                try { details=await hostingGameReader.ReadAsync(game); }
+                bool xpOnly=!activityOnly && hostAutoKickSettings.XpEnabled && hostControlState.Postgame && !snapshotRequested && DateTime.UtcNow>=hostingEventSettleUntil;
+                var kind=activityOnly?HostingReadKind.Activity:xpOnly?HostingReadKind.FinalXp:hostAutoKickSettings.XpEnabled?HostingReadKind.SnapshotWithXp:HostingReadKind.Snapshot;
+                try
+                {
+                    details=await hostingGameReader.ReadAsync(game,kind:kind);
+                    if(kind is HostingReadKind.Activity or HostingReadKind.FinalXp && details.Controls is {} controls)
+                    {
+                        if(HostContextKey(controls)==HostContextKey(hostControlState))
+                            details=hostingDetails with {Controls=controls};
+                        else RequestHostingMemoryRefresh();
+                    }
+                }
                 catch(Exception error) when(error is IOException or InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException or FormatException or NullReferenceException) { }
                 var current=await Task.Run(()=>statisticsProbe.Read(root));
                 if(current?.ProcessId!=game.ProcessId || current?.StartedAt!=game.StartedAt){details=HostingGameDetails.Unknown;game=null;}
