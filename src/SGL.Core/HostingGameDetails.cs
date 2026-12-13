@@ -4,12 +4,13 @@ using System.Text.RegularExpressions;
 
 namespace SGL.Core;
 
-public enum HostingReadKind { Snapshot, Activity, FinalXp, SnapshotWithXp }
+public enum HostingReadKind { Snapshot, Activity, FinalXp, SnapshotWithXp, Membership }
 
 public sealed record HostingGameDetails(string Mode, string Map, string Source, string LobbyCode="", string LobbyName="")
 {
     public static HostingGameDetails Unknown => new("", "", "");
     public HostControlState? Controls { get; init; }
+    public HostingMembership? Membership {get;init;}
 }
 
 /// <summary>Small, nonce-correlated reads on a separate channel from final scoreboard capture.</summary>
@@ -19,7 +20,21 @@ public sealed class HostingGameReader(string? output = null)
 
     public static HostingGameDetails Parse(JsonObject data)
     {
-        if ((string?)data["status"] != "resolved" || (string?)data["source"] is not ("current_game_world" or "current_game_instance")) return HostingGameDetails.Unknown;
+        HostingMembership? membership=null;
+        if(data["membership"] is JsonObject m && (string?)m["source"]=="local_player_lobby_membership"
+            && (string?)data["gameInstance"] is {Length:>0 and <=512} gi && (string?)m["gameInstance"]==gi)
+        {
+            try
+            {
+                string state=(string?)m["state"]??"",memberCode=(string?)m["code"]??"";
+                if(state is "host" or "member")memberCode=HostingAnnouncements.Code(memberCode);
+                else memberCode="";
+                if(state is "host" or "member" or "none" or "other")membership=new(state,memberCode,HostControlState.Text(gi,512));
+            }
+            catch(InvalidDataException){ }
+        }
+        var empty=membership==null?HostingGameDetails.Unknown:new HostingGameDetails("","","memory"){Membership=membership};
+        if ((string?)data["status"] != "resolved" || (string?)data["source"] is not ("current_game_world" or "current_game_instance")) return empty;
         string code="",name="";
         if(data["lobby"] is JsonObject lobby && (string?)lobby["source"]=="local_player_lobby_config" && (bool?)lobby["host"]==true
             && (string?)data["gameInstance"] is {Length:>0 and <=512} instance && (string?)lobby["gameInstance"]==instance)
@@ -28,7 +43,7 @@ public sealed class HostingGameReader(string? output = null)
             catch { code="";name=""; }
         }
         if ((string?)data["source"]!="current_game_world" || (string?)data["world"] is not {Length:>0 and <=512} world)
-            return code.Length>0?new("","","memory",code,name){Controls=data["controls"] is null?null:HostControlState.Parse(data["controls"])}:HostingGameDetails.Unknown;
+            return code.Length>0?new("","","memory",code,name){Membership=membership,Controls=data["controls"] is null?null:HostControlState.Parse(data["controls"])}:empty;
         string Clean(JsonNode? value)
         {
             try { return HostingAnnouncements.Gamemode((string?)value ?? ""); }
@@ -54,7 +69,7 @@ public sealed class HostingGameReader(string? output = null)
             int start = world.IndexOf('/');
             if (start >= 0 && world[start..].Contains("/MAP_", StringComparison.OrdinalIgnoreCase)) map = Clean(JsonValue.Create(StatisticsStatus.Map(world[start..])));
         }
-        return new(mode, map, "memory",code,name){Controls=data["controls"] is null?null:HostControlState.Parse(data["controls"])};
+        return new(mode, map, "memory",code,name){Membership=membership,Controls=data["controls"] is null?null:HostControlState.Parse(data["controls"])};
     }
 
     public async Task<HostingGameDetails> ReadAsync(StatisticsGameSession game, CancellationToken cancel = default, HostingReadKind kind=HostingReadKind.Snapshot)
@@ -65,8 +80,9 @@ public sealed class HostingGameReader(string? output = null)
         var status = ScoreboardFileCapture.Read(statusPath);
         string? runtime = (string?)status["runtimeSession"];
         if ((int?)status["hostingProtocol"] != 1 || runtime is null || !Regex.IsMatch(runtime, "\\A[A-Za-z0-9_-]{1,96}\\z")) return HostingGameDetails.Unknown;
-        string command=kind switch {HostingReadKind.Activity=>"activity",HostingReadKind.FinalXp=>"hostxp",HostingReadKind.SnapshotWithXp=>"hostingxp",_=>"hosting"};
+        string command=kind switch {HostingReadKind.Activity=>"activity",HostingReadKind.FinalXp=>"hostxp",HostingReadKind.SnapshotWithXp=>"hostingxp",HostingReadKind.Membership=>"membership",_=>"hosting"};
         if(kind!=HostingReadKind.Snapshot && (int?)status["hostingReadProtocol"]!=2)return HostingGameDetails.Unknown;
+        if(kind==HostingReadKind.Membership && (int?)status["membershipProtocol"]!=1)return HostingGameDetails.Unknown;
         string id = Guid.NewGuid().ToString("N"), request = Path.Combine(directory, "hosting-request.txt"), temp = request + "." + id + ".tmp";
         string response = Path.Combine(directory, command+"-" + id + ".json");
         DateTimeOffset started = DateTimeOffset.UtcNow;
@@ -83,7 +99,8 @@ public sealed class HostingGameReader(string? output = null)
                 || !DateTimeOffset.TryParse((string?)report["capturedAt"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var captured)
                 || captured < started.AddSeconds(-2) || captured > DateTimeOffset.UtcNow.AddSeconds(5)) return HostingGameDetails.Unknown;
             var details=Parse(report["data"]!.AsObject());
-            return details.Controls is { } controls ? details with {Controls=controls with {RuntimeSession=runtime}} : details;
+            return details with {Controls=details.Controls is {} controls?controls with {RuntimeSession=runtime}:null,
+                Membership=details.Membership is {} member?member with {RuntimeSession=runtime,ObservationId=id,CapturedAt=captured}:null};
         }
         finally
         {

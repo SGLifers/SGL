@@ -142,6 +142,61 @@ class HostingReadTests(unittest.TestCase):
         self.assertEqual(result['source'],'current_game_instance')
         self.assertNotIn('modeInfo',result)
 
+    def membership_reader(self):
+        self.lua.execute("originalObject=object;function object(fields)fields.GetFullName=fields.GetFullName or function()return 'Object fixture' end;return originalObject(fields)end")
+        self.hosted_lobby()
+        self.lua.globals().dofile=lambda path:self.lua.execute((ROOT/Path(path.replace('\\','/')).name).read_text(),name='@'+path)
+        return self.lua.execute((ROOT/'host_membership.lua').read_text(),name='@C:\\fixture\\Scripts\\host_membership.lua')
+
+    def test_membership_proves_owner_and_client_without_roster_reads(self):
+        read=self.membership_reader()
+        context=self.lua.eval('{instance=instance,subsystem=sub,player=localPlayer,world=current}')
+        self.assertEqual(read(context)['state'],'host')
+        self.lua.execute('''
+          client=object({GetAddress=function()return 201 end,bIsLobbyLeader=false,bIsLocalPlayer=true})
+          vm=object({GameLobbyType=1,PlayerCount=2,LocalLobbyPlayer=client,LobbyLeader=leader,LobbyConfig=config})
+          sub=object({GetOuter=function()return localPlayer end,GameLobbyVM=vm})
+        ''')
+        context['subsystem']=self.lua.globals().sub
+        self.assertEqual(read(context)['state'],'member')
+        self.assertEqual(read(context)['code'],'ABC123')
+
+    def test_missing_membership_during_travel_is_not_departure(self):
+        read=self.membership_reader()
+        for world in ['current','nil',"object({GetFullName=function()return 'World /Game/Maps/MainMenu.MainMenu' end})"]:
+            # Absence alone is insufficient: the native getter must also succeed.
+            self.lua.execute('sub=object({GetOuter=function()return localPlayer end})')
+            context=self.lua.eval('{instance=instance,subsystem=sub,player=localPlayer,world='+world+'}')
+            self.assertIsNone(read(context))
+        self.lua.execute('sub=object({GetOuter=function()return localPlayer end,GetGameLobbyVM=function()return nil end})')
+        context=self.lua.eval("{instance=instance,subsystem=sub,player=localPlayer,world=object({GetFullName=function()return 'World /Game/Maps/MainMenu.MainMenu' end})}")
+        self.assertEqual(read(context)['state'],'none')
+
+    def test_contradictory_or_empty_lobby_is_unknown(self):
+        read=self.membership_reader()
+        for definition in [
+            'PlayerCount=0,LocalLobbyPlayer=leader,LobbyLeader=leader',
+            'PlayerCount=2,LocalLobbyPlayer=leader,LobbyLeader=object({GetAddress=function()return 201 end})',
+            'PlayerCount=2,LocalLobbyPlayer=leader,LobbyLeader=leader']:
+            getter=',GetGameLobbyVM=function()return nil end' if definition.endswith('LobbyLeader=leader') else ''
+            self.lua.execute('vm=object({GameLobbyType=1,LobbyConfig=config,'+definition+'});sub=object({GetOuter=function()return localPlayer end,GameLobbyVM=vm'+getter+'})')
+            self.assertIsNone(read(self.lua.eval('{instance=instance,subsystem=sub,player=localPlayer,world=current}')))
+
+    def test_membership_only_never_reads_controls_or_map_metadata(self):
+        self.membership_reader()
+        original=self.lua.globals().dofile
+        def modules(path):
+            if path.endswith('host_membership.lua'):return original(path)
+            if path.endswith('host_state.lua'):return original(path)
+            raise AssertionError('Unnecessary module read: '+path)
+        self.lua.globals().dofile=modules
+        # host_state.read is never called on this command.
+        self.lua.globals().ForEachUObject=self.lua.eval("function()error('No roster enumeration')end")
+        result=self.read(False,'membership')
+        self.assertEqual(result['membership']['state'],'host')
+        self.assertIsNone(result['controls'])
+        self.assertIsNone(result['modeInfo'])
+
     def test_skips_default_objects_when_finding_live_instance_and_subsystem(self):
         self.hosted_lobby()
         self.lua.execute('''

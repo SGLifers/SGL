@@ -107,22 +107,26 @@ public partial class MainWindow
         HostingSpinButton.IsEnabled = !hostingLobbyBusy && hostingRotationRun==null;
         HostingLobbyCode.IsReadOnly = HostingLobbyName.IsReadOnly = true;
     }
-    async void HostingOpenLobby(object sender, RoutedEventArgs e) => await SendHostingAnnouncement("open");
+    async void HostingOpenLobby(object sender, RoutedEventArgs e)
+    {RequestHostingMemoryRefresh();await RefreshHostingGameDetails();await SendHostingAnnouncement("open");}
     async void HostingCloseLobby(object sender, RoutedEventArgs e) => await SendHostingAnnouncement("close");
     async void HostingUpdateGamemode(object sender, RoutedEventArgs e) => await SendHostingAnnouncement("update");
     async Task SendHostingAnnouncement(string action)
     {
+        if(action=="close" && hostingOpenCode.Length==0)return;
         if (hostingLobbyBusy || action == "open" && hostingOpenCode != "" || action == "update" && (hostingOpenCode == "" || hostingAnnouncementId == null)) return;
         if(action=="open" && (hostingDetails.Source!="memory" || hostingDetails.LobbyCode.Length==0 || hostingDetails.LobbyCode!=HostingLobbyCode.Text))return;
         if (action == "close") { StopStatistics(); StatisticsStatus.Text = "Stats collection stopped."; }
         int generation = hostingGeneration;
+        string? announcement=hostingAnnouncementId;
+        if(action=="close"){hostingCloseRetryAllowed=false;hostingCloseRetrySeconds=0;}
         string code, lobbyName, gamemode, map;
-        try { code = HostingAnnouncements.Code(HostingLobbyCode.Text); lobbyName = HostingAnnouncements.LobbyName(HostingLobbyName.Text); gamemode = action == "close" ? "" : HostingGamemode; map = action == "close" ? "" : HostingMap; } catch { return; }
+        try { code = HostingAnnouncements.Code(action=="close"?hostingOpenCode:HostingLobbyCode.Text); lobbyName = HostingAnnouncements.LobbyName(HostingLobbyName.Text); gamemode = action == "close" ? "" : HostingGamemode; map = action == "close" ? "" : HostingMap; } catch { return; }
         var session = Session(LibraryRoot).Load();
         string? actor = (string?)session?["user"]?["id"], token = (string?)session?["token"];
         string endpoint = HostingEndpoint;
         if (actor == null || actor != hostingActor || token == null || string.IsNullOrWhiteSpace(endpoint)) { RefreshHostingAccount(); return; }
-        string key = actor + ":" + action + ":" + code + (action == "open" ? ":" + new JsonArray(lobbyName, gamemode, map).ToJsonString() : action == "update" ? ":" + hostingAnnouncementId + ":" + new JsonArray(gamemode, map).ToJsonString() : "");
+        string key = actor + ":" + action + ":" + code + (action == "open" ? ":" + new JsonArray(lobbyName, gamemode, map).ToJsonString() : action == "update" ? ":" + announcement + ":" + new JsonArray(gamemode, map).ToJsonString() : announcement==null?"":":"+announcement);
         if (action == "update") foreach (string old in hostingRequestIds.Keys.Where(k => k.StartsWith(actor + ":update:" + code + ":", StringComparison.Ordinal) && k != key).ToArray()) hostingRequestIds.Remove(old);
         if (!hostingRequestIds.TryGetValue(key, out string? requestId)) hostingRequestIds[key] = requestId = Guid.NewGuid().ToString("N");
         if (action == "open" && !statisticsOpenChoices.ContainsKey(requestId)) statisticsOpenChoices[requestId] = HostingCollectStats.IsChecked == true;
@@ -132,7 +136,7 @@ public partial class MainWindow
         bool Current() => generation == hostingGeneration && actor == hostingActor && endpoint == HostingEndpoint && token == (string?)Session(LibraryRoot).Load()?["token"];
         try
         {
-            var result = await HostingAnnouncements.Announce(endpoint, token, code, requestId, cancel.Token, hostingTransport, lobbyName, action, gamemode, hostingAnnouncementId, map);
+            var result = await HostingAnnouncements.Announce(endpoint, token, code, requestId, cancel.Token, hostingTransport, lobbyName, action, gamemode, announcement, map);
             if (!Current()) return;
             bool closed = (string?)result["status"] == "closed" || (string?)result["lobbyStatus"] == "closed";
             hostingOpenCode = closed ? "" : code;
@@ -146,7 +150,7 @@ public partial class MainWindow
             }
             else
             {
-                hostingRequestIds.Remove(actor + ":close:" + code);
+                foreach(string old in hostingRequestIds.Keys.Where(k=>k.StartsWith(actor+":close:"+code,StringComparison.Ordinal)).ToArray())hostingRequestIds.Remove(old);
                 if (action == "open" && statisticsOpenChoices.GetValueOrDefault(requestId))
                 {
                     try { StartStatistics(actor, token); } catch { StatisticsStatus.Text = "Lobby announced. Stats could not start; check the game log location."; }
@@ -165,6 +169,11 @@ public partial class MainWindow
         catch (Exception error)
         {
             if (!Current()) return;
+            if(action=="close")
+            {
+                hostingCloseRetryAllowed=error is HttpRequestException or IOException or OperationCanceledException || error is HostingApiException failure && (failure.Status==HttpStatusCode.TooManyRequests || (int)failure.Status>=500);
+                hostingCloseRetrySeconds=error is HostingApiException retryable?retryable.RetryAfter:30;
+            }
             int retry = error is HostingApiException api ? api.RetryAfter : error is HttpRequestException or OperationCanceledException ? 15 : 0;
             HostingAnnouncementStatus.Text = error is HostingApiException ? error.Message : "Lobby request not confirmed. Check the Discord channel, then retry the same button.";
             if (action is "close" or "update" && error is HostingApiException { Status: HttpStatusCode.NotFound })

@@ -543,6 +543,7 @@ static class HostingDesktopChecks
         await CheckHostingBotSettings(w);
         await CheckBotTeamCorrections(w);
         await CheckAutomaticKicks(w);
+        await CheckAutomaticLobbyClosure(w,http);
         CheckEventReadPolicy(w);
         CheckTeamTables(w);
         Call(w, "RenderHostingRotation");
@@ -583,6 +584,41 @@ static class HostingDesktopChecks
         await reconnect;http.GetHold=null;
         Check(Control<TextBox>(restored,"HostingLobbyCode").Text=="" && Get<string>(restored,"hostingOpenCode")=="","Late recovery response crossed an account change");
         restored.Close();
+    }
+    static async Task CheckAutomaticLobbyClosure(MainWindow w,FakeHosting http)
+    {
+        var now=DateTimeOffset.UtcNow;
+        Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>now));
+        HostingMembership Member(string state="member")=>new(state,"ABC123","fixture-instance"){
+            RuntimeSession="fixture-runtime",ObservationId=Guid.NewGuid().ToString("N"),CapturedAt=now};
+        void Open(char id)
+        {
+            Set(w,"hostingOpenCode","ABC123");Set(w,"hostingAnnouncementId",new string(id,32));http.CurrentAnnouncement=new string(id,32);
+            Control<TextBox>(w,"HostingLobbyName").Text="Fixture lobby";
+        }
+        async Task Observe(HostingMembership? m)=>await (Task)Call(w,"CheckHostingAutomaticClose",m)!;
+        int before=http.Calls.Count;
+        Open('a');await Observe(Member());now=now.AddSeconds(10);await Observe(null);await Observe(Member());
+        Check(http.Calls.Count==before,"Temporary absence closed an announcement");
+        now=now.AddSeconds(10);await Observe(Member());
+        Check(http.Calls.Count==before+1 && (string?)http.Calls[^1]["action"]=="close" && (string?)http.Calls[^1]["announcementId"]==new string('a',32),"Ownership loss did not close the exact announcement");
+        await Observe(Member());Check(http.Calls.Count==before+1,"Automatic closure posted a duplicate");
+        Open('b');await Observe(Member("none"));now=now.AddSeconds(10);http.FailOnce=HttpStatusCode.ServiceUnavailable;
+        await Observe(Member("none"));string request=(string)http.Calls[^1]["requestId"]!;
+        int sent=http.Calls.Count;now=now.AddSeconds(10);await Observe(null);
+        Check(http.Calls.Count==sent,"Unavailable service retried before backoff");
+        now=now.AddSeconds(21);await Observe(null);
+        Check(http.Calls.Count==sent+1 && (string?)http.Calls[^1]["requestId"]==request && Get<string>(w,"hostingOpenCode")=="","Close retry changed identity or did not recover");
+        Open('c');await Observe(Member());now=now.AddSeconds(10);http.FailOnce=HttpStatusCode.Conflict;await Observe(Member());
+        sent=http.Calls.Count;now=now.AddSeconds(120);await Observe(null);
+        Check(http.Calls.Count==sent && Control<TextBlock>(w,"HostingAnnouncementStatus").Text.Contains("Close Lobby"),"Uncertain close retried without review");
+        Open('d');await Observe(Member());now=now.AddSeconds(10);Set(w,"hostingLobbyBusy",true);await Observe(Member());
+        Check(http.Calls.Count==sent,"Close overlapped an in-flight announcement request");
+        Set(w,"hostingLobbyBusy",false);await Observe(Member());
+        Check(http.Calls.Count==sent+1,"Confirmed departure was not closed after the in-flight request");
+        Set(w,"hostingOpenCode","");Set(w,"hostingAnnouncementId",null);
+        Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("Friday SWAT","Stadium","memory","ABC123","Friday games"));
     }
     sealed class FakeHosting : HttpMessageHandler
     {

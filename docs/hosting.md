@@ -20,6 +20,8 @@ An open Discord announcement updates automatically when verified game details ch
 
 Lobby name and code are also read automatically from your current custom lobby. These read-only values can be selected and copied. Their limits remain 80 characters and six letters/digits.
 
+The preview automatically closes your existing Discord announcement after confirming that you left the lobby or lost ownership. It also handles changing lobbies or a confirmed game exit. Temporary missing memory data does not count as leaving. Keep SGL running and signed in; see [automatic announcement closure](host-controls.md#automatic-announcement-closure-preview) for confirmation and retry behavior.
+
 ## Game controls (preview)
 
 The Hosting tab includes **Game controls**, using SGL's bundled bridge. A separate SGA installation is not needed. SGL installs the bridge automatically when Splitgate is closed; restart the game after a collector update. Controls become available only for your own hosted lobby and supported game build.

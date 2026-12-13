@@ -69,6 +69,7 @@ public static class HostingAnnouncements
         if (action is not ("open" or "close" or "update")) throw new InvalidDataException("Choose Open Lobby or Close Lobby.");
         if (!Regex.IsMatch(requestId, @"\A[a-f0-9]{32}\z") || !Regex.IsMatch(token, @"\A[A-Za-z0-9_-]{32,512}\z")) throw new InvalidDataException("Invalid hosting session or request identity.");
         if (action == "update" && (announcementId == null || !Regex.IsMatch(announcementId, @"\A[a-f0-9]{32}\z"))) throw new InvalidDataException("Open the lobby before updating its gamemode.");
+        if(action=="close" && announcementId!=null && !Regex.IsMatch(announcementId,@"\A[a-f0-9]{32}\z"))throw new InvalidDataException("Invalid lobby announcement identity.");
         using var client = handler == null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) : new HttpClient(handler, false);
         client.Timeout = TimeSpan.FromSeconds(20);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, "announcements"));
@@ -77,7 +78,7 @@ public static class HostingAnnouncements
         var payload = new JsonObject { ["code"] = code, ["requestId"] = requestId, ["lobbyName"] = lobbyName, ["action"] = action };
         if (gamemode.Length > 0 || action == "update") payload["gamemode"] = gamemode;
         if (map.Length > 0 || action == "update") payload["map"] = map;
-        if (action == "update") payload["announcementId"] = announcementId;
+        if (action == "update" || action=="close" && announcementId!=null) payload["announcementId"] = announcementId;
         request.Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
         if (response.Content.Headers.ContentLength > 8192) throw new IOException("Invalid hosting response.");

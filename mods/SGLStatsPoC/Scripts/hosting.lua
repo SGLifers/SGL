@@ -146,7 +146,13 @@ return function(native_context,read_kind)
     local function finish(data)
         local context={instance=instance,subsystem=sub,player=player,world=world,lobby=lobby}
         pcall(function()context.state=world.GameState;context.mode=world.AuthorityGameMode end)
+        if valid(instance)then data.gameInstance=full(instance)end
         if native_context then return data,context end
+        pcall(function()
+            local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\');local dir=assert(source:match('^(.*\\)'))
+            data.membership=dofile(dir..'host_membership.lua')(context)
+        end)
+        if read_kind=='membership'then data.status='resolved';data.source='current_game_instance';return data end
         local ok,controls=pcall(function()
             local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
             local dir=assert(source:match('^(.*\\)'))
@@ -165,7 +171,7 @@ return function(native_context,read_kind)
     if valid(instance) then result.gameInstance=full(instance) end
     -- Supplemental activity/XP reads and explicit controls need current native
     -- ownership, not global map/arena label discovery.
-    if native_context or read_kind=='activity'or read_kind=='hostxp'then return finish(result)end
+    if native_context or read_kind=='activity'or read_kind=='hostxp'or read_kind=='membership'then return finish(result)end
     local info=dofile(dir..'metadata.lua')(world)
     result.modeInfo=info.modeInfo
     result.customMap=info.customMap

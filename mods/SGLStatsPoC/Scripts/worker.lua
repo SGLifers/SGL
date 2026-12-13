@@ -25,7 +25,7 @@ return function(command, config, request_id)
         local dir=assert(source:match('^(.*\\)'))
         return dofile(dir..'host_controls.lua').run(request_id,config)
     end
-    if command == 'hosting' or command == 'activity' or command == 'hostxp' or command == 'hostingxp' then
+    if command == 'hosting' or command == 'activity' or command == 'hostxp' or command == 'hostingxp' or command == 'membership' then
         local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/', '\\')
         local dir=assert(source:match('^(.*\\)'))
         return dofile(dir..'hosting.lua')(false,command)

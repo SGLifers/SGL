@@ -14,7 +14,7 @@ public partial class MainWindow
         HostingDetectedMode.Text=details.Mode.Length>0?details.Mode:"Waiting for game";
         HostingDetectedMap.Text=details.Map.Length>0?details.Map:"Waiting for game";
         HostingDetectedMode.ToolTip=HostingDetectedMap.ToolTip="Current game memory";
-        ApplyHostControls(details.Controls);
+        ApplyHostControls(details.Membership is {State:"member" or "none" or "other"}?HostControlState.Unavailable("You are not the owner of this game lobby."):details.Controls);
         if(hostingOpenCode.Length==0 && !hostingLobbyBusy)
         {
             renderingHosting=true;
@@ -32,12 +32,15 @@ public partial class MainWindow
         hostingGameReadAfter=DateTime.UtcNow.AddSeconds(3);
         hostingGameBusy=true;
         string root=modStore.Root;
+        int generation=hostingGeneration;
+        string? actor=hostingActor,announcement=hostingAnnouncementId;
         try
         {
             var game=await Task.Run(()=>statisticsProbe.Read(root));
+            if(game!=null)hostingObservedProcess=game;
             await ObserveHostingEvents(game);
             bool activityOnly=!HostingNeedsMemoryRead() && hostAutoKickSettings.IdleEnabled;
-            if(game!=null && !HostingNeedsMemoryRead() && !activityOnly)return;
+            if(game!=null && !HostingNeedsMemoryRead() && !activityOnly){await CheckHostingOwnershipOnly(game);return;}
             bool snapshotRequested=hostingMemoryRefreshRequested;
             hostingMemoryRefreshRequested=false;
             HostingGameDetails details=HostingGameDetails.Unknown;
@@ -51,7 +54,7 @@ public partial class MainWindow
                     if(kind is HostingReadKind.Activity or HostingReadKind.FinalXp && details.Controls is {} controls)
                     {
                         if(HostContextKey(controls)==HostContextKey(hostControlState))
-                            details=hostingDetails with {Controls=controls};
+                            details=hostingDetails with {Controls=controls,Membership=details.Membership};
                         else RequestHostingMemoryRefresh();
                     }
                 }
@@ -59,7 +62,8 @@ public partial class MainWindow
                 var current=await Task.Run(()=>statisticsProbe.Read(root));
                 if(current?.ProcessId!=game.ProcessId || current?.StartedAt!=game.StartedAt){details=HostingGameDetails.Unknown;game=null;}
             }
-            if(statisticsClosed || modStore?.Root!=root) return;
+            else if(ConfirmedGameExit() is {} exited)details=details with {Membership=exited};
+            if(statisticsClosed || modStore?.Root!=root || generation!=hostingGeneration || actor!=hostingActor || announcement!=hostingAnnouncementId) return;
             hostControlGame=game;
             await SynchronizeHostingGameDetails(details);
         }
@@ -68,6 +72,7 @@ public partial class MainWindow
     async Task SynchronizeHostingGameDetails(HostingGameDetails details)
     {
         ApplyHostingGameDetails(details);
+        if(await CheckHostingAutomaticClose(details.Membership))return;
         // Enforce local policy before waiting on a Discord announcement update.
         await EnforceHostBans();
         await EnforceHostAutoKick();

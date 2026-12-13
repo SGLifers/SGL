@@ -44,7 +44,7 @@ static class HostingGameChecks
             check(await reader.ReadAsync(game)==HostingGameDetails.Unknown,"Missing runtime status was treated as current game data");
             File.WriteAllText(Path.Combine(output,"status.json"),new JsonObject{["runtimeSession"]="fixture",["hostingProtocol"]=1}.ToJsonString());
             string scoreboardCommand=Path.Combine(output,"request.txt");File.WriteAllText(scoreboardCommand,"capture untouched");
-            async Task Respond(bool stale)
+            async Task Respond(bool stale, bool membership=false)
             {
                 using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 string request=Path.Combine(output,"hosting-request.txt");
@@ -52,6 +52,8 @@ static class HostingGameChecks
                 string[] parts=(await File.ReadAllTextAsync(request,timeout.Token)).Split(' ');
                 var report=new JsonObject{["protocolVersion"]=2,["command"]=parts[0],["requestId"]=parts[1],
                     ["runtimeSession"]=stale?"wrong-runtime":"fixture",["success"]=true,["capturedAt"]=DateTimeOffset.UtcNow.ToString("O"),["data"]=Memory()};
+                if(membership)report["data"]=new JsonObject{["status"]="unavailable",["gameInstance"]="fixture-instance",["membership"]=new JsonObject{
+                    ["state"]="member",["source"]="local_player_lobby_membership",["gameInstance"]="fixture-instance",["code"]="ABC123"}};
                 SGL.Core.Json.Atomic(Path.Combine(output,parts[0]+"-"+parts[1]+".json"),report.ToJsonString());
             }
             var reply=Respond(false);var value=await reader.ReadAsync(game);await reply;
@@ -67,6 +69,12 @@ static class HostingGameChecks
                 check(value.Map=="Abyss" && File.ReadAllText(scoreboardCommand)=="capture untouched","Supplemental request crossed channels or lost response correlation");
                 File.Delete(Path.Combine(output,"hosting-request.txt"));
             }
+            check(await reader.ReadAsync(game,kind:HostingReadKind.Membership)==HostingGameDetails.Unknown && !File.Exists(Path.Combine(output,"hosting-request.txt")),"Old collector received an unsupported membership command");
+            File.WriteAllText(Path.Combine(output,"status.json"),new JsonObject{["runtimeSession"]="fixture",["hostingProtocol"]=1,["hostingReadProtocol"]=2,["membershipProtocol"]=1}.ToJsonString());
+            reply=Respond(false,true);value=await reader.ReadAsync(game,kind:HostingReadKind.Membership);await reply;
+            check(value.Membership is {State:"member",RuntimeSession:"fixture",ObservationId.Length:32} && value.Membership.CapturedAt>game.StartedAt,"Ownership sample lost its correlation/freshness evidence");
+            check(File.ReadAllText(Path.Combine(output,"hosting-request.txt")).StartsWith("membership ") && File.ReadAllText(scoreboardCommand)=="capture untouched","Membership read crossed into the scoreboard transport");
+            File.Delete(Path.Combine(output,"hosting-request.txt"));
 
             bool running=false;
             ModStore Store(string name,Action<int>? fault=null)
