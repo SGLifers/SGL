@@ -30,7 +30,7 @@ static class HostingMatchRotationChecks
         check(run.Next(lobby with {Selection=new(id,"verified","")},now.AddSeconds(21),true)=="start","Verified selection did not start");
         run.Acknowledge("start",new("requested",""));
         check(run.Next(lobby,now.AddSeconds(22),true)==null,"Start request was repeated");
-        run.Next(State("match","next"),now.AddSeconds(24),true);check(run.Stage=="done","New match was not observed");
+        run.Next(State("match","game"),now.AddSeconds(24),true);check(run.Stage=="done","A new match reusing its native object names was not observed");
         foreach(var action in new[]{"end","return","select","start"})
         {
             var failed=new HostingMatchRotation(lobby,new("Mode","Map"),"",now);

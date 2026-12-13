@@ -81,6 +81,9 @@ function M.begin(c,id,mode,map,file)
  need(#mode>0 and #mode<=480 and #map>0 and #map<=480,'Invalid rotation selection.')
  need(#file==0 or file:match('^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$'),'Invalid map identity.')
  local previous=rawget(_G,'SGLHostSelection')
+ if previous and previous.status=='pending'and (previous.instance~=S.full(c.instance)or previous.code~=c.lobby.code or os.time()>previous.expires)then
+  previous.status='rejected';previous.message='The previous selection expired or its lobby changed.'
+ end
  need(not previous or previous.status~='pending','A lobby selection is already pending.')
  local widgets=S.widgets(c,true);need(not S.live(widgets.setup),'Close the in-game lobby settings before rotating in SGL.')
  local job={id=id,status='pending',message='Selecting next match…',instance=S.full(c.instance),code=c.lobby.code,mode=mode,map=map,file=file,expires=os.time()+12}

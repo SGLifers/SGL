@@ -108,6 +108,7 @@ public partial class MainWindow
             if(run.Finished)
             {
                 hostingRotationRun=null;hostingResult=null;
+                rotationCurrentMatch="";
                 HostingSpinMode.Text="Ready to spin";HostingSpinMap.Text="—";
                 CopyHostingModeButton.IsEnabled=CopyHostingMapButton.IsEnabled=false;
                 if(run.Stage=="stopped")HostingAutoRotate.IsChecked=false;

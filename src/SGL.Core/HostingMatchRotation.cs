@@ -10,7 +10,7 @@ public sealed class HostingMatchRotation
     public string Stage { get; private set; }
     public string Message { get; private set; }="Preparing next match…";
     public bool Finished=>Stage is "done" or "stopped";
-    readonly string instance,runtime,code,originalState;
+    readonly string instance,runtime,code;
     DateTimeOffset? postgameAt,lobbyAt;
     string selectionId="";
     bool awaiting;
@@ -19,7 +19,7 @@ public sealed class HostingMatchRotation
         if(!state.RotationSupported || state.Phase is not ("match" or "lobby") || state.Code.Length==0 || state.RuntimeSession.Length==0)
             throw new InvalidOperationException("Wait for your hosted lobby and the updated collector.");
         HostingRotation.Name(choice.Gamemode);HostingRotation.Name(choice.Map);
-        Choice=choice;MapFileId=mapFileId;ModeSelector=HostingRotation.Name(modeSelector??choice.Gamemode);Began=now;instance=state.Instance;runtime=state.RuntimeSession;code=state.Code;originalState=state.State;
+        Choice=choice;MapFileId=mapFileId;ModeSelector=HostingRotation.Name(modeSelector??choice.Gamemode);Began=now;instance=state.Instance;runtime=state.RuntimeSession;code=state.Code;
         Stage=state.Phase=="lobby"?"lobby":state.Postgame?"postgame":"ending";
     }
     public void Stop(string message="Rotation stopped."){Stage="stopped";Message=message;awaiting=false;}
@@ -30,7 +30,9 @@ public sealed class HostingMatchRotation
         if(state.Phase is not ("match" or "lobby")){Message="Waiting for the game lobby…";return null;}
         if(state.Instance!=instance || state.RuntimeSession!=runtime || state.Code.Length>0 && state.Code!=code)
         {Stop("The hosting session changed. Rotation stopped.");return null;}
-        if(Stage=="launching" && state.Phase=="match" && state.State!=originalState)
+        // Selection and start already required an observed lobby. A fresh live
+        // match may legitimately reuse the previous world's full object names.
+        if(Stage=="launching" && state.Phase=="match" && !state.Postgame)
         {Stage="done";Message="Next match started: "+Choice.Gamemode+" · "+Choice.Map;return null;}
         if(Stage=="ending")return Send("end","Ending the current match…");
         if(Stage is "postgame" or "returning")
@@ -42,7 +44,7 @@ public sealed class HostingMatchRotation
                 if(!captureReady || now-postgameAt<TimeSpan.FromSeconds(8)){Message="Waiting for the completed scoreboard…";return null;}
                 return Send("return","Returning to the custom lobby…");
             }
-            else {Message="Waiting for the match to finish…";return null;}
+            else {Message=Stage=="returning"?"Waiting for the custom lobby…":"Waiting for the match to finish…";return null;}
         }
         if(Stage=="lobby")
         {
