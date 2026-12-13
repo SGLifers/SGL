@@ -111,6 +111,47 @@ class HostControlTests(unittest.TestCase):
             self.assertEqual(r['status'],'rejected')
         self.assertEqual(self.lua.globals().calls.kick,1)
 
+    def test_controller_kick_is_preferred_and_works_without_game_session(self):
+        self.lua.execute("remotePC.ServerKickForInactivity=function(self)lastKick=self;record('controllerKick')end;mode.GameSession=nil")
+        self.assertIn('kick',self.snapshot()['actions'])
+        r=self.run_action('kick','PlayerState /Fixture.Remote')
+        self.assertEqual(r['status'],'requested')
+        self.assertEqual(self.lua.globals().calls.controllerKick,1)
+        self.assertIsNone(self.lua.globals().calls.kick)
+        self.assertTrue(self.lua.eval('lastKick==remotePC'))
+
+    def test_controller_kick_failure_does_not_try_a_second_native_action(self):
+        for body in ["return false", "error('uncertain native call')"]:
+            with self.subTest(body=body):
+                self.setUp()
+                self.lua.execute("remotePC.ServerKickForInactivity=function()record('controllerKick');"+body+" end")
+                r=self.run_action('kick','PlayerState /Fixture.Remote')
+                self.assertEqual(r['status'],'rejected')
+                self.assertEqual(self.lua.globals().calls.controllerKick,1)
+                self.assertIsNone(self.lua.globals().calls.kick)
+                self.assertIsNone(self.lua.globals().calls.respawn)
+
+    def test_explicit_native_false_is_not_reported_as_accepted(self):
+        self.lua.execute("mode.GameSession.KickPlayer=function()record('kick');return false end")
+        self.assertEqual(self.run_action('kick','PlayerState /Fixture.Remote')['status'],'rejected')
+        self.lua.execute("lobbyContext();lobbyVM.KickPlayer=function()record('lobbyKick');return false end")
+        self.assertEqual(self.run_action('kick','LobbyPlayer /Fixture.Remote',nonce='b'*32)['status'],'rejected')
+
+    def test_controller_kick_replay_and_host_bot_guards(self):
+        self.lua.execute("remotePC.ServerKickForInactivity=function()record('controllerKick')end")
+        body=self.body('kick','PlayerState /Fixture.Remote')
+        self.assertEqual(self.run_action('kick',body=body)['status'],'requested')
+        self.assertEqual(self.run_action('kick',body=body)['status'],'requested')
+        for target,nonce in [('Host','b'*32),('Bot','c'*32)]:
+            self.assertEqual(self.run_action('kick','PlayerState /Fixture.'+target,nonce=nonce)['status'],'rejected')
+        self.assertEqual(self.lua.globals().calls.controllerKick,1)
+        self.assertIsNone(self.lua.globals().calls.kick)
+
+    def test_missing_both_kick_methods_removes_capability(self):
+        self.lua.execute("mode.GameSession=nil")
+        self.assertNotIn('kick',self.snapshot()['actions'])
+        self.assertEqual(self.run_action('kick','PlayerState /Fixture.Remote')['status'],'rejected')
+
     def test_replay_does_not_invoke_action_again_and_changed_payload_is_rejected(self):
         body=self.body('kick','PlayerState /Fixture.Remote')
         self.assertEqual(self.run_action('kick',body=body)['status'],'requested')

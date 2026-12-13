@@ -21,16 +21,27 @@ local function kick(c,p,row,reason)
  if S.kind(c)=='lobby'then
   local vm=S.config(c)
   need(not same(p.lobbyPlayer,S.get(vm,'LocalLobbyPlayer')),'Refusing to kick the local host.')
-  need(S.call(vm,'KickPlayer',p.lobbyPlayer),'The game rejected the lobby kick.')
+  local ok,accepted=S.call(vm,'KickPlayer',p.lobbyPlayer)
+  need(ok and accepted~=false,'The game rejected the lobby kick.')
  else
   local pc=p.controller
   need(S.live(pc),'The player controller is no longer available.')
   local ok,localController=S.call(pc,'IsLocalPlayerController')
   need(ok and localController==false and not same(pc,S.get(c.player,'PlayerController')),'Refusing to kick an unverified or local controller.')
-  local text=FText(#reason>0 and reason or 'Removed by lobby host.')
-  need(S.call(S.get(c.mode,'GameSession'),'KickPlayer',pc,text),'The game rejected the server kick.')
+  -- This native controller RPC closes the remote connection on the server.
+  -- Only use GameSession when the RPC is absent; an uncertain RPC outcome
+  -- must not trigger a second action or destroy the controller/player state.
+  local called,accepted
+  if S.has(pc,'ServerKickForInactivity')then
+   called,accepted=S.call(pc,'ServerKickForInactivity')
+  else
+   local session=S.get(c.mode,'GameSession')
+   need(S.has(session,'KickPlayer'),'This player has no supported native kick method.')
+   called,accepted=S.call(session,'KickPlayer',pc,FText(#reason>0 and reason or 'Removed by lobby host.'))
+  end
+  need(called and accepted~=false,'The game did not accept the kick call. Refresh the roster before trying again.')
  end
- return requested('Removal requested for '..row.name..'. Refresh the roster to confirm.')
+ return requested('Removal requested for '..row.name..'. Checking the roster…')
 end
 local function bots(c,count)
  need(count and count%1==0 and count>=0 and count<=64,'Choose between 0 and 64 bots.')

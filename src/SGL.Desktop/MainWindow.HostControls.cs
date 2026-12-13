@@ -18,6 +18,9 @@ public partial class MainWindow
     readonly HostingAccountResolver hostAccountResolver=new();
     readonly HashSet<string> hostBanAttempts=[];
     bool renderingHostControls,hostControlBusy,hostVisibilityDirty;
+    sealed record PendingHostKick(string Context,string PlayerId,string Name,DateTimeOffset Deadline);
+    PendingHostKick? hostKickPending;
+    Func<DateTimeOffset> hostControlClock=()=>DateTimeOffset.UtcNow;
     string? hostBanIssue;
     HostBan[] hostBans=[];
     CancellationTokenSource? hostControlCancel;
@@ -72,7 +75,25 @@ public partial class MainWindow
         finally {renderingHostControls=false;}
         if(!hostControlBusy && (changed || snapshot.Message.Length>0))
             HostControlStatus.Text=hostBanIssue??(snapshot.Message.Length>0?snapshot.Message:snapshot.Phase=="match"?"Hosting a match.":snapshot.Phase=="lobby"?"Custom lobby ready.":"Waiting for your hosted game lobby.");
+        VerifyPendingHostKick(snapshot);
         RefreshHostControlButtons();
+    }
+    void VerifyPendingHostKick(HostControlState snapshot)
+    {
+        if(hostKickPending is not {} kick)return;
+        string? message=null;
+        if(HostContextKey(snapshot)!=kick.Context || snapshot.Phase is not ("match" or "lobby"))
+            message="Removal of "+kick.Name+" could not be confirmed because the game context changed.";
+        else if(!snapshot.Players.Any(p=>p.IsHost))
+        {
+            // A partial/unavailable roster must not count as a successful kick.
+            if(hostControlClock()>=kick.Deadline)message="Removal of "+kick.Name+" could not be confirmed; the roster is unavailable.";
+        }
+        else if(!snapshot.Players.Any(p=>p.Id==kick.PlayerId))
+            message=kick.Name+" is no longer in the roster.";
+        else if(hostControlClock()>=kick.Deadline)
+            message="Removal not confirmed: "+kick.Name+" is still in the roster. No retry was sent.";
+        if(message!=null){hostKickPending=null;HostControlStatus.Text=message;}
     }
     void RefreshHostControlButtons()
     {
@@ -88,7 +109,7 @@ public partial class MainWindow
         var selected=HostPlayers.SelectedItem as HostPlayerRow;
         HostPlayerTeam.IsEnabled=ready && selected!=null && hostControlState.Allows("team");
         HostMovePlayerButton.IsEnabled=HostPlayerTeam.IsEnabled && HostPlayerTeam.SelectedValue is int team && team!=selected!.Player.TeamId;
-        HostKickPlayerButton.IsEnabled=ready && selected is {Player.IsBot:false,Player.IsHost:false} && hostControlState.Allows("kick");
+        HostKickPlayerButton.IsEnabled=ready && hostKickPending==null && selected is {Player.IsBot:false,Player.IsHost:false} && hostControlState.Allows("kick");
         HostBanPlayerButton.IsEnabled=HostKickPlayerButton.IsEnabled && selected?.AccountId!=null && hostBanIssue==null;
         HostUnbanButton.IsEnabled=!hostControlBusy && HostBanList.SelectedItem is HostBan;
     }
@@ -146,7 +167,7 @@ public partial class MainWindow
     async Task RunHostControl(string action,string target="",string value="",string reason="")
     {
         var state=hostControlState;var game=hostControlGame;
-        if(hostControlBusy || game==null)return;
+        if(hostControlBusy || game==null || (action=="kick" && hostKickPending!=null))return;
         string actor=hostingActor??"",code=hostingOpenCode;
         bool resume=(action is "end" or "restart") && statisticsCollection!=null;
         using var cancel=new CancellationTokenSource();hostControlCancel=cancel;hostControlBusy=true;RefreshHostControlButtons();
@@ -164,7 +185,15 @@ public partial class MainWindow
             HostControlStatus.Text="Sending game request…";
             var send=hostControlTransport??hostControlClient.Execute;
             var result=await send(game,state,action,target,value,reason,cancel.Token);
-            if(!statisticsClosed && HostContextKey(hostControlState)==HostContextKey(state))HostControlStatus.Text=result.Message;
+            if(!statisticsClosed && HostContextKey(hostControlState)==HostContextKey(state))
+            {
+                HostControlStatus.Text=result.Message;
+                if(action=="kick" && result.Status is "requested" or "unconfirmed")
+                {
+                    var player=state.Players.First(p=>p.Id==target);
+                    hostKickPending=new(HostContextKey(state),target,player.Name,hostControlClock().AddSeconds(8));
+                }
+            }
         }
         catch(OperationCanceledException)when(cancel.IsCancellationRequested){ }
         catch(Exception error){if(!statisticsClosed)HostControlStatus.Text=error.Message;}
@@ -199,7 +228,7 @@ public partial class MainWindow
     }
     async Task EnforceHostBans()
     {
-        if(hostControlBusy || !hostControlState.Allows("kick") || hostControlGame==null || hostBans.Length==0 || hostBanIssue!=null)return;
+        if(hostControlBusy || hostKickPending!=null || !hostControlState.Allows("kick") || hostControlGame==null || hostBans.Length==0 || hostBanIssue!=null)return;
         var rows=HostPlayers.ItemsSource as HostPlayerRow[]??[];
         foreach(var row in rows)
         {

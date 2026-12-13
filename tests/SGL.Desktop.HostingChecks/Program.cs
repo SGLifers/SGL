@@ -67,6 +67,33 @@ static class HostingDesktopChecks
         response.SetResult(new("requested","Old action response"));await pending;
         Check(Control<TextBlock>(w,"HostControlStatus").Text!="Old action response","Old acknowledgement replaced a new match's status");
         Call(w,"ApplyHostControls",state);
+        var now=DateTimeOffset.UtcNow;
+        Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>now));
+        int kickRequests=0;
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+            ((g,s,a,t,v,r,c)=>{kickRequests++;return Task.FromResult(new HostControlResult("requested","Checking the roster"));}));
+        async Task KickAlice()=>await (Task)Call(w,"RunHostControl","kick","alice","","")!;
+        var status=Control<TextBlock>(w,"HostControlStatus");
+        await KickAlice();roster.SelectedIndex=0;
+        Check(!Control<Button>(w,"HostKickPlayerButton").IsEnabled,"Kick enabled before removal verification");
+        await KickAlice();Check(kickRequests==1,"Pending removal sent a second kick");
+        Call(w,"ApplyHostControls",state);
+        Check(status.Text=="Checking the roster","Connected player was reported removed");
+        now=now.AddSeconds(9);Call(w,"ApplyHostControls",state);
+        Check(status.Text.Contains("still in the roster") && kickRequests==1,"Unconfirmed removal was retried or reported successful");
+        await KickAlice();Call(w,"ApplyHostControls",state with {Players=state.Players.Where(p=>p.Id!="alice").ToArray()});
+        Check(status.Text=="Alice is no longer in the roster.","Actual removal was not confirmed");
+        Call(w,"ApplyHostControls",state);await KickAlice();
+        Call(w,"ApplyHostControls",state with {State="another-match",Players=[]});
+        Check(status.Text.Contains("could not be confirmed"),"A match change falsely confirmed a kick");
+        Call(w,"ApplyHostControls",state);await KickAlice();Call(w,"ApplyHostControls",state with {Players=[]});
+        Check(status.Text=="Checking the roster","An empty roster falsely confirmed a kick");
+        now=now.AddSeconds(9);Call(w,"ApplyHostControls",state with {Players=[]});
+        Check(status.Text.Contains("roster is unavailable"),"Unavailable roster did not expire as unconfirmed");
+        Call(w,"ApplyHostControls",state);await KickAlice();Call(w,"ApplyHostControls",HostControlState.Unavailable());
+        Check(status.Text.Contains("could not be confirmed"),"Unavailable host state falsely confirmed a kick");
+        Call(w,"ApplyHostControls",state);
+        Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
         var stopping=new TaskCompletionSource();Set(w,"statisticsStopping",stopping.Task);
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
             ((g,s,a,t,v,r,c)=>{sends++;return Task.FromResult(new HostControlResult("requested","End requested"));}));

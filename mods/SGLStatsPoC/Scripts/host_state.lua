@@ -154,7 +154,7 @@ function M.read(c)
   code=c.lobby and c.lobby.code or '',actions=json.array(),players=json.array(),teams=json.array(),message=''}
  local last=rawget(_G,'SGLHostLastControlError');if type(last)=='string'then result.message=last:sub(1,256)end
  if kind=='unavailable'then result.message='Host controls are available only in your own lobby.';return result end
- local teams,players=M.roster(c);result.players=json.array(players);result.teams=json.array(teams)
+ local teams,players,_,objects=M.roster(c);result.players=json.array(players);result.teams=json.array(teams)
  local vm,cfg=M.config(c);local policy=M.get(cfg,'JoinPolicy');if type(policy)=='number'and policy>=1 and policy<=3 then result.visibility=policy end
  if kind=='lobby'then
   local widgets=M.widgets(c)
@@ -169,7 +169,12 @@ function M.read(c)
    result.actions[#result.actions+1]='bots'
   end
  end
- local canKick=kind=='lobby'and M.has(vm,'KickPlayer')or (kind=='match'and M.live(M.get(c.mode,'GameSession')))
+ local canKick=kind=='lobby'and M.has(vm,'KickPlayer')or (kind=='match'and M.has(M.get(c.mode,'GameSession'),'KickPlayer'))
+ if kind=='match'and not canKick then
+  for _,p in ipairs(players)do
+   if not p.isHost and not p.isBot and M.has(objects[p.id].controller,'ServerKickForInactivity')then canKick=true;break end
+  end
+ end
  if canKick then result.actions[#result.actions+1]='kick'end
  if #teams>0 then result.actions[#result.actions+1]='team'end
  return result

@@ -1,6 +1,6 @@
 # Local host controls
 
-Implemented as a local preview on `codex/hosting-controls`. Hosting controls use SGL's automatically installed bridge; a separate SGA installation is not required. The preview has automated validation but is not an official release and has not yet passed controlled live action tests.
+Implemented as a local preview on `codex/hosting-controls`. Hosting controls use SGL's automatically installed bridge; a separate SGA installation is not required. The preview has automated validation and user-confirmed live team assignment. It is not an official release; other actions still need controlled live validation.
 
 ## Scope
 
@@ -27,7 +27,7 @@ Reviewed the SGA master source and its published v2.0.0 lineage on December 10, 
 - Lobby start: live leader-owned `PortalWarsUILobbyPlayButtonWidget.RequestStartGame`.
 - Restart: authoritative GameMode `RestartGame`; do not invoke multiple restart paths after one succeeds.
 - End: experience/game-flow transitions have mode-specific semantics. Never invoke `TransitionToNextExperience` and `RunNextPhase` in the same frame. Do not guess a winner or treat a forced end as a naturally completed stats match.
-- Kick: native lobby `KickPlayer` / authoritative GameSession `KickPlayer`, selected by exact roster identity; refuse the local host.
+- Kick: native lobby `KickPlayer`; during a match, the exact remote player controller's `ServerKickForInactivity` closes its connection. Use authoritative GameSession `KickPlayer` only when that RPC is absent. Refuse the local host and bots; check explicit false returns as well as call errors. Do not fall through after an uncertain call, retry automatically, or destroy player actors. The primary RPC uses the game's inactivity reason rather than a custom text reason.
 - Visibility: native JoinPolicy public=1/private=2, committed through the lobby configuration UI/API. Active-match changes need an explicit queued state or must remain disabled until lobby return.
 - Bots: authoritative `AIF1047BotSpawningComponent`, native spawning options and actual bot count. Unsupported modes stay unavailable.
 - Teams: actual team IDs, not display indices or two-team assumptions. Native lobby `AddOrMovePlayerToTeamAsync` uses the selected player/team view models. In-match changes require replication/respawn semantics to be validated.
@@ -42,10 +42,14 @@ Before an end/restart action, stop and await the active stats collector so the c
 
 ## Validation and current limits
 
-The preview bundles collector `1.0.0-host-controls`. Local automated checks passed for native Lua operations, command transport, core/save guards, statistics collection and the Hosting/Mods desktop workflows. Fixtures verify exact-target selection across roster reorder/departure, runtime changes, expired/replayed requests, delayed visibility context changes, no double end transition, bot bounds and missing-method handling, stable-account bans/unban/backups, and stats shutdown before ending a match. Rendered UI checks cover the player roster and narrow layouts. These fixtures do not invoke live gameplay or post Discord messages.
+The preview bundles collector `1.0.1-host-kick`. Local automated checks passed for native Lua operations, command transport, core/save guards, statistics collection and the Hosting/Mods desktop workflows. Fixtures verify exact-target selection across roster reorder/departure, runtime changes, expired/replayed requests, delayed visibility context changes, no double end transition, bot bounds and missing-method handling, stable-account bans/unban/backups, and stats shutdown before ending a match. Kick fixtures cover the controller RPC, absent-method fallback, explicit native rejection, replay protection, delayed exact-target removal verification, still-connected timeouts, and unavailable/changed contexts. SGL waits up to eight seconds using normal read-only Hosting polls; an accepted call alone is not reported as a confirmed removal. Additional kick/ban requests wait for verification. Rendered UI checks cover the player roster and narrow layouts. These fixtures do not invoke live gameplay or post Discord messages.
 
 Visibility and spectator moves are available only in the custom lobby. Other live controls are offered only when the native host snapshot exposes the necessary capability. Bans use an unambiguous account identity from current server login records and are enforced while SGL runs; they are not a game-wide or Discord ban service.
 
-Still required: controlled private bot-lobby tests of start/restart/end, visibility, live bots and team replication/respawn; a consenting remote participant for kick/ban/rejoin validation. Native methods can have mode-specific semantics, so do not claim all modes verified from synthetic fixtures. Install the bridge with the game closed using normal backups, then test read-only roster/capabilities before mutation.
+Still required: controlled private bot-lobby tests of start/restart/end, visibility, live bots; further team/spectator coverage and a consenting remote participant for kick/ban/rejoin validation. Native methods can have mode-specific semantics, so do not claim all modes verified from synthetic fixtures. Install the bridge with the game closed using normal backups, then test read-only roster/capabilities before mutation.
 
-The local executable is `artifacts/host-controls-preview/SGL.exe` (0.6.8 preview). The normal installer includes all bridge modules and no SGA host mod dependency. Public releases and cloud services remain unchanged.
+The local executable is `artifacts/host-kick-preview/SGL.exe` (0.6.8 preview). The normal installer includes all bridge modules and no SGA host mod dependency. Public releases and cloud services remain unchanged.
+
+### December 12 kick follow-up
+
+The live status showed "The game rejected the server kick" with the original GameSession-only path. SGA's current moderation implementation identifies `ServerKickForInactivity` as the primary server-side disconnect route. This preview adopts that native route without installing SGA moderation or its destructive actor-removal fallback. The user confirmed team assignment works; the new kick route still requires installation with the game closed and a consenting participant test. The active lobby was not modified during development.
