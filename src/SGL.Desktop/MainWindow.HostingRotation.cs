@@ -78,6 +78,7 @@ public partial class MainWindow
         try
         {
             var state=hostControlState;var now=hostControlClock();
+            if((hostingRotationRun!=null || HostingAutoRotate.IsChecked==true) && (hostKickPending!=null || hostAutoKick.HoldRotation(state))){HostingRotationStatus.Text="Waiting for postgame moderation…";return;}
             if(state.Phase=="match" && rotationCurrentMatch!=HostContextKey(state))
             {rotationCurrentMatch=HostContextKey(state);rotationCurrentSince=now;}
             if(hostingRotationRun==null && HostingAutoRotate.IsChecked==true)

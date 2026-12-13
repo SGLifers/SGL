@@ -107,6 +107,29 @@
                                 </StackPanel>
                             </Border>
                         </Expander>
+                        <Expander Header="Automatic kicks" Foreground="#B9B7D6" Margin="0,0,0,20">
+                            <StackPanel Margin="0,10,0,0">
+                                <WrapPanel>
+                                    <CheckBox x:Name="HostAutoIdleEnabled" Content="Kick inactive players after" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                    <TextBox x:Name="HostAutoIdleSeconds" Text="180" Width="68" MaxLength="4" Margin="0,0,8,6" AutomationProperties.Name="Inactivity timeout in seconds" ToolTip="30–3600 seconds. No observed movement, aim or firing while alive. Death, pregame and unknown telemetry reset the timer."/>
+                                    <TextBlock Text="seconds" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <CheckBox x:Name="HostAutoXpEnabled" Content="Kick after a match when XP is at least" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                    <TextBox x:Name="HostAutoXpPercent" Text="50" Width="60" MaxLength="3" Margin="0,0,8,6" AutomationProperties.Name="XP percent below average"/>
+                                    <TextBlock Text="% below the other human players' average" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <TextBlock Text="Maximum XP kicks per match" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                    <TextBox x:Name="HostAutoXpMaximum" Text="1" Width="60" MaxLength="2" Margin="0,0,8,6" AutomationProperties.Name="Maximum performance kicks per match" ToolTip="1–64. Lowest XP players are considered first, using one fixed postgame average."/>
+                                    <Button Content="Apply rules" Click="HostApplyAutoKickRules"/>
+                                    <Button Content="Disable both rules" Click="HostDisableAutoKickRules"/>
+                                </WrapPanel>
+                                <TextBlock Text="The host, bots and spectators are exempt. XP checks require a full observed match and exclude late joiners." TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="HostAutoKickStatus" Text="Automatic kicks are off." TextWrapping="Wrap" Foreground="{StaticResource Gold}" Margin="0,0,0,6"/>
+                                <ItemsControl x:Name="HostAutoKickEvents"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                            </StackPanel>
+                        </Expander>
                         <TextBlock Text="SpinGate" FontSize="22" Margin="0,0,0,10"/>
                         <TextBlock Text="Rotation preset" Margin="0,0,0,5"/>
                         <ComboBox x:Name="HostingPreset" SelectionChanged="HostingPresetChanged"/>

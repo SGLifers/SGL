@@ -216,6 +216,18 @@ function M.read(c)
  local last=rawget(_G,'SGLHostLastControlError');if type(last)=='string'then result.message=last:sub(1,256)end
  if kind=='unavailable'then result.message='Host controls are available only in your own lobby.';return result end
  local teams,players,_,objects=M.roster(c);result.players=json.array(players);result.teams=json.array(teams)
+ local activityOk,activity=pcall(dofile,dir..'host_activity.lua')
+ if activityOk then
+  result.moderationProtocol=1
+  for _,row in ipairs(players)do
+   local ok,value=pcall(activity.read,c,objects[row.id],row)
+   if ok then row.activity=value end
+  end
+ end
+ if kind=='match'and M.phase(c)=='Experience.Name.PostGame'then
+  local ok,xp=pcall(function()return dofile(dir..'host_xp.lua').read(c)end)
+  if ok and xp then result.finalXp=json.array(xp)end
+ end
  local vm,cfg=M.config(c);local policy=M.get(cfg,'JoinPolicy');if type(policy)=='number'and policy>=1 and policy<=3 then result.visibility=policy end
  if kind=='lobby'then
   local widgets=M.widgets(c)

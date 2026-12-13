@@ -18,6 +18,19 @@ local function set(o,key,value)
 end
 local function kick(c,p,row,reason,expectedConnection)
  need(not row.isHost and not row.isBot,'The local host and bots cannot be kicked with this action.')
+ if reason:sub(1,13)=='SGL-AUTO-AFK:'then
+  need(not row.isSpectator,'Spectators are excluded from automatic kicks.')
+  local seconds,token=reason:match('^SGL%-AUTO%-AFK:(%d+):(%d+)$')
+  seconds=tonumber(seconds);token=tonumber(token)
+  need(seconds and seconds>=30 and seconds<=3600 and token,'Invalid inactivity rule.')
+  local activity=dofile(dir..'host_activity.lua').read(c,p,row)
+  need(activity and activity.token==token and activity.idleSeconds>=seconds,'Player activity changed. Automatic kick cancelled.')
+ elseif reason:sub(1,12)=='SGL-AUTO-XP:'then
+  need(not row.isSpectator,'Spectators are excluded from automatic kicks.')
+  local expected=tonumber(reason:match('^SGL%-AUTO%-XP:(%d+)$'));local value
+  for _,entry in ipairs(dofile(dir..'host_xp.lua').read(c)or {})do if entry.id==row.id then value=entry.xp end end
+  need(expected and value==expected and S.phase(c)=='Experience.Name.PostGame','The completed XP result changed. Automatic kick cancelled.')
+ end
  if S.kind(c)=='lobby'then
   need(expectedConnection=='','Unexpected lobby connection identity.')
   local vm=S.config(c)

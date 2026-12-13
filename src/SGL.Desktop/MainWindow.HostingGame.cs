@@ -54,6 +54,7 @@ public partial class MainWindow
         ApplyHostingGameDetails(details);
         // Enforce local policy before waiting on a Discord announcement update.
         await EnforceHostBans();
+        await EnforceHostAutoKick();
         await TickHostingRotation();
         await ApplyRememberedHostingBots();
         if(hostingOpenCode.Length==0 && details.LobbyCode.Length>0 && !hostingLobbyBusy && !hostingRecovering && hostingActor!=null)

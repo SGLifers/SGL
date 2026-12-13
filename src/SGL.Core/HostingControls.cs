@@ -7,7 +7,9 @@ namespace SGL.Core;
 public sealed record HostPlayer(string Id,string Name,int TeamId,bool IsBot,bool IsHost,bool IsSpectator)
 {
     public string ConnectionId { get; init; }="";
+    public HostActivity? Activity { get; init; }
 }
+public sealed record HostActivity(int IdleSeconds,long Token);
 public sealed record HostTeam(int Id,string Name,bool IsSpectator);
 public sealed record HostControlResult(string Status,string Message)
 {
@@ -22,6 +24,8 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public bool BotCanInitialize { get; init; }
     public bool BotSettingsSupported { get; init; }
     public bool? BotAutoRebalance { get; init; }
+    public bool ModerationSupported { get; init; }
+    public IReadOnlyDictionary<string,long>? FinalXp { get; init; }
     public string Experience { get; init; }="";
     public HostSelection? Selection { get; init; }
     public bool RotationSupported { get; init; }
@@ -51,7 +55,9 @@ public sealed record HostControlState(string Phase,string Instance,string State,
             if(rows.Count>64 || groups.Count>32 || available.Count>KnownActions.Length)throw new InvalidDataException("Host snapshot exceeds limits.");
             var players=rows.Select(p=>new HostPlayer(Text((string?)p!["id"]??"",512),Text((string?)p["name"]??"",160),
                 (int)p["teamId"]!,(bool)p["isBot"]!,(bool)p["isHost"]!,(bool)p["isSpectator"]!)
-                {ConnectionId=Text((string?)p["connectionId"]??"",80,true)}).ToArray();
+                {ConnectionId=Text((string?)p["connectionId"]??"",80,true),Activity=p["activity"] is JsonObject activity
+                    && (int?)activity["idleSeconds"] is >=0 and <=604800 && (long?)activity["token"] is >0 and <=9007199254740991
+                    ?new((int)activity["idleSeconds"]!,(long)activity["token"]!):null}).ToArray();
             var teams=groups.Select(t=>new HostTeam((int)t!["id"]!,Text((string?)t["name"]??"",120),(bool)t["isSpectator"]!)).ToArray();
             var actions=available.Select(a=>(string)a!).ToArray();
             if(players.Select(p=>p.Id).Distinct().Count()!=players.Length || teams.Select(t=>t.Id).Distinct().Count()!=teams.Length
@@ -61,6 +67,17 @@ public sealed record HostControlState(string Phase,string Instance,string State,
             int visibility=(int?)v["visibility"]??0;int? bots=(int?)v["botCount"];
             if(visibility is <0 or >3 || bots is <0 or >64)throw new InvalidDataException("Invalid host configuration.");
             HostSelection? selection=null;
+            Dictionary<string,long>? xp=null;
+            if(v["finalXp"] is JsonArray final)
+            {
+                if(final.Count>64)throw new InvalidDataException("Oversized final XP board.");
+                xp=new(StringComparer.Ordinal);
+                foreach(var row in final)
+                {
+                    string player=Text((string?)row?["id"]??"",512);long value=(long?)row?["xp"]??-1;
+                    if(value is <0 or >1000000000 || !xp.TryAdd(player,value))throw new InvalidDataException("Invalid final XP board.");
+                }
+            }
             if(v["selection"] is JsonObject selected)
             {
                 string id=(string?)selected["id"]??"",status=(string?)selected["status"]??"";
@@ -68,7 +85,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 selection=new(id,status,Text((string?)selected["message"]??"",256,true));
             }
             return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true))
-                {BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,RotationSupported=(int?)v["rotationProtocol"]==1};
+                {ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,RotationSupported=(int?)v["rotationProtocol"]==1};
         }
         catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or OverflowException or NullReferenceException or ArgumentException)
         {return Unavailable("Host controls are not ready. Refresh after the game lobby loads.");}

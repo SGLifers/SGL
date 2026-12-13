@@ -252,6 +252,44 @@ static class HostingDesktopChecks
         Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
         Set(w,"hostControlTransport",null);
     }
+    static async Task CheckAutomaticKicks(MainWindow w)
+    {
+        Check(Control<CheckBox>(w,"HostAutoIdleEnabled").IsChecked!=true && Control<CheckBox>(w,"HostAutoXpEnabled").IsChecked!=true,"Automatic kick rules enabled without opt-in");
+        var now=DateTimeOffset.UtcNow;
+        Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>now));
+        Set(w,"hostControlGame",new StatisticsGameSession(123,now,"fixture",StatisticsScoreboard.VerifiedGameBuild));
+        var host=new HostPlayer("host","Host",0,false,true,false);
+        HostPlayer Player(string id)=>new(id,id,0,false,false,false){ConnectionId="IpConnection_"+id,Activity=new(999,1)};
+        HostControlState State(string experience,HostPlayer[]? rows=null,IReadOnlyDictionary<string,long>? xp=null)=>new("match","instance","auto-match","ABC123",1,0,rows??[host,Player("1"),Player("2")],[],["kick"],"")
+            {RuntimeSession="auto-runtime",ModerationSupported=true,Experience=experience,FinalXp=xp};
+        var sent=new List<(string Id,string Reason)>();
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+            ((g,s,a,t,v,r,c)=>{Check(a=="kick" && v=="IpConnection_"+t,"Automatic removal lost its exact native connection");sent.Add((t,r));return Task.FromResult(new HostControlResult("requested","Removal requested"));}));
+        var active=State("Experience.Name.Primary");Call(w,"ApplyHostControls",active);await (Task)Call(w,"EnforceHostAutoKick")!;
+        Check(sent.Count==0,"Disabled automatic rules invoked native transport");
+        Control<CheckBox>(w,"HostAutoIdleEnabled").IsChecked=true;Control<TextBox>(w,"HostAutoIdleSeconds").Text="30";
+        Call(w,"HostApplyAutoKickRules",w,new RoutedEventArgs());await (Task)Call(w,"EnforceHostAutoKick")!;
+        now=now.AddSeconds(30);await (Task)Call(w,"EnforceHostAutoKick")!;
+        Check(sent.Count==1 && sent[0]==("1","SGL-AUTO-AFK:30:1"),"Inactivity rule did not dispatch one token-bound kick");
+        await (Task)Call(w,"EnforceHostAutoKick")!;Check(sent.Count==1,"Pending removal did not serialize automatic kicks");
+        Call(w,"ApplyHostControls",active with {Players=[host,Player("2")]});
+        Call(w,"HostDisableAutoKickRules",w,new RoutedEventArgs());
+        Control<CheckBox>(w,"HostAutoXpEnabled").IsChecked=true;Control<TextBox>(w,"HostAutoXpPercent").Text="50";Control<TextBox>(w,"HostAutoXpMaximum").Text="2";
+        Call(w,"HostApplyAutoKickRules",w,new RoutedEventArgs());
+        Call(w,"ApplyHostControls",State("Experience.Name.PreGame"));await (Task)Call(w,"EnforceHostAutoKick")!;
+        Call(w,"ApplyHostControls",active);await (Task)Call(w,"EnforceHostAutoKick")!;
+        var xp=new Dictionary<string,long>{{"host",100},{"1",0},{"2",40}};var final=State("Experience.Name.PostGame",xp:xp);
+        Call(w,"ApplyHostControls",final);await (Task)Call(w,"EnforceHostAutoKick")!;
+        Check(sent.Count==1,"An unsettled postgame board triggered an XP kick");now=now.AddSeconds(3);await (Task)Call(w,"EnforceHostAutoKick")!;
+        Check(sent.Count==2 && sent[^1]==("1","SGL-AUTO-XP:0"),"Single-match XP rule did not use final labeled XP");
+        Call(w,"ApplyHostControls",final with {Players=[host,Player("2")]});await (Task)Call(w,"EnforceHostAutoKick")!;
+        Check(sent.Count==2,"Recalculating an average after a kick cascaded into another removal");
+        Check(Control<ItemsControl>(w,"HostAutoKickEvents").Items.Count==2,"Automatic removal reasons were not visible");
+        Control<TextBox>(w,"HostAutoIdleSeconds").Text="invalid";Call(w,"HostDisableAutoKickRules",w,new RoutedEventArgs());
+        Check(Control<CheckBox>(w,"HostAutoXpEnabled").IsChecked==false,"Stopping rules depended on valid unrelated form fields");
+        Call(w,"InitializeHostAutoKick");Check(Control<CheckBox>(w,"HostAutoXpEnabled").IsChecked==false,"Disabled rules were not saved");
+        Set(w,"hostControlTransport",null);Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
+    }
     static async Task Run()
     {
         string temp = Path.Combine(Path.GetTempPath(), "SGL-hosting-ui-" + Guid.NewGuid().ToString("N")), data = Path.Combine(temp, "Data"), cloud = Path.Combine(temp, "CloudSave");
@@ -407,6 +445,7 @@ static class HostingDesktopChecks
         await CheckHostControls(w);
         await CheckHostRotation(w);
         await CheckHostingBotSettings(w);
+        await CheckAutomaticKicks(w);
         Call(w, "RenderHostingRotation");
         var rootElement = (FrameworkElement)w.Content; w.Content = null;
         var render = new Border { Child = rootElement, Background = (Brush)new BrushConverter().ConvertFromString("#10152B")! }; System.Windows.Documents.TextElement.SetForeground(render, Brushes.White); System.Windows.Documents.TextElement.SetFontFamily(render, new FontFamily("Segoe UI")); System.Windows.Documents.TextElement.SetFontSize(render, 14);

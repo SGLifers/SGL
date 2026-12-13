@@ -33,6 +33,7 @@ public partial class MainWindow
     {
         RefreshHostBanList();
         InitializeHostingBotSettings();
+        InitializeHostAutoKick();
         Closed+=(_,_)=>hostControlCancel?.Cancel();
     }
     void RefreshHostBanList()
@@ -184,6 +185,7 @@ public partial class MainWindow
             _=state.Command(Guid.NewGuid().ToString("N"),DateTimeOffset.UtcNow.ToUnixTimeSeconds()+10,action,target,value,reason);
             if(action is "end" or "restart")
             {
+                hostAutoKick.Suppress(state);
                 if(resume)StopStatistics();
                 await statisticsStopping;
                 // Subscribe at the current log tail before a fast native restart
