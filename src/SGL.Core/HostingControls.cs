@@ -8,6 +8,8 @@ public sealed record HostPlayer(string Id,string Name,int TeamId,bool IsBot,bool
 {
     public string ConnectionId { get; init; }="";
     public HostActivity? Activity { get; init; }
+    public bool CanSpectate { get; init; }
+    public bool CanPlay { get; init; }
 }
 public sealed record HostActivity(int IdleSeconds,long Token);
 public sealed record HostTeam(int Id,string Name,bool IsSpectator);
@@ -26,13 +28,14 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public bool BotFillSupported { get; init; }
     public bool? BotAutoRebalance { get; init; }
     public bool ModerationSupported { get; init; }
+    public bool? IsFreeForAll { get; init; }
     public IReadOnlyDictionary<string,long>? FinalXp { get; init; }
     public string Experience { get; init; }="";
     public HostSelection? Selection { get; init; }
     public bool RotationSupported { get; init; }
     public bool Postgame => Experience.Contains("postgame",StringComparison.OrdinalIgnoreCase) || Experience.Contains("postmatch",StringComparison.OrdinalIgnoreCase);
     public const string Profile="sgl-host-controls-v1";
-    public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","visibility","select","return"];
+    public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","spectate","visibility","select","return"];
     public static HostControlState Unavailable(string message="Waiting for your hosted game lobby.")=>new("unavailable","","","",0,null,[],[],[],message);
     public bool Allows(string action)=>Actions.Contains(action,StringComparer.Ordinal);
     public static string Text(string value,int limit,bool empty=false)
@@ -56,7 +59,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
             if(rows.Count>64 || groups.Count>32 || available.Count>KnownActions.Length)throw new InvalidDataException("Host snapshot exceeds limits.");
             var players=rows.Select(p=>new HostPlayer(Text((string?)p!["id"]??"",512),Text((string?)p["name"]??"",160),
                 (int)p["teamId"]!,(bool)p["isBot"]!,(bool)p["isHost"]!,(bool)p["isSpectator"]!)
-                {ConnectionId=Text((string?)p["connectionId"]??"",80,true),Activity=p["activity"] is JsonObject activity
+                {CanSpectate=(bool?)p["canSpectate"]==true,CanPlay=(bool?)p["canPlay"]==true,ConnectionId=Text((string?)p["connectionId"]??"",80,true),Activity=p["activity"] is JsonObject activity
                     && (int?)activity["idleSeconds"] is >=0 and <=604800 && (long?)activity["token"] is >0 and <=9007199254740991
                     ?new((int)activity["idleSeconds"]!,(long)activity["token"]!):null}).ToArray();
             var teams=groups.Select(t=>new HostTeam((int)t!["id"]!,Text((string?)t["name"]??"",120),(bool)t["isSpectator"]!)).ToArray();
@@ -86,7 +89,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 selection=new(id,status,Text((string?)selected["message"]??"",256,true));
             }
             return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true))
-                {ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotFillSupported=(int?)v["botFillProtocol"]==1,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,RotationSupported=(int?)v["rotationProtocol"]==1};
+                {IsFreeForAll=(bool?)v["isFreeForAll"],ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotFillSupported=(int?)v["botFillProtocol"]==1,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,RotationSupported=(int?)v["rotationProtocol"]==1};
         }
         catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or OverflowException or NullReferenceException or ArgumentException)
         {return Unavailable("Host controls are not ready. Refresh after the game lobby loads.");}
@@ -94,12 +97,14 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public string Command(string nonce,long expires,string action,string target="",string value="",string reason="")
     {
         if(!Allows(action) || !System.Text.RegularExpressions.Regex.IsMatch(nonce,"\\A[a-f0-9]{32}\\z") || expires<=0)throw new InvalidDataException("This host action is not available.");
-        Text(target,action=="select"?120:512,true);Text(reason,action=="select"?180:120,true);Text(value,action=="select"?120:action=="kick"?80:16,true);
-        if(action is "kick" or "team")
+        Text(target,action=="select"?120:512,true);Text(reason,action=="select"?180:120,true);Text(value,action=="select"?120:action is "kick" or "spectate"?80:16,true);
+        if(action is "kick" or "team" or "spectate")
         {
             var player=Players.SingleOrDefault(p=>p.Id==target)??throw new InvalidDataException("Refresh the player roster before trying again.");
+            if(action=="spectate" && (!player.CanSpectate || player.IsSpectator || player.IsBot))throw new InvalidDataException("Moving this player to Spectators is not available.");
+            if(action=="team" && player.IsSpectator && Phase=="match" && !player.CanPlay)throw new InvalidDataException("Return this spectator to play from the custom lobby.");
             if(action=="kick" && (player.IsHost || player.IsBot))throw new InvalidDataException("The local host and bots cannot be kicked with this action.");
-            if(action=="kick")
+            if(action is "kick" or "spectate")
             {
                 if(value.Length>0 && value!=player.ConnectionId)throw new InvalidDataException("The player connection changed. Refresh before trying again.");
                 value=player.ConnectionId;
@@ -125,6 +130,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
         if(action=="bots" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int count) || count is <0 or >64))throw new InvalidDataException("Choose between 0 and 64 bots.");
         if(action=="bots" && reason.StartsWith("fill:",StringComparison.Ordinal) && !BotFillSupported)throw new InvalidDataException("Total-player bot targets require the updated collector. Restart Splitgate after updating it.");
         if(action=="bots" && (reason.Length>0 && (!BotSettingsSupported || reason is not ("balance:on" or "balance:off" or "fill:balance:on" or "fill:balance:off"))))throw new InvalidDataException("Native bot auto-balance is unavailable. Restart Splitgate after updating its collector.");
+        if(action=="spectate" && Postgame)throw new InvalidDataException("Move players to Spectators before postgame.");
         if(action=="visibility" && value is not ("1" or "2"))throw new InvalidDataException("Choose Public or Private.");
         if(action=="team" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int team) || !Teams.Any(t=>t.Id==team)))throw new InvalidDataException("Choose an available team.");
         if((action is "start" or "restart" or "end") && value.Length>0)throw new InvalidDataException("Unexpected host action value.");

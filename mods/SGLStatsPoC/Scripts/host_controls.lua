@@ -125,15 +125,16 @@ local function bots(c,count,balance,fill)
  return result(after==count and 'verified'or 'requested',fill and('Total player target: '..target..'. Humans: '..humans..'. Bots: '..after..' (target '..count..').')or('Bot target: '..count..'. Current count: '..after..'.'))
 end
 local function team(c,p,row,teamId,teamObject,teamRow)
- need(teamObject,'The selected team is no longer available.')
+ need(teamRow,'The selected team is no longer available.')
  local vm=S.config(c)
  if S.kind(c)=='lobby'then
+  need(teamObject,'The selected lobby team is no longer available.')
   need(S.live(p.lobbyPlayer),'The player has left the lobby.')
   need(S.call(vm,'AddOrMovePlayerToTeamAsync',p.lobbyPlayer,teamObject),'The game rejected this team move.')
  else
-  need(not teamRow.isSpectator,'Move players to spectators from the custom lobby.')
+  if teamRow.isSpectator then return dofile(dir..'host_spectators.lua').move(c,p,row,true)end
   local ps=p.state;need(S.live(ps) and S.live(p.controller),'The player is no longer available.')
-  need(not row.isSpectator,'Move spectators back into a team from the custom lobby.')
+  if row.isSpectator then return dofile(dir..'host_spectators.lua').move(c,p,row,false,teamId)end
   local old=S.team(ps);need(old~=nil,'The current team is unknown.')
   if old==teamId then return result('verified',row.name..' is already on '..teamRow.name..'.')end
   -- Prefer the native setter; use the reflected team struct only when needed.
@@ -233,6 +234,19 @@ local function execute(c,state,action,target,value,reason,id)
   for _,p in ipairs(rows)do if p.id==target then row=p end end
   need(row and objects[target],'That player is no longer in this roster. Refresh before trying again.')
   if action=='kick'then return kick(c,objects[target],row,reason,value)end
+  if action=='spectate'then
+   need(not row.isBot and not row.isSpectator,'Choose a player who is currently playing.')
+   if S.kind(c)=='lobby'then
+    need(value=='','Unexpected lobby connection identity.')
+    local vm=S.config(c);local spec=S.get(vm,'Spectators')
+    need(S.live(spec)and S.has(vm,'AddOrMovePlayerToTeamAsync'),'The native Spectators group is unavailable.')
+    local ok,accepted=S.call(vm,'AddOrMovePlayerToTeamAsync',objects[target].lobbyPlayer,spec)
+    need(ok and accepted~=false,'The game rejected moving the player to Spectators.')
+    return requested('Move requested: '..row.name..' to Spectators. Checking the roster.')
+   end
+   need((S.connection(objects[target].state,objects[target].controller)or '')==value,'The player connection changed. Refresh before trying again.')
+   return dofile(dir..'host_spectators.lua').move(c,objects[target],row,true)
+  end
   if action=='team'then
    local number=tonumber(value);local group
    for _,t in ipairs(teams)do if t.id==number then group=t end end
@@ -262,7 +276,7 @@ function M.run(id,config)
   need(lines[5]==state.instance and lines[6]==code and lines[7]==current,'The game/lobby changed. Refresh before trying again.')
   local action,target,value,reason=lines[4],lines[8],lines[9],lines[10]
   if target=='-'then target=''end;if value=='-'then value=''end;if reason=='-'then reason=''end
-  need(#target<=512 and #value<=(action=='select'and 480 or action=='kick'and 80 or 16)and #reason<=480,'Host action fields exceed their bounds.')
+  need(#target<=512 and #value<=(action=='select'and 480 or (action=='kick'or action=='spectate')and 80 or 16)and #reason<=480,'Host action fields exceed their bounds.')
   local placeholder=result('rejected','This action was already attempted. Refresh status before trying again.')
   ledger[id]={body=body,expires=expires,reply=placeholder}
   rawset(_G,'SGLHostLastControlError',nil)

@@ -150,7 +150,7 @@ return function(native_context,read_kind)
         local ok,controls=pcall(function()
             local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
             local dir=assert(source:match('^(.*\\)'))
-            return dofile(dir..'host_state.lua').read(context,{activity=read_kind=='activity',xp=read_kind=='hostxp'or read_kind=='hostingxp'})
+            return dofile(dir..'host_state.lua').read(context,{layout=read_kind~='activity'and read_kind~='hostxp',activity=read_kind=='activity',xp=read_kind=='hostxp'or read_kind=='hostingxp'})
         end)
         if ok then data.controls=controls else diagnostics.hostControlsError=tostring(controls):sub(1,512) end
         return data

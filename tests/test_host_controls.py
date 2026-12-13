@@ -376,7 +376,7 @@ class HostControlTests(unittest.TestCase):
     def test_ffa_lobby_includes_its_native_team_as_a_return_destination(self):
         self.lua.execute("lobbyContext();lobbyVM.Teams=array({});lobbyVM.FFATeam=object('Team /Fixture.FFA',{TeamID={TeamID=7},Players=array({remoteLP,hostLP})})")
         s=self.snapshot()
-        self.assertEqual(next(t for t in s['teams']if t['id']==7)['name'],'FFA')
+        self.assertEqual(next(t for t in s['teams']if t['id']==7)['name'],'Game')
         self.assertEqual(len(s['players']),2)
         self.assertEqual(self.run_action('team','LobbyPlayer /Fixture.Remote','7')['status'],'requested')
 

@@ -79,20 +79,17 @@
                                             <TextBlock x:Name="HostBotPolicyStatus" Text="Fill with bots saves the total player target for future hosted matches." Foreground="#B9B7D6" TextWrapping="Wrap" MaxWidth="460" Margin="0,0,0,8"/>
                                         </StackPanel>
                                     </WrapPanel>
-                                    <DataGrid x:Name="HostPlayers" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" SelectionUnit="FullRow" MinHeight="110" MaxHeight="260" RowHeight="30" FontSize="14" HeadersVisibility="Column" GridLinesVisibility="None" Background="#171A32" RowBackground="#171A32" AlternatingRowBackground="#1D213B" Foreground="White" BorderBrush="#393653" SelectionChanged="HostPlayerSelected" AutomationProperties.Name="Current game players">
-                                        <DataGrid.Resources>
+                                    <WrapPanel x:Name="HostTeamTables" SizeChanged="HostRosterSizeChanged">
+                                        <WrapPanel.Resources>
                                             <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#252944"/><Setter Property="Foreground" Value="#B9B7D6"/><Setter Property="Padding" Value="8,6"/><Setter Property="BorderThickness" Value="0"/></Style>
                                             <Style TargetType="DataGridCell"><Setter Property="Padding" Value="8,4"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="White"/><Setter Property="VerticalContentAlignment" Value="Center"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#484367"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers></Style>
-                                        </DataGrid.Resources>
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="Player" Binding="{Binding Name}" Width="*"/>
-                                            <DataGridTextColumn Header="Team" Binding="{Binding TeamName}" Width="160"/>
-                                            <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="90"/>
-                                        </DataGrid.Columns>
-                                    </DataGrid>
+                                        </WrapPanel.Resources>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="HostPlayerSelection" Text="Select a player" Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     <WrapPanel Margin="0,10,0,0">
                                         <ComboBox x:Name="HostPlayerTeam" Width="150" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="HostTeamSelected" Margin="0,0,8,6" IsEnabled="False" AutomationProperties.Name="Selected player's destination team"/>
                                         <Button x:Name="HostMovePlayerButton" Content="Move to team" Click="HostMovePlayer" IsEnabled="False"/>
+                                        <Button x:Name="HostSpectatePlayerButton" Content="Move to Spectators" Click="HostSpectatePlayer" IsEnabled="False"/>
                                         <Button x:Name="HostKickPlayerButton" Content="Kick" Click="HostKickPlayer" IsEnabled="False"/>
                                         <Button x:Name="HostBanPlayerButton" Content="Ban" Click="HostBanPlayer" IsEnabled="False" ToolTip="Requires a reliably identified player account. Bans are local and enforced while SGL is running."/>
                                     </WrapPanel>

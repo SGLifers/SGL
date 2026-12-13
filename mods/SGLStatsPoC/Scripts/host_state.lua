@@ -132,8 +132,18 @@ function M.widgets(c,force)
  end
  return cache
 end
+function M.layout(c,refresh)
+ if M.kind(c)=='lobby'then
+  local _,cfg=M.config(c);local value=M.get(M.get(M.get(M.get(cfg,'GameConfig'),'GameModeInfo'),'GameOptions'),'bIsFreeForAll')
+  local result={names={}};if type(value)=='boolean'then result.isFreeForAll=value end;return result
+ end
+ local path=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\');local dir=assert(path:match('^(.*\\)'))
+ local ok,value=pcall(function()return dofile(dir..'host_layout.lua').read(c,refresh)end)
+ return ok and value or {names={}}
+end
 function M.roster(c)
  local vm=M.get(c.subsystem,'GameLobbyVM')
+ local layout=M.layout(c,false);local freeForAll=layout.isFreeForAll
  local teams,teamObjects,players,objects={},{},{},{}
  local seen={}
  local function addTeam(t,spectator,fallback)
@@ -143,17 +153,20 @@ function M.roster(c)
   local name=M.text(M.get(t,'TeamName'),120)
   if #name==0 then name=M.text(M.get(t,'DisplayName'),120)end
   if #name==0 then name=fallback or (spectator and 'Spectators' or ('Team '..tostring(id)))end
+  if not spectator and layout.names[id]then name=layout.names[id]end
   teams[#teams+1]={id=id,name=name,isSpectator=spectator};teamObjects[id]=t
  end
- for _,t in ipairs(M.array(M.get(vm,'Teams'),24))do addTeam(t,false)end
- local spec=M.get(vm,'Spectators');addTeam(spec,true)
+ if freeForAll~=true then for _,t in ipairs(M.array(M.get(vm,'Teams'),24))do addTeam(t,false)end end
+ local spec=M.get(vm,'Spectators')
  local ffa=M.get(vm,'FFATeam')
- if M.live(ffa)then local id=M.team(ffa);if id and not seen[id]then addTeam(ffa,false,'FFA')end end
+ -- Some lobby models use the same placeholder team ID for the Game and
+ -- Spectators containers. Keep their player membership distinct by object.
+ if freeForAll==true and M.live(ffa)and M.team(ffa)==M.team(spec)then addTeam(ffa,false,'Game')else addTeam(spec,true)end
+ if freeForAll~=true then for id,name in pairs(layout.names)do if not seen[id]then seen[id]=true;teams[#teams+1]={id=id,name=name,isSpectator=false}end end end
+ if M.live(ffa)and (freeForAll==true or M.kind(c)=='lobby'and freeForAll==nil)then local id=M.team(ffa);if id and not seen[id]then addTeam(ffa,false,'Game')end end
  if M.kind(c)=='lobby' then
   -- The lobby keeps both its team rows and an FFA mirror populated. Only the
   -- native selected mode's active view owns the displayed team assignment.
-  local _,cfg=M.config(c)
-  local freeForAll=M.get(M.get(M.get(M.get(cfg,'GameConfig'),'GameModeInfo'),'GameOptions'),'bIsFreeForAll')
   local all={}
   for id,t in pairs(teamObjects)do
    if same(t,spec)or freeForAll==nil or (freeForAll==true and same(t,ffa))or (freeForAll==false and not same(t,ffa))then
@@ -164,6 +177,10 @@ function M.roster(c)
    local id=M.team(ffa);local present=false
    for _,group in ipairs(all)do if same(group.object,ffa)then present=true end end
    if id and not present and freeForAll~=false then all[#all+1]={id=id,object=ffa}end
+  end
+  if M.live(spec)then
+   local present=false;for _,group in ipairs(all)do if same(group.object,spec)then present=true end end
+   if not present and M.team(spec)then all[#all+1]={id=M.team(spec),object=spec}end
   end
   for _,group in ipairs(all)do
    for _,p in ipairs(M.array(M.get(group.object,'Players'),64))do
@@ -191,7 +208,11 @@ function M.roster(c)
      local localPC=M.get(c.player,'PlayerController')
      localHost=localHost==true or same(pc,localPC) or same(ps,M.get(localPC,'PlayerState'))
      local bot=M.get(ps,'bIsABot');bot=bot==true or bot==1
-     local spectator=M.get(ps,'bIsSpectator');spectator=spectator==true or spectator==1 or (M.team(spec)==team)
+     local spectator=M.get(ps,'bIsSpectator');local only=M.get(ps,'bOnlySpectator')
+     spectator=spectator==true or spectator==1 or only==true or only==1
+     if not seen[team]and not spectator then
+      seen[team]=true;teams[#teams+1]={id=team,name=layout.names[team]or('Team '..team),isSpectator=false}
+     end
      objects[id]={state=ps,controller=pc};players[#players+1]={id=id,name=name,teamId=team,isBot=bot,isHost=localHost==true,isSpectator=spectator,
       connectionId=not bot and not localHost and M.connection(ps,pc)or nil}
     end
@@ -216,7 +237,13 @@ function M.read(c,options)
  end
  local last=rawget(_G,'SGLHostLastControlError');if type(last)=='string'then result.message=last:sub(1,256)end
  if kind=='unavailable'then result.message='Host controls are available only in your own lobby.';return result end
+ local layout=M.layout(c,options.layout);result.isFreeForAll=layout.isFreeForAll
  local teams,players,_,objects=M.roster(c);result.players=json.array(players);result.teams=json.array(teams)
+ local specOk,spec=pcall(dofile,dir..'host_spectators.lua')
+ for _,row in ipairs(players)do
+  if kind=='lobby'then local lobbyVM=M.config(c);row.canSpectate=not row.isSpectator and M.live(M.get(lobbyVM,'Spectators'))and M.has(lobbyVM,'AddOrMovePlayerToTeamAsync');row.canPlay=M.has(lobbyVM,'AddOrMovePlayerToTeamAsync')
+  elseif specOk then local ok,a,b=pcall(spec.available,c,objects[row.id],row);if ok then row.canSpectate=a;row.canPlay=b end end
+ end
  result.moderationProtocol=1
  if options.activity then
   local activityOk,activity=pcall(dofile,dir..'host_activity.lua')
@@ -270,6 +297,7 @@ function M.read(c,options)
   end
  end
  if canKick then result.actions[#result.actions+1]='kick'end
+ for _,row in ipairs(players)do if row.canSpectate then result.actions[#result.actions+1]='spectate';break end end
  if #teams>0 then result.actions[#result.actions+1]='team'end
  return result
 end

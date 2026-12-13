@@ -76,21 +76,23 @@ static class HostingDesktopChecks
             [new("alice","Alice",0,false,false,false),new("host","Host",1,false,true,false),new("bot","Bot",1,true,false,false)],
             [new(0,"Alpha",false),new(1,"Bravo",false),new(255,"Spectators",true)],
             ["restart","end","bots","team","kick"],""){BotFillSupported=true,BotSettingsSupported=true};
-        var roster=Control<DataGrid>(w,"HostPlayers");
+        HostPlayer Player(object row)=>(HostPlayer)row.GetType().GetProperty("Player")!.GetValue(row)!;
+        DataGrid Roster(string id)=>Get<List<DataGrid>>(w,"hostRosterTables").Single(g=>g.Items.Cast<object>().Any(row=>Player(row).Id==id));
+        void Select(string id){var grid=Roster(id);grid.SelectedItem=grid.Items.Cast<object>().Single(row=>Player(row).Id==id);}
         var team=Control<ComboBox>(w,"HostPlayerTeam");
         Set(w,"hostControlGame",game);Call(w,"ApplyHostControls",state);
-        Check(roster.Items.Count==3 && team.Items.Count==2,"Native roster/teams are missing, or match spectators were offered");
+        Check(Get<List<DataGrid>>(w,"hostRosterTables").Count==3 && team.Items.Count==2,"Native roster/teams are missing, or match spectators were offered");
         Check(Control<Button>(w,"HostEndMatchButton").IsEnabled && !Control<Button>(w,"HostStartMatchButton").IsEnabled,"Game actions ignored their native phase");
-        roster.SelectedIndex=0;
+        Select("alice");
         Check(Control<Button>(w,"HostKickPlayerButton").IsEnabled && !Control<Button>(w,"HostBanPlayerButton").IsEnabled,"Unresolved identity was allowed to create a ban");
         team.SelectedValue=1;
         Call(w,"ApplyHostControls",state with {Players=state.Players.Reverse().ToArray()});
-        Check(roster.SelectedIndex==2 && (int)team.SelectedValue==1,"Roster refresh retargeted the selected player or destination");
+        Check(Player(Get<object>(w,"hostSelectedPlayer")).Id=="alice" && (int)team.SelectedValue==1,"Roster refresh retargeted the selected player or destination");
         Call(w,"ApplyHostControls",state with {Players=state.Players.Where(p=>p.Id!="alice").ToArray()});
-        Check(roster.SelectedItem==null && !Control<Button>(w,"HostKickPlayerButton").IsEnabled,"Departed player selection retargeted another player");
-        Call(w,"ApplyHostControls",state);roster.SelectedIndex=1;
+        Check(Get<object?>(w,"hostSelectedPlayer")==null && !Control<Button>(w,"HostKickPlayerButton").IsEnabled,"Departed player selection retargeted another player");
+        Call(w,"ApplyHostControls",state);Select("host");
         Check(!Control<Button>(w,"HostKickPlayerButton").IsEnabled,"Local host could be kicked");
-        roster.SelectedIndex=2;Check(!Control<Button>(w,"HostKickPlayerButton").IsEnabled,"Bot was offered a human kick");
+        Select("bot");Check(!Control<Button>(w,"HostKickPlayerButton").IsEnabled,"Bot was offered a human kick");
         var botTarget=Control<TextBox>(w,"HostBotTarget");botTarget.Text="65";
         Check(!Control<Button>(w,"HostBotsApplyButton").IsEnabled,"Oversized bot target was enabled");botTarget.Text="4";
         Check(Control<Button>(w,"HostBotsApplyButton").IsEnabled,"Valid bot target was disabled");
@@ -117,7 +119,7 @@ static class HostingDesktopChecks
             ((g,s,a,t,v,r,c)=>{kickRequests++;return Task.FromResult(new HostControlResult("requested","Checking the roster"));}));
         async Task KickAlice()=>await (Task)Call(w,"RunHostControl","kick","alice","","")!;
         var status=Control<TextBlock>(w,"HostControlStatus");
-        await KickAlice();roster.SelectedIndex=0;
+        await KickAlice();Select("alice");
         Check(!Control<Button>(w,"HostKickPlayerButton").IsEnabled,"Kick enabled before removal verification");
         await KickAlice();Check(kickRequests==1,"Pending removal sent a second kick");
         Call(w,"ApplyHostControls",state);
@@ -169,7 +171,7 @@ static class HostingDesktopChecks
         accounts.Observe(Connection(returning.ConnectionId));
         accounts.Observe("[2026.12.11-06.00.13:831][576]LogNet: Login request: ?Name=Alice?InputMethod=MouseAndKeyboard userId: Epic:23 (EAS=[] EOS=["+account+"]) platform: None");
         Call(w,"ApplyHostControls",bannedState);
-        Check((string?)roster.Items[1].GetType().GetProperty("Name")!.GetValue(roster.Items[1])=="Alice","Exact account name was not displayed for Player N");
+        Check((string?)Roster(returning.Id).Items.Cast<object>().Single(row=>Player(row).Id==returning.Id).GetType().GetProperty("Name")!.GetValue(Roster(returning.Id).Items.Cast<object>().Single(row=>Player(row).Id==returning.Id))=="Alice","Exact account name was not displayed for Player N");
         await (Task)Call(w,"EnforceHostBans")!;await (Task)Call(w,"EnforceHostBans")!;
         Check(bansSent==1,"Ban was not enforced or was retried while verification was pending");
         returning=returning with {ConnectionId="IpConnection_124"};accounts.Observe(Connection(returning.ConnectionId));
@@ -187,12 +189,12 @@ static class HostingDesktopChecks
         Set(w,"hostControlTransport",null);
         var lobby=state with {Phase="lobby",State="",Actions=["start","visibility","team","kick"]};
         Call(w,"ApplyHostControls",lobby);
-        Check(team.Items.Count==3 && Control<Button>(w,"HostStartMatchButton").IsEnabled && !Control<Button>(w,"HostEndMatchButton").IsEnabled,"Lobby-only team/visibility/start capabilities were lost");
+        Check(team.Items.Count==2 && Control<Button>(w,"HostStartMatchButton").IsEnabled && !Control<Button>(w,"HostEndMatchButton").IsEnabled,"Lobby-only team/visibility/start capabilities were lost");
         var visibility=Control<ComboBox>(w,"HostVisibility");visibility.SelectedValue="2";Call(w,"ApplyHostControls",lobby);
         Check((string)visibility.SelectedValue=="2","Polling discarded an unapplied visibility choice");
         Call(w,"ApplyHostControls",lobby with {Code="NEW123"});
         Check((string)visibility.SelectedValue=="1","An old lobby's unapplied policy crossed into another lobby");
-        Call(w,"ApplyHostControls",state);roster.SelectedIndex=0;
+        Call(w,"ApplyHostControls",state);Select("alice");
     }
     static void CheckEventReadPolicy(MainWindow w)
     {
@@ -208,6 +210,27 @@ static class HostingDesktopChecks
         foreach(string phase in new[]{"Experience.Name.PreGame","Experience.Name.PostGame"})
         {Set(w,"hostControlState",state with {Experience=phase});Check((bool)Call(w,"HostingNeedsMemoryRead")!,"Pregame/postgame polling was suppressed");}
         Set(w,"hostControlState",state);Set(w,"hostingMemoryRefreshRequested",true);
+    }
+    static void CheckTeamTables(MainWindow w)
+    {
+        var state=new HostControlState("match","roster-instance","roster-state","ABC123",1,0,
+            [new("a","Alice",0,false,false,false){CanSpectate=true},new("b","Bob",1,false,false,false),new("s","Watching",254,false,false,true){CanPlay=true}],
+            [new(0,"Red",false),new(1,"Blue",false),new(2,"Green",false),new(254,"Spectators",true)],["team","spectate"],""){IsFreeForAll=false};
+        Call(w,"ApplyHostControls",state);
+        var tables=Get<List<DataGrid>>(w,"hostRosterTables");
+        Check(tables.Count==4 && tables[2].Items.Count==0 && tables[^1].Items.Count==1,"Team tables lost empty teams or spectators");
+        tables[0].SelectedIndex=0;
+        Check(Control<Button>(w,"HostSpectatePlayerButton").IsEnabled,"A supported player was not offered Move to Spectators");
+        tables[1].SelectedIndex=0;
+        Check(tables[0].SelectedItem==null,"Multiple team tables retained different selected players");
+        Call(w,"ApplyHostControls",state with {Players=[state.Players[0],state.Players[1] with {TeamId=2},state.Players[2]]});
+        Check(Get<List<DataGrid>>(w,"hostRosterTables")[2].SelectedItem!=null && Control<TextBlock>(w,"HostPlayerSelection").Text.Contains("Bob"),"Selection did not follow the same player to another team");
+        Call(w,"ApplyHostControls",state with {IsFreeForAll=true});
+        tables=Get<List<DataGrid>>(w,"hostRosterTables");
+        Check(tables.Count==2 && tables[0].Items.Count==2 && tables[1].Items.Count==1,"FFA did not collapse active players into one Game table");
+        Call(w,"ApplyHostControls",state with {Teams=Enumerable.Range(0,24).Select(i=>new HostTeam(i,"Squad "+i,false)).Append(new(254,"Spectators",true)).ToArray()});
+        Check(Get<List<DataGrid>>(w,"hostRosterTables").Count==25,"Arena Royale squad tables were collapsed");
+        Call(w,"ApplyHostControls",state);
     }
     static async Task CheckHostingBotSettings(MainWindow w)
     {
@@ -482,6 +505,7 @@ static class HostingDesktopChecks
         await CheckHostingBotSettings(w);
         await CheckAutomaticKicks(w);
         CheckEventReadPolicy(w);
+        CheckTeamTables(w);
         Call(w, "RenderHostingRotation");
         var rootElement = (FrameworkElement)w.Content; w.Content = null;
         var render = new Border { Child = rootElement, Background = (Brush)new BrushConverter().ConvertFromString("#10152B")! }; System.Windows.Documents.TextElement.SetForeground(render, Brushes.White); System.Windows.Documents.TextElement.SetFontFamily(render, new FontFamily("Segoe UI")); System.Windows.Documents.TextElement.SetFontSize(render, 14);
@@ -490,7 +514,7 @@ static class HostingDesktopChecks
         var hostingScroll=(ScrollViewer)Control<TabItem>(w,"HostingTab").Content;
         hostingScroll.ScrollToVerticalOffset(520);render.UpdateLayout();await Dispatcher.Yield(DispatcherPriority.Background);render.UpdateLayout();
         bitmap=new RenderTargetBitmap(1350,900,96,96,PixelFormats.Pbgra32);bitmap.Render(render);png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using(var file=File.Create("artifacts/sgl-host-controls.png"))png.Save(file);
-        Check(Control<DataGrid>(w,"HostPlayers").Columns[0].ActualWidth>300,"Player roster failed to fill the available width");
+        Check(Get<List<DataGrid>>(w,"hostRosterTables")[0].Columns[0].ActualWidth>300,"Player roster failed to fill the available width");
         hostingScroll.ScrollToVerticalOffset(0);render.UpdateLayout();
         render.Measure(new Size(1000, 700)); render.Arrange(new Rect(0, 0, 1000, 700)); render.UpdateLayout();
         Check(code.ActualWidth == 160 && lobbyName.ActualWidth > 350 && lobbyName.ActualWidth + code.ActualWidth < 850, "Lobby inputs exceed narrow workspace or the code box stretches");

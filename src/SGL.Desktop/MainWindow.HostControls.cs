@@ -47,7 +47,7 @@ public partial class MainWindow
     }
     void ApplyHostControls(HostControlState? snapshot)
     {
-        if(HostPlayers==null)return;
+        if(HostTeamTables==null)return;
         snapshot??=HostControlState.Unavailable();
         bool changed=HostContextKey(snapshot)!=HostContextKey(hostControlState);
         if(changed){hostVisibilityDirty=false;hostBanAttempts.Clear();}
@@ -57,16 +57,18 @@ public partial class MainWindow
             try {hostAccountResolver.Refresh(StatisticsLogPath.Text,hostControlGame);}
             catch(Exception e)when(e is IOException or UnauthorizedAccessException or System.Text.DecoderFallbackException or System.Text.RegularExpressions.RegexMatchTimeoutException){ }
         }
-        string? selected=(HostPlayers.SelectedItem as HostPlayerRow)?.Player.Id;
+        var selected=hostSelectedPlayer?.Player;
         int? team=HostPlayerTeam.SelectedValue is int value?value:null;
         renderingHostControls=true;
         try
         {
-            var players=snapshot.Players.Select(p=>new HostPlayerRow(p,snapshot.Teams.FirstOrDefault(t=>t.Id==p.TeamId)?.Name??"Team "+p.TeamId,hostAccountResolver.Resolve(p,snapshot.Players),hostAccountResolver.DisplayName(p,snapshot.Players))).ToArray();
-            HostPlayers.ItemsSource=players;HostPlayers.SelectedItem=players.FirstOrDefault(p=>p.Player.Id==selected);
-            var teams=snapshot.Teams.Where(t=>snapshot.Phase=="lobby" || !t.IsSpectator).ToArray();
+            var players=snapshot.Players.Select(p=>new HostPlayerRow(p,p.IsSpectator?"Spectators":snapshot.IsFreeForAll==true?"Game":snapshot.Teams.FirstOrDefault(t=>t.Id==p.TeamId)?.Name??"Team "+p.TeamId,hostAccountResolver.Resolve(p,snapshot.Players),hostAccountResolver.DisplayName(p,snapshot.Players))).ToArray();
+            hostRosterRows=players;hostSelectedPlayer=players.FirstOrDefault(p=>p.Player.Id==selected?.Id && p.Player.ConnectionId==selected.ConnectionId);
+            RenderHostRoster(snapshot);
+            var teams=snapshot.Teams.Where(t=>!t.IsSpectator).ToArray();
+            if(snapshot.IsFreeForAll==true)teams=teams.Take(1).Select(t=>t with {Name="Game"}).ToArray();
             HostPlayerTeam.ItemsSource=teams;
-            HostPlayerTeam.SelectedValue=teams.Any(t=>t.Id==team)?team:(HostPlayers.SelectedItem as HostPlayerRow)?.Player.TeamId;
+            HostPlayerTeam.SelectedValue=teams.Any(t=>t.Id==team)?team:hostSelectedPlayer?.Player.TeamId;
             if(!hostVisibilityDirty || (string?)HostVisibility.SelectedValue==snapshot.Visibility.ToString(CultureInfo.InvariantCulture))
             {
                 HostVisibility.SelectedValue=snapshot.Visibility is 1 or 2?snapshot.Visibility.ToString(CultureInfo.InvariantCulture):null;
@@ -103,7 +105,7 @@ public partial class MainWindow
     }
     void RefreshHostControlButtons()
     {
-        if(!hostingReady || HostPlayers==null || HostBanList==null || HostStartMatchButton==null)return;
+        if(!hostingReady || HostTeamTables==null || HostBanList==null || HostStartMatchButton==null)return;
         bool ready=!hostControlBusy && hostingRotationRun==null && hostControlGame!=null && (hostControlState.Phase is "lobby" or "match");
         HostStartMatchButton.IsEnabled=ready && hostControlState.Allows("start");
         HostRestartMatchButton.IsEnabled=ready && hostControlState.Allows("restart");
@@ -114,9 +116,10 @@ public partial class MainWindow
         HostBotsDefaultsButton.IsEnabled=!hostControlBusy && hostingRotationRun==null && hostingBotPreferencePresent;
         HostBotsApplyButton.IsEnabled=HostBotTarget.IsEnabled && int.TryParse(HostBotTarget.Text,NumberStyles.None,CultureInfo.InvariantCulture,out int count)&&count is >=0 and <=64;
         HostBotsOffButton.IsEnabled=HostBotTarget.IsEnabled && (hostControlState.BotCount>0 || rememberedHostingBots?.TotalPlayers>0);
-        var selected=HostPlayers.SelectedItem as HostPlayerRow;
-        HostPlayerTeam.IsEnabled=ready && selected!=null && hostControlState.Allows("team");
-        HostMovePlayerButton.IsEnabled=HostPlayerTeam.IsEnabled && HostPlayerTeam.SelectedValue is int team && team!=selected!.Player.TeamId;
+        var selected=hostSelectedPlayer;
+        HostPlayerTeam.IsEnabled=ready && selected!=null && hostControlState.Allows("team") && (!selected.Player.IsSpectator || hostControlState.Phase=="lobby" || selected.Player.CanPlay);
+        HostSpectatePlayerButton.IsEnabled=ready && !hostControlState.Postgame && selected is {Player.IsBot:false,Player.IsSpectator:false,Player.CanSpectate:true} && hostControlState.Allows("spectate");
+        HostMovePlayerButton.IsEnabled=HostPlayerTeam.IsEnabled && HostPlayerTeam.SelectedValue is int team && (team!=selected!.Player.TeamId || selected.Player.IsSpectator);
         HostKickPlayerButton.IsEnabled=ready && hostKickPending==null && selected is {Player.IsBot:false,Player.IsHost:false} && hostControlState.Allows("kick");
         HostBanPlayerButton.IsEnabled=HostKickPlayerButton.IsEnabled && selected?.AccountId!=null && hostBanIssue==null;
         HostUnbanButton.IsEnabled=!hostControlBusy && HostBanList.SelectedItem is HostBan;
@@ -124,9 +127,17 @@ public partial class MainWindow
     }
     void HostPlayerSelected(object sender,SelectionChangedEventArgs e)
     {
-        if(renderingHostControls)return;
-        if(HostPlayerReason!=null)HostPlayerReason.Clear();
-        if(HostPlayers.SelectedItem is HostPlayerRow p)HostPlayerTeam.SelectedValue=p.Player.TeamId;
+        if(renderingHostControls || sender is not DataGrid grid)return;
+        renderingHostControls=true;
+        try
+        {
+            hostSelectedPlayer=grid.SelectedItem as HostPlayerRow;
+            foreach(var other in hostRosterTables)if(other!=grid)other.SelectedItem=null;
+            HostPlayerReason.Clear();
+            if(hostSelectedPlayer is {} p)HostPlayerTeam.SelectedValue=p.Player.TeamId;
+            RenderHostSelection();
+        }
+        finally {renderingHostControls=false;}
         RefreshHostControlButtons();
     }
     void HostTeamSelected(object sender,SelectionChangedEventArgs e){if(!renderingHostControls)RefreshHostControlButtons();}
@@ -149,16 +160,18 @@ public partial class MainWindow
     {if(int.TryParse(HostBotTarget.Text,NumberStyles.None,CultureInfo.InvariantCulture,out int count)&&count is >=0 and <=64)await ApplyHostingBots(new(count,HostBotAutoBalance.IsChecked==true),true);}
     async void HostDisableBots(object sender,RoutedEventArgs e)=>await ApplyHostingBots(new(0,HostBotAutoBalance.IsChecked==true),true);
     async void HostMovePlayer(object sender,RoutedEventArgs e)
-    {if(HostPlayers.SelectedItem is HostPlayerRow p && HostPlayerTeam.SelectedValue is int team)await RunHostControl("team",p.Player.Id,team.ToString(CultureInfo.InvariantCulture));}
+    {if(hostSelectedPlayer is HostPlayerRow p && HostPlayerTeam.SelectedValue is int team)await RunHostControl("team",p.Player.Id,team.ToString(CultureInfo.InvariantCulture));}
+    async void HostSpectatePlayer(object sender,RoutedEventArgs e)
+    {if(hostSelectedPlayer is {} p && HostSpectatePlayerButton.IsEnabled)await RunHostControl("spectate",p.Player.Id);}
     async void HostKickPlayer(object sender,RoutedEventArgs e)
     {
-        if(HostPlayers.SelectedItem is not HostPlayerRow p)return;
+        if(hostSelectedPlayer is not HostPlayerRow p)return;
         if(MessageBox.Show(this,"Remove "+p.Name+" from this lobby?","Kick player",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
             await RunHostControl("kick",p.Player.Id,reason:HostPlayerReason.Text);
     }
     async void HostBanPlayer(object sender,RoutedEventArgs e)
     {
-        if(HostPlayers.SelectedItem is not HostPlayerRow p || p.AccountId==null || p.Player.IsBot || p.Player.IsHost)return;
+        if(hostSelectedPlayer is not HostPlayerRow p || p.AccountId==null || p.Player.IsBot || p.Player.IsHost)return;
         if(MessageBox.Show(this,"Ban "+p.Name+" from your hosted games? This local ban is enforced while SGL is running.","Ban player",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         try
         {
@@ -202,7 +215,7 @@ public partial class MainWindow
                 if(action=="kick" && result.Status is "requested" or "unconfirmed")
                 {
                     var player=state.Players.First(p=>p.Id==target);
-                    string name=(HostPlayers.ItemsSource as HostPlayerRow[])?.FirstOrDefault(p=>p.Player.Id==target)?.Name??player.Name;
+                    string name=hostRosterRows.FirstOrDefault(p=>p.Player.Id==target)?.Name??player.Name;
                     hostKickPending=new(HostContextKey(state),target,player.ConnectionId,name,hostControlClock().AddSeconds(8));
                     if(result.Status=="requested")HostControlStatus.Text="Removal requested for "+name+". Checking the roster…";
                 }
@@ -245,7 +258,7 @@ public partial class MainWindow
     async Task EnforceHostBans()
     {
         if(hostControlBusy || hostKickPending!=null || !hostControlState.Allows("kick") || hostControlGame==null || hostBans.Length==0 || hostBanIssue!=null)return;
-        var rows=HostPlayers.ItemsSource as HostPlayerRow[]??[];
+        var rows=hostRosterRows;
         foreach(var row in rows)
         {
             string key=HostBanAttemptKey(row.Player);
