@@ -21,5 +21,14 @@ static class HostingRosterChecks
         check(wire.Contains("\na\nIpConnection_123\n"),"Spectator request was not bound to the exact player connection");
         bool rejected=false;try{capable.Command(new string('a',32),1,"spectate","a","IpConnection_999");}catch(InvalidDataException){rejected=true;}
         check(rejected,"Spectator transition accepted another player's connection");
+        var humans=new[]{new HostPlayer("h","Host",0,false,true,false),new HostPlayer("g","Guest",1,false,false,false)};
+        var bots=Enumerable.Range(0,6).Select(i=>new HostPlayer("b"+i,"Bot",i<4?0:1,true,false,false)).ToArray();
+        var uneven=state with {Teams=[new(0,"Alpha",false),new(1,"Bravo",false)],Players=[..humans,..bots],BotCount=6};
+        var policy=new HostingBotSettings(8,true);
+        check(policy.NeedsCorrection(uneven),"Five versus three was considered balanced just because the total was eight");
+        check(!policy.NeedsCorrection(uneven with {Players=[..humans,..bots.Select((b,i)=>b with {TeamId=i%2})]}),"A balanced four versus four requested needless corrections");
+        check(!policy.NeedsCorrection(uneven with {IsFreeForAll=true}),"FFA was offered a team correction");
+        var stacked=uneven with {Players=[..Enumerable.Range(0,5).Select(i=>new HostPlayer("h"+i,"Human",0,false,i==0,false)),..bots.Take(3).Select(b=>b with {TeamId=1})],BotCount=3};
+        check(!policy.NeedsCorrection(stacked),"Human-only stacking caused endless attempts to move humans or add extra bots");
     }
 }

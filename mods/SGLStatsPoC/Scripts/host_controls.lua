@@ -12,6 +12,7 @@ local function context()
 end
 local function same(a,b)return S.valid(a)and S.valid(b)and a:GetAddress()==b:GetAddress()end
 local function requested(message)return result('requested',message)end
+local function accepted(o,method,...)local ok,value=S.call(o,method,...);return ok and value~=false end
 local function set(o,key,value)
  need(S.live(o),'Native object is no longer available.')
  o[key]=value
@@ -58,6 +59,7 @@ local function kick(c,p,row,reason,expectedConnection)
  end
  return requested('Removal requested for '..row.name..'. Checking the roster…')
 end
+local team
 local function bots(c,count,balance,fill)
  need(count and count%1==0 and count>=0 and count<=64,'Choose between 0 and 64 bots.')
  local target=count;local humans=0
@@ -120,11 +122,15 @@ local function bots(c,count,balance,fill)
  if balance and count>0 then
   local ok,accepted=S.call(component,'RebalanceBots');need(ok and accepted~=false,'Bot settings changed, but the game did not confirm rebalancing. No retry was sent.')
  end
+ local balanced,balanceMessage=true,''
+ if balance and count>0 then balanced,balanceMessage=dofile(dir..'host_bot_balance.lua').run(c,component,team)end
  S.call(c.state,'ForceNetUpdate')
  local after=#S.array(S.get(component,'SpawnedBotList'),64)
- return result(after==count and 'verified'or 'requested',fill and('Total player target: '..target..'. Humans: '..humans..'. Bots: '..after..' (target '..count..').')or('Bot target: '..count..'. Current count: '..after..'.'))
+ local message=fill and('Total player target: '..target..'. Humans: '..humans..'. Bots: '..after..' (target '..count..').')or('Bot target: '..count..'. Current count: '..after..'.')
+ if #balanceMessage>0 then message=message..' '..balanceMessage end
+ return result(after==count and balanced and 'verified'or 'requested',message)
 end
-local function team(c,p,row,teamId,teamObject,teamRow)
+team=function(c,p,row,teamId,teamObject,teamRow,preserveLife)
  need(teamRow,'The selected team is no longer available.')
  local vm=S.config(c)
  if S.kind(c)=='lobby'then
@@ -146,11 +152,15 @@ local function team(c,p,row,teamId,teamObject,teamRow)
   need(S.team(ps)==teamId,'The game did not change the player team.')
   S.call(ps,'OnRep_TeamID',{TeamID=old});S.call(ps,'ForceNetUpdate')
   local pawn=S.get(ps,'PawnPrivate')
-  if S.live(pawn)then
-   need(S.call(p.controller,'UnPossess'),'The controller could not release its old pawn.')
-   need(S.call(pawn,'K2_DestroyActor'),'The old team pawn could not be removed.')
+  if preserveLife then
+   local alive,yes=S.call(pawn,'IsAlive')
+   if not S.live(pawn)or not alive or yes~=true then return requested('Bot team changed; its current life was preserved.')end
   end
-  need(S.call(c.mode,'RestartPlayer',p.controller),'Team changed, but the game did not accept the respawn request.')
+  if S.live(pawn)then
+   need(accepted(p.controller,'UnPossess'),'The controller could not release its old pawn.')
+   need(accepted(pawn,'K2_DestroyActor'),'The old team pawn could not be removed.')
+  end
+  need(accepted(c.mode,'RestartPlayer',p.controller),'Team changed, but the game did not accept the respawn request.')
  end
  return requested('Move requested: '..row.name..' to '..teamRow.name..'. Refresh the roster to confirm.')
 end

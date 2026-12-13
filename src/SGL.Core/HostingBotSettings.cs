@@ -15,4 +15,14 @@ public sealed record HostingBotSettings(int TotalPlayers,bool AutoRebalance)
         return new(count,balance);
     }
     public JsonObject ToJson()=>new(){["totalPlayers"]=TotalPlayers,["autoRebalance"]=AutoRebalance};
+    public bool NeedsCorrection(HostControlState state)
+    {
+        var active=state.Players.Where(p=>!p.IsSpectator).ToArray();
+        int bots=TotalPlayers==0?0:Math.Max(0,TotalPlayers-active.Count(p=>!p.IsBot));
+        if(state.BotCount!=bots || active.Count(p=>p.IsBot)!=bots)return true;
+        if(!AutoRebalance || state.IsFreeForAll!=false)return false;
+        var teams=state.Teams.Where(t=>!t.IsSpectator).ToArray();if(teams.Length<2)return false;
+        int low=teams.Min(t=>active.Count(p=>p.TeamId==t.Id));
+        return teams.Any(t=>active.Count(p=>p.TeamId==t.Id)>low+1 && active.Any(p=>p.TeamId==t.Id && p.IsBot));
+    }
 }

@@ -42,6 +42,8 @@ static class HostControlChecks
         check(HostControlState.Parse(initialBots) is {BotSettingsSupported:true,BotAutoRebalance:false},"Native false balance setting was discarded");
         initialBots["botFillProtocol"]=1;
         check(HostControlState.Parse(initialBots).BotFillSupported,"Native total-population capability was lost");
+        initialBots["botTeamBalanceProtocol"]=1;
+        check(HostControlState.Parse(initialBots).BotTeamBalanceSupported,"Verified native bot-team balance capability was lost");
         json["players"]!.AsArray().Add(json["players"]![0]!.DeepClone());
         check(HostControlState.Parse(json).Phase=="unavailable","Duplicate native targets were accepted");
         var resolver=new HostingAccountResolver();string account=new('a',32);

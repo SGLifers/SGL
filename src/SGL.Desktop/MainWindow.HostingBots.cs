@@ -10,6 +10,9 @@ public partial class MainWindow
     HostingBotSettings? rememberedHostingBots;
     bool hostingBotPreferencePresent;
     string hostingBotAttemptContext="";
+    readonly HashSet<string> hostingBotAttemptSnapshots=new(StringComparer.Ordinal);
+    DateTimeOffset hostingBotCorrectionUntil;
+    int hostingBotCorrections;
 
     void InitializeHostingBotSettings()
     {
@@ -51,10 +54,16 @@ public partial class MainWindow
         if(hostControlBusy || hostingRotationRun!=null || !state.Allows("bots") || state.Postgame)return;
         if(!state.BotFillSupported || !state.BotSettingsSupported)
         {HostBotPolicyStatus.Text="Restart Splitgate after the collector update to use total-player bot targets.";return;}
+        if(settings.AutoRebalance && settings.TotalPlayers>0 && !state.BotTeamBalanceSupported)
+        {HostBotPolicyStatus.Text="Restart Splitgate after the collector update to use verified bot team balancing.";return;}
         string context=HostContextKey(state);
+        string population=HostingBotPopulationKey(state);
+        if(remember || hostingBotAttemptContext!=population)
+        {hostingBotAttemptSnapshots.Clear();hostingBotCorrections=2;hostingBotCorrectionUntil=hostControlClock().AddSeconds(10);}
+        hostingBotAttemptSnapshots.Add(HostingBotSnapshotKey(state));
         // Pregame has its own temporary spawner/options. A manual choice there
         // still needs restoring after the real gameplay phase starts.
-        hostingBotAttemptContext=state.Experience=="Experience.Name.Primary"?HostingBotPopulationKey(state):"";
+        hostingBotAttemptContext=state.Experience=="Experience.Name.Primary"?population:"";
         var result=await RunHostControl("bots",value:settings.TotalPlayers.ToString(CultureInfo.InvariantCulture),reason:settings.AutoRebalance?"fill:balance:on":"fill:balance:off");
         if(statisticsClosed || HostContextKey(hostControlState)!=context || result==null)return;
         if(result.Status is "verified" or "requested")
@@ -66,9 +75,10 @@ public partial class MainWindow
             }
             else RenderHostingBotPolicy();
         }
-        else HostBotPolicyStatus.Text="Bot filling was not confirmed. No retry for this population was sent; use Fill with bots to try again.";
+        else {hostingBotCorrections=0;HostBotPolicyStatus.Text="Bot filling was not confirmed. No retry for this population was sent; use Fill with bots to try again.";}
     }
-    static string HostingBotPopulationKey(HostControlState state)=>HostContextKey(state)+"\n"+state.Players.Count(p=>!p.IsBot && !p.IsSpectator);
+    static string HostingBotPopulationKey(HostControlState state)=>HostContextKey(state)+"\n"+string.Join("|",state.Players.Where(p=>!p.IsBot && !p.IsSpectator).OrderBy(p=>p.Id,StringComparer.Ordinal).Select(p=>p.Id+":"+p.ConnectionId+":"+p.TeamId.ToString(CultureInfo.InvariantCulture)));
+    static string HostingBotSnapshotKey(HostControlState state)=>state.BotCount+":"+state.IsFreeForAll+":"+string.Join(",",state.Teams.Where(t=>!t.IsSpectator).Select(t=>t.Id).Order())+"\n"+string.Join("|",state.Players.Where(p=>p.IsBot && !p.IsSpectator).OrderBy(p=>p.Id,StringComparer.Ordinal).Select(p=>p.Id+":"+p.TeamId));
     async Task ApplyRememberedHostingBots()
     {
         var state=hostControlState;
@@ -81,11 +91,17 @@ public partial class MainWindow
         }
         if(rememberedHostingBots is not {} settings || hostControlBusy || hostingRotationRun!=null || statisticsClosed || hostControlGame==null
             || state.Phase!="match" || state.Experience!="Experience.Name.Primary" || state.Code.Length==0 || state.RuntimeSession.Length==0
-            || !state.BotSettingsSupported || !state.BotFillSupported || !state.Players.Any(p=>p.IsHost) || !state.Allows("bots"))return;
-        if(hostingBotAttemptContext==HostingBotPopulationKey(state))return;
-        // Reconcile once when the number of active humans changes. Mark before
-        // dispatch so uncertain results are not retried on every poll. Native
-        // Auto Rebalance distributes bots without moving human players.
+            || !state.BotSettingsSupported || !state.BotFillSupported || settings.AutoRebalance && settings.TotalPlayers>0 && !state.BotTeamBalanceSupported || !state.Players.Any(p=>p.IsHost) || !state.Allows("bots"))return;
+        if(hostingBotAttemptContext==HostingBotPopulationKey(state))
+        {
+            // A bounded follow-up requires new native roster evidence after an
+            // accepted change. Never resend an unchanged or failed snapshot.
+            if(!settings.AutoRebalance || hostingBotCorrections<=0 || hostControlClock()>hostingBotCorrectionUntil
+                || !settings.NeedsCorrection(state) || hostingBotAttemptSnapshots.Contains(HostingBotSnapshotKey(state)))return;
+            hostingBotCorrections--;
+        }
+        // Human team/spectator changes matter even with an unchanged total.
+        // The native operation balances managed bots after reconciling count.
         await ApplyHostingBots(settings,false);
     }
 }

@@ -99,6 +99,7 @@ class HostControlTests(unittest.TestCase):
     def module(self,path):
         if path.endswith('host_state.lua'):return self.state
         if path.endswith('json_encode.lua'):return self.encoder
+        if path.endswith('host_bot_balance.lua'):return self.lua.eval("{run=function()return true,''end}")
         if path.endswith('hosting.lua'):return self.lua.eval('function(native)return {},ctx end')
         if path.endswith('installed-build.lua'):
             return self.lua.table_from({'gameExecutableSha256':'wrong' if self.lua.globals().badBuild else '619e4753e2f68c721764a19afe61b01daee723beaa946ef94ec6bb4e0c7c5747'})
