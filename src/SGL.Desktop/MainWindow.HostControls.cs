@@ -71,7 +71,7 @@ public partial class MainWindow
                 hostVisibilityDirty=false;
             }
             HostVisibilityLabel.Text="Visibility · "+(snapshot.Visibility==1?"Public":snapshot.Visibility==2?"Private":snapshot.Visibility==3?"Closed":"Unknown");
-            HostBotCount.Text=snapshot.BotCount is int bots?"Bots · "+bots:"Bots unavailable in this phase";
+            HostBotCount.Text=snapshot.BotCanInitialize?"Bots · 0 · Set bots to enable":snapshot.BotCount is int bots?"Bots · "+bots:"Live bot control unavailable for this match";
         }
         finally {renderingHostControls=false;}
         if(!hostControlBusy && (changed || snapshot.Message.Length>0))

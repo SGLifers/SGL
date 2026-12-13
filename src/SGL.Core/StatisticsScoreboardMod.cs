@@ -3,7 +3,7 @@ namespace SGL.Core;
 
 public static class StatisticsScoreboardMod
 {
-    public const string Version = "1.0.2-host-rejoin";
+    public const string Version = "1.0.3-host-bots";
     internal static readonly Dictionary<string,string> Legacy = new(StringComparer.OrdinalIgnoreCase)
     {
         ["arena.lua"] = "51D97D0264CE534E261E9254154CBE2E790445D5F2415234C9AF6E469DB6D3FC",

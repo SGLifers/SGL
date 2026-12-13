@@ -55,6 +55,10 @@ static class HostingDesktopChecks
         var botTarget=Control<TextBox>(w,"HostBotTarget");botTarget.Text="65";
         Check(!Control<Button>(w,"HostBotsApplyButton").IsEnabled,"Oversized bot target was enabled");botTarget.Text="4";
         Check(Control<Button>(w,"HostBotsApplyButton").IsEnabled,"Valid bot target was disabled");
+        Call(w,"ApplyHostControls",state with {BotCount=0,BotCanInitialize=true});
+        Check(Control<Button>(w,"HostBotsApplyButton").IsEnabled && !Control<Button>(w,"HostBotsOffButton").IsEnabled
+            && Control<TextBlock>(w,"HostBotCount").Text.Contains("Set bots to enable"),"Initially disabled bots cannot be enabled, or a nonexistent spawner can be disabled");
+        Call(w,"ApplyHostControls",state);
         string? sentTarget=null;int sends=0;
         var response=new TaskCompletionSource<HostControlResult>();
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)

@@ -47,19 +47,33 @@ local function kick(c,p,row,reason,expectedConnection)
 end
 local function bots(c,count)
  need(count and count%1==0 and count>=0 and count<=64,'Choose between 0 and 64 bots.')
- local component=S.bot(c);need(component,'This mode has no live bot controller.')
- local before=#S.array(S.get(component,'SpawnedBotList'),64)
- if count==0 and before>0 then need(S.has(component,'RemoveAllBots'),'This mode cannot remove its bots.')
- elseif count>before then need(S.has(component,'SpawnOneBot'),'This mode cannot add bots.')
- elseif count<before then need(S.has(component,'RemoveOneBot'),'This mode cannot remove individual bots.')end
- local options=S.array(S.get(S.get(c.state,'OptionContainer'),'Options'),256)
+ local component=S.bot(c);local factory,template,transform
+ if not component then
+  factory,template=S.botFactory(c)
+  need(factory and template,'This mode has no supported bot controller.')
+  if count==0 then return result('verified','Bots are already disabled. No component was created.')end
+  local got,value=S.call(c.state,'GetTransform')
+  need(got and (type(value)=='userdata'or type(value)=='table'),'The native component transform is unavailable.')
+  transform=value
+ end
+ local methods=component or template
+ local before=component and #S.array(S.get(component,'SpawnedBotList'),64)or 0
+ if count==0 and before>0 then need(S.has(methods,'RemoveAllBots'),'This mode cannot remove its bots.')
+ elseif count>before then need(S.has(methods,'SpawnOneBot'),'This mode cannot add bots.')
+ elseif count<before then need(S.has(methods,'RemoveOneBot'),'This mode cannot remove individual bots.')end
+ local options=S.botOptions(c)
  for _,option in ipairs(options)do
-  local ok,is=pcall(function()return option:IsA('/Script/AIFramework1047.AIF1047GameOptions_BotSpawning')end)
-  if ok and is and S.live(option)then
    local enabled=S.get(option,'bEnabled');set(option,'bEnabled',type(enabled)=='number'and(count>0 and 1 or 0)or count>0)
    local custom=S.get(option,'bSpawnCustomAmountOfBots');set(option,'bSpawnCustomAmountOfBots',type(custom)=='number'and 1 or true)
    set(option,'MaxBots',count)
-  end
+ end
+ if not component then
+  -- Called only by an explicit, validated Set bots action. Reuse the typed
+  -- native transform; do not fabricate structs or retry uncertain creation.
+  local created,value=S.call(c.state,'AddComponentByClass',factory,true,transform,false)
+  need(created and S.ownedBot(c,value),'The game did not confirm creating its bot controller. No retry was sent.')
+  component=value;S.rememberBot(c,component)
+  before=#S.array(S.get(component,'SpawnedBotList'),64)
  end
  local enabled=S.get(component,'bEnableAI');set(component,'bEnableAI',type(enabled)=='number'and(count>0 and 1 or 0)or count>0)
  if count==0 and before>0 then need(S.call(component,'RemoveAllBots',true),'The game rejected removing bots.')

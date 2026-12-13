@@ -15,6 +15,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     HostPlayer[] Players,HostTeam[] Teams,string[] Actions,string Message)
 {
     public string RuntimeSession { get; init; }="";
+    public bool BotCanInitialize { get; init; }
     public const string Profile="sgl-host-controls-v1";
     public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","visibility"];
     public static HostControlState Unavailable(string message="Waiting for your hosted game lobby.")=>new("unavailable","","","",0,null,[],[],[],message);
@@ -49,7 +50,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 || actions.Distinct().Count()!=actions.Length || actions.Any(a=>!KnownActions.Contains(a)))throw new InvalidDataException("Ambiguous host snapshot.");
             int visibility=(int?)v["visibility"]??0;int? bots=(int?)v["botCount"];
             if(visibility is <0 or >3 || bots is <0 or >64)throw new InvalidDataException("Invalid host configuration.");
-            return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true));
+            return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true)){BotCanInitialize=(bool?)v["botCanInitialize"]==true};
         }
         catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or OverflowException or NullReferenceException or ArgumentException)
         {return Unavailable("Host controls are not ready. Refresh after the game lobby loads.");}

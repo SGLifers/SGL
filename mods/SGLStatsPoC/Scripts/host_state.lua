@@ -2,7 +2,7 @@
 local M={profile='sgl-host-controls-v1'}
 function M.valid(o)local ok,v=pcall(function()return o and o:IsValid()end);return ok and v==true end
 function M.get(o,key)local ok,v=pcall(function()return o[key]end);if ok then return v end end
-function M.full(o)local ok,v=pcall(function()return o:GetFullName()end);return ok and v or '' end
+function M.full(o)local ok,v=pcall(function()return o:GetFullName()end);return ok and type(v)=='string'and v or '' end
 function M.live(o)local n=M.full(o);return M.valid(o) and #n>0 and not n:find('Default__',1,true)end
 function M.call(o,method,...)
  if not M.valid(o) then return false end
@@ -51,15 +51,50 @@ function M.config(c)
  local cfg=M.get(vm,'LobbyConfig');if not M.valid(cfg) then cfg=M.get(c.subsystem,'GameLobbyConfigVM')end
  return vm,cfg
 end
+function M.ownedBot(c,component)
+ if not M.live(component)then return false end
+ local owned,owner=M.call(component,'GetOwner')
+ local typed,is=M.call(component,'IsA','/Script/AIFramework1047.AIF1047BotSpawningComponent')
+ return owned and same(owner,c.state)and typed and is==true
+end
+function M.rememberBot(c,component)
+ assert(M.ownedBot(c,component),'The bot component is not owned by this game state.')
+ rawset(_G,'SGLHostBotCache',{state=M.full(c.state),instance=M.full(c.instance),component=component})
+end
 function M.bot(c)
  if M.kind(c)~='match' then return nil end
  local api=StaticFindObject('/Script/AIFramework1047.Default__AIF1047BotSpawningComponent')
  local ok,component=M.call(api,'FindBotSpawningComponent',c.state,false)
- if not ok or not M.live(component) then return nil end
- -- The component must belong to the current game state, not an old match.
- local owned,owner=M.call(component,'GetOwner')
- if not owned or not same(owner,c.state) then return nil end
- return component
+ if ok and M.ownedBot(c,component)then return component end
+ local cached=rawget(_G,'SGLHostBotCache')
+ if cached and cached.state==M.full(c.state)and cached.instance==M.full(c.instance)and M.ownedBot(c,cached.component)then return cached.component end
+end
+function M.botOptions(c)
+ local options={}
+ for _,option in ipairs(M.array(M.get(M.get(c.state,'OptionContainer'),'Options'),256))do
+  local ok,is=M.call(option,'IsA','/Script/AIFramework1047.AIF1047GameOptions_BotSpawning')
+  if ok and is==true and M.live(option)then options[#options+1]=option end
+ end
+ return options
+end
+function M.botFactory(c,players)
+ if M.kind(c)~='match'or M.phase(c):lower():find('postgame',1,true)then return nil end
+ if not players then local _,rows=M.roster(c);players=rows end
+ for _,player in ipairs(players)do if player.isBot then return nil end end
+ if #M.botOptions(c)==0 then return nil end
+ -- Only the game's loaded bot-spawner blueprint and reflected Actor APIs.
+ -- Discovery never creates a component or loads assets.
+ local cls=StaticFindObject('/Game/GameModes/Components/BP_BotSpawner.BP_BotSpawner_C')
+ local template=StaticFindObject('/Game/GameModes/Components/BP_BotSpawner.Default__BP_BotSpawner_C')
+ if not M.valid(cls)or not M.full(cls):match('^BlueprintGeneratedClass ')or not M.valid(template)then return nil end
+ local typed,is=M.call(template,'IsA','/Script/AIFramework1047.AIF1047BotSpawningComponent')
+ if not typed or is~=true then return nil end
+ for _,name in ipairs({'AddComponentByClass','GetTransform'})do
+  local fn=StaticFindObject('/Script/Engine.Actor:'..name)
+  if not M.valid(fn)or not M.full(fn):match('^Function ')or not M.has(c.state,name)then return nil end
+ end
+ for _,name in ipairs({'SpawnOneBot','RemoveOneBot','RemoveAllBots'})do if not M.has(template,name)then return nil end end
+ return cls,template
 end
 function M.widgets(c,force)
  local cache=rawget(_G,'SGLHostWidgetCache') or {};rawset(_G,'SGLHostWidgetCache',cache)
@@ -178,6 +213,9 @@ function M.read(c)
   if ok and spawner then
    result.botCount=#M.array(M.get(spawner,'SpawnedBotList'),64)
    result.actions[#result.actions+1]='bots'
+  else
+   local available,factory=pcall(M.botFactory,c,players)
+   if available and factory then result.botCount=0;result.botCanInitialize=true;result.actions[#result.actions+1]='bots'end
   end
  end
  local canKick=kind=='lobby'and M.has(vm,'KickPlayer')or (kind=='match'and M.has(M.get(c.mode,'GameSession'),'KickPlayer'))

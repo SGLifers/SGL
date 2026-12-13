@@ -24,6 +24,8 @@ static class HostControlChecks
             ["players"]=new JsonArray(new JsonObject{["id"]="p1",["name"]="Alice",["teamId"]=0,["isHost"]=false,["isBot"]=false,["isSpectator"]=false}),
             ["teams"]=new JsonArray(new JsonObject{["id"]=0,["name"]="Alpha",["isSpectator"]=false}),["actions"]=new JsonArray("kick")};
         check(HostControlState.Parse(json).Allows("kick"),"Verified native control snapshot was lost");
+        var initialBots=json.DeepClone().AsObject();initialBots["actions"]=new JsonArray("bots");initialBots["botCount"]=0;initialBots["botCanInitialize"]=true;
+        check(HostControlState.Parse(initialBots) is {BotCanInitialize:true,BotCount:0} && HostControlState.Parse(initialBots).Allows("bots"),"Native bot initialization capability was discarded");
         json["players"]!.AsArray().Add(json["players"]![0]!.DeepClone());
         check(HostControlState.Parse(json).Phase=="unavailable","Duplicate native targets were accepted");
         var resolver=new HostingAccountResolver();string account=new('a',32);

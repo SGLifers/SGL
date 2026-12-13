@@ -46,6 +46,7 @@ class HostControlTests(unittest.TestCase):
             KickPlayer=function(self,p)lastKick=p;record('lobbyKick')end,AddOrMovePlayerToTeamAsync=function(self,p,t)lastMove=p;lastTeam=t;record('lobbyTeam')end})
           botList={object('Bot /Fixture.Bot1')}
           spawning=object('Spawner /Fixture.Spawner',{SpawnedBotList=array(botList),bEnableAI=true,
+            IsA=function(self,path)return path=='/Script/AIFramework1047.AIF1047BotSpawningComponent'end,
             GetOwner=function()return ctx.state end,SpawnOneBot=function()botList[#botList+1]=object('Bot /Fixture.Bot'..(#botList+1));record('spawn')end,
             RemoveOneBot=function()table.remove(botList);record('remove')end,RemoveAllBots=function()for i=#botList,1,-1 do table.remove(botList,i)end;record('clear')end})
           botOptions=object('Options /Fixture.Bots',{bEnabled=true,bSpawnCustomAmountOfBots=false,MaxBots=1,IsA=function(self,path)return path:find('BotSpawning',1,true)~=nil end})
@@ -55,6 +56,16 @@ class HostControlTests(unittest.TestCase):
           mode=object('GameMode /Fixture.Mode',{RestartGame=function()record('restart')end,RestartPlayer=function()record('respawn')end,
             GameSession=object('Session /Fixture.Session',{KickPlayer=function(self,pc,reason)lastKick=pc;record('kick')end}),ExperienceStateMachine=esm,GameFlowComponent=flow,BaseModeOptions=modeOptions})
           state=object('GameState /Fixture.Match',{PlayerArray=array({remotePS,hostPS,botPS}),CurrentExperienceBlock={TagName='Experience.Name.Primary'},OptionContainer=object('Options /Fixture.Container',{Options=array({modeOptions,botOptions})})})
+          state.GetTransform=function()return {nativeTransform=true}end
+          state.AddComponentByClass=function(self,cls,manual,transform,deferred)
+            assert(cls==botClass and manual==true and transform.nativeTransform and deferred==false)
+            record('createBotController');if failCreate then error('uncertain creation')end
+            botCreated=true;return spawning
+          end
+          botClass=object('BlueprintGeneratedClass /Game/GameModes/Components/BP_BotSpawner.BP_BotSpawner_C')
+          botTemplate=object('BP_BotSpawner_C /Game/GameModes/Components/BP_BotSpawner.Default__BP_BotSpawner_C',{
+            IsA=function(self,path)return path=='/Script/AIFramework1047.AIF1047BotSpawningComponent'end,
+            SpawnOneBot=function()end,RemoveOneBot=function()end,RemoveAllBots=function()end})
           instance=object('PortalWarsGameInstance /Fixture.Instance')
           ctx={instance=instance,player=object('LocalPlayer /Fixture.Player',{PlayerController=hostPC}),subsystem=object('Subsystem /Fixture.Subsystem',{GameLobbyVM=lobbyVM}),state=state,mode=mode,lobby={host=true,code='ABC123',name='Test lobby'}}
           setupVisible=false
@@ -67,8 +78,11 @@ class HostControlTests(unittest.TestCase):
           function ForEachUObject(fn)fn(play);fn(setup)end
           function StaticFindObject(path)
             if path:find('Default__AIF1047BotSpawningComponent',1,true)then
-              return object('Default__Spawner',{FindBotSpawningComponent=function()return spawning end})
+              return object('Default__Spawner',{FindBotSpawningComponent=function()if not missingSpawner or botCreated then return spawning end end})
             end
+            if path=='/Game/GameModes/Components/BP_BotSpawner.BP_BotSpawner_C'then return not missingFactory and botClass or nil end
+            if path=='/Game/GameModes/Components/BP_BotSpawner.Default__BP_BotSpawner_C'then return botTemplate end
+            if path=='/Script/Engine.Actor:AddComponentByClass'or path=='/Script/Engine.Actor:GetTransform'then return object('Function '..path)end
             error('Unexpected static lookup')
           end
           function lobbyContext()ctx.state=object('MainMenuGameState /Fixture.Menu');ctx.mode=nil end
@@ -197,6 +211,52 @@ class HostControlTests(unittest.TestCase):
         self.lua.execute('spawning.SpawnOneBot=nil;writes=0')
         self.assertEqual(self.run_action('bots',value='3')['status'],'rejected')
         self.assertEqual(self.lua.globals().writes,0)
+
+    def initially_disabled_bots(self):
+        self.lua.execute('missingSpawner=true;botOptions.bEnabled=false;state.PlayerArray=array({remotePS,hostPS});for i=#botList,1,-1 do table.remove(botList,i)end;writes=0')
+
+    def test_disabled_bots_offer_initialization_without_creating_on_read(self):
+        self.initially_disabled_bots()
+        for _ in range(3):
+            s=self.snapshot();self.assertIn('bots',s['actions']);self.assertTrue(s['botCanInitialize']);self.assertEqual(s['botCount'],0)
+        self.assertIsNone(self.lua.globals().calls.createBotController)
+        self.assertEqual(self.lua.globals().writes,0)
+
+    def test_enable_initially_disabled_bots_creates_only_one_native_component(self):
+        self.initially_disabled_bots()
+        r=self.run_action('bots',value='3');self.assertEqual(r['status'],'verified')
+        self.assertEqual(self.lua.globals().calls.createBotController,1)
+        self.assertEqual(self.snapshot()['botCount'],3)
+        self.assertEqual(self.run_action('bots',value='0',nonce='b'*32)['status'],'verified')
+        self.assertEqual(self.run_action('bots',value='2',nonce='c'*32)['status'],'verified')
+        self.assertEqual(self.lua.globals().calls.createBotController,1)
+
+    def test_disable_with_no_spawner_does_not_create_one(self):
+        self.initially_disabled_bots()
+        self.assertEqual(self.run_action('bots',value='0')['status'],'verified')
+        self.assertIsNone(self.lua.globals().calls.createBotController)
+        self.assertEqual(self.lua.globals().writes,0)
+
+    def test_missing_factory_or_native_transform_withholds_creation(self):
+        self.initially_disabled_bots();self.lua.execute('missingFactory=true')
+        self.assertNotIn('bots',self.snapshot()['actions'])
+        self.assertEqual(self.run_action('bots',value='3')['status'],'rejected')
+        self.lua.execute('missingFactory=false;state.GetTransform=function()error("No transform")end;writes=0')
+        self.assertEqual(self.run_action('bots',value='3',nonce='b'*32)['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.createBotController);self.assertEqual(self.lua.globals().writes,0)
+
+    def test_uncertain_component_creation_is_not_retried_on_replay(self):
+        self.initially_disabled_bots();self.lua.execute('failCreate=true')
+        body=self.body('bots',value='3')
+        self.assertEqual(self.run_action('bots',body=body)['status'],'rejected')
+        self.assertEqual(self.run_action('bots',body=body)['status'],'rejected')
+        self.assertEqual(self.lua.globals().calls.createBotController,1)
+
+    def test_unowned_bot_component_and_existing_unmanaged_bots_cannot_create_another(self):
+        self.lua.execute("spawning.GetOwner=function()return object('GameState /Fixture.Old')end")
+        self.assertNotIn('bots',self.snapshot()['actions'])
+        self.assertEqual(self.run_action('bots',value='3')['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.createBotController)
 
     def test_end_never_calls_two_transition_paths_even_if_first_throws(self):
         self.lua.globals().failEsm=True
