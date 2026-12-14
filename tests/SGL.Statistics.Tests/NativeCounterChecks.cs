@@ -57,9 +57,9 @@ static class NativeCounterChecks
         Check((string?)row["status"]=="collected" && row["entries"]!.AsArray().Count==2,"native counter reader skips freed sparse slots");
         var entries=row["entries"]!.AsArray();
         Check((long?)entries[0]?["value"]==12 && (long?)entries[1]?["value"]==7 && (string?)entries[0]?["contextId"]!=(string?)entries[1]?["contextId"],"native counter contexts stay separate instead of being summed");
-        Check(row["missingTags"]!.AsArray().Count==7 && !row.ToJsonString().Contains("totals"),"missing native counters remain unknown without invented zero totals");
+        Check(row["missingTags"]!.AsArray().Count==StatisticsNativeCounters.Tags.Length-1 && !row.ToJsonString().Contains("totals"),"missing native counters remain unknown without invented zero totals");
         f=Fixture();Map(0,0,0,0).CopyTo(f.Memory.Blocks[Player],1648);report=StatisticsNativeCounters.ReadSnapshot(f.Schema,f.Players,f.Memory);
-        Check(report["rows"]![0]!["entries"]!.AsArray().Count==0 && report["rows"]![0]!["missingTags"]!.AsArray().Count==8,"empty valid stat stores do not manufacture zero counters");
+        Check(report["rows"]![0]!["entries"]!.AsArray().Count==0 && report["rows"]![0]!["missingTags"]!.AsArray().Count==StatisticsNativeCounters.Tags.Length,"empty valid stat stores do not manufacture zero counters");
         f=Fixture();Q(f.Memory.Blocks[Player],40,0x510000);report=StatisticsNativeCounters.ReadSnapshot(f.Schema,f.Players,f.Memory);
         Check((string?)report["rows"]?[0]?["status"]=="unavailable" && !f.Memory.Reads.Any(r=>r.Address==Entries),"changed player identity blocks pointer traversal");
         f=Fixture();I(f.Memory.Blocks[Player],20,1);report=StatisticsNativeCounters.ReadSnapshot(f.Schema,f.Players,f.Memory);
@@ -83,11 +83,11 @@ static class NativeCounterChecks
         var many=new byte[129*104];I(many,128*104,7);Map(0,0,0,0).CopyTo(many,128*104+8);Q(many,128*104+88,(ulong)BitConverter.DoubleToInt64Bits(4));f.Memory.Blocks[Entries]=many;
         report=StatisticsNativeCounters.ReadSnapshot(f.Schema,f.Players,f.Memory);
         Check((string?)report["rows"]?[0]?["status"]=="collected" && (long?)report["rows"]?[0]?["entries"]?[0]?["value"]==4,"heap allocation flags support sparse stat stores larger than 128 slots");
-        f=Fixture();var all=new byte[8*104];
-        for(int i=0;i<8;i++){I(all,i*104,i+1);Map(0,0,0,0).CopyTo(all,i*104+8);Q(all,i*104+88,(ulong)BitConverter.DoubleToInt64Bits(i+10));}
-        f.Memory.Blocks[Entries]=all;Map(Entries,8,8,255).CopyTo(f.Memory.Blocks[Player],1648);
+        f=Fixture();int tagCount=StatisticsNativeCounters.Tags.Length;var all=new byte[tagCount*104];
+        for(int i=0;i<tagCount;i++){I(all,i*104,i+1);Map(0,0,0,0).CopyTo(all,i*104+8);Q(all,i*104+88,(ulong)BitConverter.DoubleToInt64Bits(i+10));}
+        f.Memory.Blocks[Entries]=all;Map(Entries,tagCount,tagCount,(1<<tagCount)-1).CopyTo(f.Memory.Blocks[Player],1648);
         report=StatisticsNativeCounters.ReadSnapshot(f.Schema,f.Players,f.Memory);
         Check(report["rows"]![0]!["entries"]!.AsArray().Select(e=>(string?)e?["stat"]).SequenceEqual(StatisticsNativeCounters.Tags)
-            && report["rows"]![0]!["missingTags"]!.AsArray().Count==0,"all eight native tags retain their own counter values");
+            && report["rows"]![0]!["missingTags"]!.AsArray().Count==0,"all native tags retain their own counter values");
     }
 }

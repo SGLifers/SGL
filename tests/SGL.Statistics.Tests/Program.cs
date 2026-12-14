@@ -207,6 +207,7 @@ try
     }
     NativeCounterChecks.Run();
     NativeProjectionChecks.Run();
+    NativeMatchStatChecks.Run();
     await NativeProjectionChecks.Transport(Path.Combine(directory,"names"));
     await ScoreboardChecks.Run(Path.Combine(directory,"scoreboards"),args.Length>1?args[1]:null);
     await StatusChecks.Run(Path.Combine(directory,"status"),bytes);

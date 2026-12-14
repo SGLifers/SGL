@@ -1,7 +1,8 @@
 -- Native-counter pilot locators only. No hooks, custom properties or writes.
 local M={}
 local tags={'GameStats.Player.Assists','GameStats.Player.ShotsFired','GameStats.Player.Hits',
- 'GameStats.Player.PrecisionHits','GameStats.Player.Reloads','GameStats.Player.PortalsFired','GameStats.Player.PortalsPlaced','GameStats.Player.Kills'}
+ 'GameStats.Player.PrecisionHits','GameStats.Player.Reloads','GameStats.Player.PortalsFired','GameStats.Player.PortalsPlaced','GameStats.Player.Kills','GameStats.Medal.PrecisionKill',
+ 'GameStats.Player.MVP.Match','GameStats.Player.MVP.Team','GameStats.Player.BestOnTeam','GameStats.Player.Teabags'}
 local function valid(o)local ok,v=pcall(function()return o and o:IsValid()end);return ok and v end
 local function full(o)return o:GetFullName()end
 local function sameworld(o,world)
@@ -34,8 +35,8 @@ function M.schema()
  local names={}
  for _,name in ipairs(tags) do
   local value=FName(name,EFindName.FNAME_Find)
-  -- The optional Gun Game fallback must not disable the original seven tags.
-  if name~='GameStats.Player.Kills' then assert(value:ToString()==name,'Native counter tag unavailable') end
+  -- Optional match and weapon extensions must not disable the original seven tags.
+  if name=='GameStats.Player.Assists'or name=='GameStats.Player.ShotsFired'or name=='GameStats.Player.Hits'or name=='GameStats.Player.PrecisionHits'or name=='GameStats.Player.Reloads'or name=='GameStats.Player.PortalsFired'or name=='GameStats.Player.PortalsPlaced'then assert(value:ToString()==name,'Native counter tag unavailable') end
   if value:ToString()==name then names[#names+1]={name=name,index=value:GetComparisonIndex()} end
  end
  local function type_index(name)

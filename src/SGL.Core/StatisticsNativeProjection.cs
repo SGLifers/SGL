@@ -11,7 +11,7 @@ public static partial class StatisticsNativeCounters
         ["GameStats.Player.Assists"]="assists",["GameStats.Player.ShotsFired"]="shotsFired",
         ["GameStats.Player.Hits"]="hits",["GameStats.Player.PrecisionHits"]="precisionHits",
         ["GameStats.Player.Reloads"]="reloads",["GameStats.Player.PortalsFired"]="portalsFired",
-        ["GameStats.Player.PortalsPlaced"]="portalsPlaced",["GameStats.Player.Kills"]="kills"
+        ["GameStats.Player.PortalsPlaced"]="portalsPlaced",["GameStats.Medal.PrecisionKill"]="headshotKills",["GameStats.Player.Kills"]="kills"
     };
     static readonly Dictionary<string,string> ContextFields=new() {
         ["GameStatsContext.Player.Team"]="team",["GameStatsContext.Player.Platform"]="platform",
@@ -66,7 +66,7 @@ public static partial class StatisticsNativeCounters
             var totals=new Dictionary<string,ulong>(StringComparer.Ordinal);
             foreach(var entry in entries)
             {
-                Need(CounterFields.TryGetValue((string?)entry?["stat"]??"",out var field),"Unknown native counter.");
+                if(!CounterFields.TryGetValue((string?)entry?["stat"]??"",out var field)){Need(MatchCounterFields.ContainsKey((string?)entry?["stat"]??""),"Unknown native counter.");continue;}
                 ulong amount=Unsigned(entry?["value"]);Need(amount<=1_000_000_000_000,"Native count is too large.");
                 var context=new JsonObject();
                 foreach(var pair in entry!["context"]!.AsArray())

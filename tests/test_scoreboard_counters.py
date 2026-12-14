@@ -44,7 +44,7 @@ class CounterLocatorTests(unittest.TestCase):
 
     def test_resolves_only_existing_counter_names_and_does_not_modify_objects(self):
         schema = self.module.schema()
-        self.assertEqual(len(schema.tags), 8)
+        self.assertEqual(len(schema.tags), 13)
         self.assertEqual(schema.profile, 'p2p-native-counters-v1')
         locator = self.module.locator(self.lua.globals().player, self.lua.globals().world)
         self.assertEqual(locator.playerTagsOffset, 1464)
@@ -66,7 +66,7 @@ class CounterLocatorTests(unittest.TestCase):
             if name=='GameStats.Player.Kills' then return {ToString=function()return 'None' end} end
             return existing(name,find)
           end''')
-        self.assertEqual(len(self.module.schema().tags),7)
+        self.assertEqual(len(self.module.schema().tags),12)
 
     def test_missing_getworld_uses_exact_native_world_in_outer_chain(self):
         self.lua.execute('''
@@ -112,3 +112,13 @@ class CounterLocatorTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+    def test_optional_match_statistics_do_not_disable_original_seven(self):
+        self.lua.execute("""
+          local old=FName
+          FName=function(name,kind)
+            if name=='GameStats.Player.Kills'or name=='GameStats.Medal.PrecisionKill'or name=='GameStats.Player.Teabags'or name=='GameStats.Player.MVP.Match'or name=='GameStats.Player.MVP.Team'or name=='GameStats.Player.BestOnTeam'then return {ToString=function()return 'None'end}end
+            return old(name,kind)
+          end
+        """)
+        self.assertEqual(len(self.module.schema().tags),7)

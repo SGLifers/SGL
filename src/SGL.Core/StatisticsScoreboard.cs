@@ -148,6 +148,12 @@ public static class StatisticsScoreboard
                 var native=StatisticsNativeCounters.ProjectRow(report["nativeCounters"] as JsonObject,(string)row["rowId"]!,
                     (bool)row["isBot"]!,(int?)row["gameTeamId"]);
                 if(native is not null)row["nativeCounters"]=native;
+                var matchStats=StatisticsNativeCounters.ProjectMatchStats(report["nativeCounters"] as JsonObject,(string)row["rowId"]!,
+                    (bool)row["isBot"]!,(int?)row["gameTeamId"]);
+                // Optional evidence with a different match scope must not make
+                // the otherwise valid scoreboard fail server validation.
+                if(matchStats is not null && (native is null || JsonNode.DeepEquals(native["context"],matchStats["context"])))
+                    row["nativeMatchStats"]=matchStats;
                 rows.Add(row);
             }
         var observation = new JsonObject {
@@ -177,7 +183,7 @@ public static class StatisticsScoreboard
         }
         // Oversized native evidence must not suppress an otherwise valid scoreboard.
         if(Encoding.UTF8.GetByteCount(observation.ToJsonString())>256*1024)
-            foreach(var row in rows)row!.AsObject().Remove("nativeCounters");
+            foreach(var row in rows){row!.AsObject().Remove("nativeCounters");row.AsObject().Remove("nativeMatchStats");}
         return observation;
     }
     static void ValidateLabels(JsonObject data)
