@@ -17,6 +17,20 @@ public static partial class StatisticsNativeCounters
     // Absence never proves zero, including for players who did not win MVP.
     public static JsonObject? ProjectMatchStats(JsonObject? snapshot,string rowId,bool isBot,int? gameTeamId)
     {
+        var result=ProjectMatchStatsCore(snapshot,rowId,isBot,gameTeamId,null);
+        // Unverified optional kill scopes must not suppress already readable awards.
+        foreach(string field in new[]{"quickSwapKills","portalKills"})
+        {
+            var extra=ProjectMatchStatsCore(snapshot,rowId,isBot,gameTeamId,field);
+            if(extra is null)continue;
+            if(result is null){result=extra;continue;}
+            if(JsonNode.DeepEquals(result["context"],extra["context"]))
+                result["counts"]![field]=extra["counts"]![field]!.DeepClone();
+        }
+        return result;
+    }
+    static JsonObject? ProjectMatchStatsCore(JsonObject? snapshot,string rowId,bool isBot,int? gameTeamId,string? selected)
+    {
         if(isBot || (string?)snapshot?["status"]!="collected" || (string?)snapshot["namesStatus"]!="resolved")return null;
         try
         {
@@ -27,6 +41,7 @@ public static partial class StatisticsNativeCounters
             foreach(var entry in entries)
             {
                 if(!MatchCounterFields.TryGetValue((string?)entry?["stat"]??"",out var field))continue;
+                if(selected is null ? field is "quickSwapKills" or "portalKills" : field!=selected)continue;
                 ulong amount=Unsigned(entry?["value"]);Need(amount<=1_000_000_000_000,"Native match count is too large.");
                 bool weaponScoped=field is "quickSwapKills" or "portalKills";
                 if(field is "mvps" or "teamMvps" or "bestOnTeam")Need(amount<=1,"Invalid native MVP count.");

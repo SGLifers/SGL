@@ -37,10 +37,11 @@ static class NativeMatchStatChecks
         Check((long?)projected["counts"]?["quickSwapKills"]==5 && (long?)projected["counts"]?["portalKills"]==1,"quick-swap weapon contexts sum once and portal death kills remain separate");
         Check(!projected.ToJsonString().Contains("weapon"),"match kill totals omit weapon identifiers and runtime indices");
         killEntries.Add(second.DeepClone());
-        Check(StatisticsNativeCounters.ProjectMatchStats(kills,"row-0",false,0)==null,"duplicate weapon kill contexts cannot inflate totals");
+        var ambiguous=StatisticsNativeCounters.ProjectMatchStats(kills,"row-0",false,0);
+        Check(ambiguous?["counts"]?["quickSwapKills"]==null && (long?)ambiguous?["counts"]?["portalKills"]==1,"duplicate weapon kill contexts cannot inflate totals or suppress independent portal stats");
         killEntries.RemoveAt(killEntries.Count-1);
         var overlap=quick.DeepClone();overlap["context"]!.AsArray().RemoveAt(6);killEntries.Add(overlap);
-        Check(StatisticsNativeCounters.ProjectMatchStats(kills,"row-0",false,0)==null,"aggregate and weapon-specific kill contexts cannot be added together");
+        Check(StatisticsNativeCounters.ProjectMatchStats(kills,"row-0",false,0)?["counts"]?["quickSwapKills"]==null,"aggregate and weapon-specific kill contexts cannot be added together");
         killEntries.RemoveAt(killEntries.Count-1);portal["value"]=0;
         Check((long?)StatisticsNativeCounters.ProjectMatchStats(kills,"row-0",false,0)?["counts"]?["portalKills"]==0,"explicit zero portal kills remains known zero");
         Check(StatisticsNativeCounters.ProjectRow(kills,"row-0",false,0)!=null,"new kill extensions do not suppress original weapon counters");
