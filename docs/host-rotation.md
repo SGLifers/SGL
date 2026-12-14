@@ -33,3 +33,7 @@ Known limits: collection-gated rotation has automated coverage, but these unatte
 ### Hosting refinements (collector 1.7.0 preview)
 
 Automatic rotation is enabled by default; explicit checkbox choices persist. Custom map selection checks both native **Me** and **Community** providers, matching exact file IDs when available. A missing or ambiguous target rejects the transition without starting a different map. Saved-mode resolution is retained while the map browser replaces its selector, so closing the saved-mode list does not invalidate a resolved choice. Delays use the same wall clock in the request loop and selection worker. Failure closes bridge-owned selection scenes; uncertain native writes are never retried.
+
+### Create a lobby from the rotation (collector 1.8.0 preview)
+
+From Splitgate's **Play → Custom Games** menu, choose **Create lobby** in SGL. This draws a fresh compatible map and mode from the current rotation, displays the choice in SpinGate, and creates **SplitgateLifers** without manual form entry. Both selections must resolve before submission; SGL confirms the resulting native lobby instead of assuming the create call succeeded. The lobby remains in pregame. Existing **Next match**, announcement and bring-your-own lobby workflows remain separate. No AWS change is required.

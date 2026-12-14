@@ -15,11 +15,11 @@ public partial class MainWindow
     void RefreshRotationButtons()
     {
         if(!hostingReady || HostingNextMatchButton==null)return;
-        bool busy=hostingRotationRun!=null;
+        bool busy=hostingRotationRun!=null || hostingCreation!=null;
         HostingAutoRotate.IsEnabled=hostControlState.RotationSupported || busy || HostingAutoRotate.IsChecked==true;
         HostingNextMatchButton.IsEnabled=!busy && !hostControlBusy && hostControlGame!=null && hostControlState.RotationSupported && hostControlState.Code.Length>0
             && (hostControlState.Phase=="lobby" && hostControlState.Allows("select") || hostControlState.Phase=="match" && (hostControlState.Postgame?hostControlState.Allows("return"):hostControlState.Allows("end")));
-        HostingCancelRotationButton.IsEnabled=busy || HostingAutoRotate.IsChecked==true;
+        HostingCancelRotationButton.IsEnabled=hostingRotationRun!=null || hostingCreation==null && HostingAutoRotate.IsChecked==true;
         HostingSpinButton.IsEnabled=!busy && !hostingLobbyBusy;
         HostingPreset.IsEnabled=!busy;
     }
@@ -56,7 +56,7 @@ public partial class MainWindow
     }
     void BeginHostingRotation(bool automatic)
     {
-        if(hostingRotationRun!=null || hostControlBusy)return;
+        if(hostingRotationRun!=null || hostingCreation!=null || hostControlBusy)return;
         // Automatic mode always draws another matchup; manual Next uses the displayed spin.
         if(automatic || hostingResult==null)
         {

@@ -106,8 +106,8 @@ public partial class MainWindow
     void RefreshHostControlButtons()
     {
         if(!hostingReady || HostTeamTables==null || HostBanList==null || HostStartMatchButton==null)return;
-        bool ready=!hostControlBusy && hostingRotationRun==null && hostControlGame!=null && (hostControlState.Phase is "lobby" or "match");
-        HostCreateLobbyButton.IsEnabled=!hostControlBusy && hostingRotationRun==null && hostControlGame!=null && hostControlState.Phase=="menu" && hostControlState.Allows("create");
+        bool ready=!hostControlBusy && hostingRotationRun==null && hostingCreation==null && hostControlGame!=null && (hostControlState.Phase is "lobby" or "match");
+        HostCreateLobbyButton.IsEnabled=!hostControlBusy && hostingRotationRun==null && hostingCreation==null && hostControlGame!=null && hostControlState.Phase=="menu" && hostControlState.CreationSupported && hostControlState.Allows("create");
         HostStartMatchButton.IsEnabled=ready && hostControlState.Allows("start");
         HostRestartMatchButton.IsEnabled=ready && hostControlState.Allows("restart");
         HostEndMatchButton.IsEnabled=ready && hostControlState.Allows("end");
@@ -146,7 +146,6 @@ public partial class MainWindow
     void HostVisibilitySelected(object sender,SelectionChangedEventArgs e){if(!renderingHostControls)hostVisibilityDirty=true;}
     void HostBotTargetChanged(object sender,TextChangedEventArgs e)=>RefreshHostControlButtons();
     async void HostRefreshPlayers(object sender,RoutedEventArgs e){RequestHostingMemoryRefresh();await RefreshHostingGameDetails();}
-    async void HostCreateLobby(object sender,RoutedEventArgs e)=>await RunHostControl("create");
     async void HostStartMatch(object sender,RoutedEventArgs e)=>await RunHostControl("start");
     async void HostRestartMatch(object sender,RoutedEventArgs e)
     {
@@ -192,7 +191,7 @@ public partial class MainWindow
     async Task<HostControlResult?> RunHostControl(string action,string target="",string value="",string reason="")
     {
         var state=hostControlState;var game=hostControlGame;
-        if(hostControlBusy || game==null || (action=="kick" && hostKickPending!=null))return null;
+        if(hostControlBusy || game==null || hostingCreation!=null && action!="create" || (action=="kick" && hostKickPending!=null))return null;
         string actor=hostingActor??"",code=hostingOpenCode;
         bool resume=(action is "end" or "restart") && statisticsCollection!=null;
         using var cancel=new CancellationTokenSource();hostControlCancel=cancel;hostControlBusy=true;RefreshHostControlButtons();

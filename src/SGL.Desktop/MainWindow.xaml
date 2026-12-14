@@ -51,7 +51,7 @@
                                 <StackPanel>
                                     <TextBlock x:Name="HostControlStatus" Text="Waiting for your hosted game lobby." Foreground="#F3BE4F" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                     <WrapPanel>
-                                        <Button x:Name="HostCreateLobbyButton" Content="Create lobby in game…" Click="HostCreateLobby" IsEnabled="False" ToolTip="Open Play > Custom Games in Splitgate. This opens its native setup form; existing lobbies are never left automatically."/>
+                                        <Button x:Name="HostCreateLobbyButton" Content="Create lobby" Click="HostCreateLobby" IsEnabled="False" ToolTip="Create SplitgateLifers from the selected rotation. Splitgate must be in Play > Custom Games; existing lobbies are never left automatically."/>
                                         <Button x:Name="HostStartMatchButton" Content="Start match" Click="HostStartMatch" IsEnabled="False"/>
                                         <Button x:Name="HostRestartMatchButton" Content="Restart match" Click="HostRestartMatch" IsEnabled="False"/>
                                         <Button x:Name="HostEndMatchButton" Content="End match" Click="HostEndMatch" IsEnabled="False"/>

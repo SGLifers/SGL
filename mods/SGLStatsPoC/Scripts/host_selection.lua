@@ -1,6 +1,7 @@
 -- Fixed native lobby selection. No console travel, arbitrary paths or SGA imports.
 local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
 local dir=assert(source:match('^(.*\\)'));local S=dofile(dir..'host_state.lua');local M={}
+local function trace(job,message)if job.creating then print('[SGL Create] '..message..'\n')end end
 local function need(ok,message)if not ok then error(message,0)end end
 local function same(a,b)return S.valid(a)and S.valid(b)and a:GetAddress()==b:GetAddress()end
 local function key(v)return S.text(v,480):lower():gsub('[%s_%-]','')end
@@ -10,7 +11,18 @@ end
 local function mapFile(vm)
  local ok,content=S.call(vm,'GetMapAsOnlineGameContent')
  local file=ok and S.text(S.get(content,'FileId'),180)or ''
- return #file>0 and file or S.text(S.get(vm,'UgcId'),180)
+ local value=#file>0 and file or S.text(S.get(vm,'UgcId'),180)
+ if identity(value)==string.rep('0',32)then return ''end;return value
+end
+local function asset(vm,field)return S.text(S.get(S.get(vm,field),'PrimaryAssetName'),160)end
+local function matchesMap(actual,expected,file)
+ if same(actual,expected)then return true end
+ local expectedFile=#file>0 and file or mapFile(expected)
+ if #expectedFile>0 then return identity(mapFile(actual))==identity(expectedFile)end
+ return #asset(expected,'MapAssetId')>0 and asset(actual,'MapAssetId')==asset(expected,'MapAssetId')and #S.text(S.get(actual,'UgcId'),180)==0
+end
+local function matchesMode(actual,expected)
+ return same(actual,expected)or (#asset(expected,'GameVariantAssetId')>0 and asset(actual,'GameVariantAssetId')==asset(expected,'GameVariantAssetId')and S.text(S.get(actual,'ExtendedModeName'))==S.text(S.get(expected,'ExtendedModeName')))
 end
 local function owned(o,c)
  for _=1,24 do if same(o,c.instance)or same(o,c.player)then return true end;local ok,parent=S.call(o,'GetOuter');if not ok or not S.valid(parent)then return false end;o=parent end
@@ -24,6 +36,14 @@ local function subsystem(c)
  if ok and S.live(value)then return value end
  ok,value=S.call(lib,'GetEngineSubsystem',cls)
  if ok and S.live(value)then return value end
+end
+local function creationFrontend(c,setup)
+ local lib=StaticFindObject('/Script/Engine.Default__SubsystemBlueprintLibrary')
+ local cls=StaticFindObject('/Script/PortalWarsUI.PortalWarsUIFrontEndDataSubsystem')
+ local ok,front=S.call(lib,'GetWorldSubsystem',c.world,cls)
+ local got,current=S.call(front,'GetCustomGameLobbySetupScene')
+ need(ok and S.live(front)and got and same(current,setup),'The native creation controller is unavailable.')
+ return front
 end
 local function candidates(c,kind,canonicalOnly)
  local found,seen={},{}
@@ -77,8 +97,14 @@ local function pick(c,kind,name,file)
  return matches[1]
 end
 local function context(job)
+ trace(job,'Reading current menu context')
  local _,c=dofile(dir..'hosting.lua')(true)
- need(c and S.kind(c)=='lobby'and S.full(c.instance)==job.instance and c.lobby.code==job.code,'The hosting lobby changed. Selection stopped.')
+ trace(job,'Current menu context read')
+ need(c and S.full(c.instance)==job.instance,'The game instance changed. Selection stopped.')
+ if job.creating then
+  local lobby=dofile(dir..'host_lobby.lua')
+  need(job.creationSubmitted and lobby.frontend(c)or not job.creationSubmitted and lobby.menu(c),'Another lobby became active. Creation stopped.')
+ else need(S.kind(c)=='lobby'and c.lobby.code==job.code,'The hosting lobby changed. Selection stopped.')end
  return c
 end
 local function visible(c,cls)
@@ -113,21 +139,23 @@ function M.tick()
  if not job or job.status~='pending'then return end
  if os.time()>job.expires then finish(job,false,'Lobby selection timed out. No start request was sent.');return end
  if not job.continue or os.time()<(job.due or 0)then return end
+ trace(job,'Advancing creation step')
  local nextStep=job.continue;job.continue=nil
  local ok,err=pcall(function()nextStep(context(job))end)
  if not ok then finish(job,false,tostring(err):sub(1,256))end
 end
-function M.begin(c,id,mode,map,file)
- need(M.available(c),'Open your custom lobby before selecting the next match.')
+function M.begin(c,id,mode,map,file,creating)
+ local browser=creating and dofile(dir..'host_lobby.lua').browser(c)or nil
+ need(creating and S.live(browser)or not creating and M.available(c),'Open your custom lobby before selecting the next match.')
  need(#mode>0 and #mode<=480 and #map>0 and #map<=480,'Invalid rotation selection.')
  need(#file==0 or (#file<=180 and file:match('^[%w][%w_.%-]*$')and file:sub(-1)~='.'),'Invalid map identity.')
  local previous=rawget(_G,'SGLHostSelection')
- if previous and previous.status=='pending'and (previous.instance~=S.full(c.instance)or previous.code~=c.lobby.code or os.time()>previous.expires)then
+ if previous and previous.status=='pending'and (previous.instance~=S.full(c.instance)or previous.code~=(c.lobby and c.lobby.code or '') or os.time()>previous.expires)then
   previous.status='rejected';previous.message='The previous selection expired or its lobby changed.'
  end
  need(not previous or previous.status~='pending','A lobby selection is already pending.')
  local widgets=S.widgets(c,true);need(not S.live(widgets.setup),'Close the in-game lobby settings before rotating in SGL.')
- local job={id=id,status='pending',message='Selecting next match…',instance=S.full(c.instance),code=c.lobby.code,mode=mode,map=map,file=file,expires=os.time()+45}
+ local job={id=id,status='pending',message='Selecting next match…',instance=S.full(c.instance),code=c.lobby and c.lobby.code or '',creating=creating==true,mode=mode,map=map,file=file,expires=os.time()+60}
  -- Reject a missing/ambiguous mode before opening or mutating the setup scene.
  local initialMode=mode:match('^PortalWarsGameVariant:')and pick(c,'mode',mode,'')
  if mode:match('^PortalWarsGameVariant:')then need(initialMode,'The selected gamemode is not available. Use its exact in-game name.')end
@@ -137,6 +165,7 @@ function M.begin(c,id,mode,map,file)
   job.due=os.time()+math.max(1,math.ceil(ms/1000));job.continue=fn
  end
  local function apply(fresh,attempt)
+  trace(job,'Resolving native setup')
   local setup=job.setup
   if not S.live(setup)then setup=S.widgets(fresh,true).setup end
   need(S.live(setup),'The lobby settings did not open.');job.setup=setup
@@ -189,6 +218,7 @@ function M.begin(c,id,mode,map,file)
     local ok,value=pcall(function()return entry:get()end);fresh.selectionModes[#fresh.selectionModes+1]=ok and value or entry
    end
   end
+  trace(job,'Resolving requested gamemode')
   local modeVM=job.resolvedMode
   if not S.live(modeVM)then modeVM=pick(fresh,'mode',mode,'')end
   job.resolvedMode=modeVM
@@ -208,6 +238,7 @@ function M.begin(c,id,mode,map,file)
     end
    end
   end
+  trace(job,'Resolving requested map')
   local mapVM=pick(fresh,'map',map,file)
   if not mapVM then
    job.mapWait=(job.mapWait or 0)+1
@@ -237,36 +268,76 @@ function M.begin(c,id,mode,map,file)
    end
    later(400,function(nextContext)apply(nextContext,attempt+1)end);return
   end
+  trace(job,'Reading setup configuration')
   local got,model=S.call(setup,'GetDataContext');local cfg=S.get(model,'GameLobbyConfig');local game=S.get(cfg,'GameConfig')
   need(got and S.live(game)and S.has(setup,'ApplyLobbyConfig'),'The native lobby game configuration is unavailable.')
   local beforeMap,beforeMode=S.get(game,'GameMapInfo'),S.get(game,'GameModeInfo')
-  need(S.valid(beforeMap)and S.valid(beforeMode),'The existing lobby selection is unavailable.')
+  need(creating or S.valid(beforeMap)and S.valid(beforeMode),'The existing lobby selection is unavailable.')
   -- Both targets resolved before either field changes. Restore the draft on failure.
+  trace(job,'Applying verified draft')
   local applied,err=pcall(function()
    if not mode:match('^PortalWarsGameVariant:')then
     local selector=job.modeSelector
     need(selector and S.call(selector,'SelectGamemode',modeVM),'The saved-mode selection was not accepted.')
+   elseif creating then
+    need(S.call(creationFrontend(fresh,setup),'SetCustomGameLobbyGameMode',modeVM),'The native gamemode initialization failed.')
    else game.GameModeInfo=modeVM end
-   game.GameMapInfo=mapVM
+   if creating then need(S.call(creationFrontend(fresh,setup),'SetCustomGameLobbyGameMap',mapVM),'The native map initialization failed.')else game.GameMapInfo=mapVM end
    need(same(S.get(game,'GameMapInfo'),mapVM),'The native selection was not accepted.')
    S.call(game,'K2_BroadcastFieldValueChanged',FName('GameMapInfo',EFindName.FNAME_Find))
    S.call(game,'K2_BroadcastFieldValueChanged',FName('GameModeInfo',EFindName.FNAME_Find))
-   local ok,accepted=S.call(setup,'ApplyLobbyConfig');need(ok and accepted~=false,'The game did not accept this lobby configuration.')
+   if creating then
+    -- Use the same native EditableText and bound creation event as the form.
+    local form=S.get(setup,'CustomLobbySetup');local input=S.get(form,'LobbyName')
+    local defaultName=dofile(dir..'host_lobby.lua').defaultName
+    need(S.live(form)and S.live(input),'The native lobby-name field is unavailable.')
+    trace(job,'Setting default lobby name')
+    local set,nameSet=S.call(input,'SetText',FText(defaultName));need(set and nameSet~=false,'The lobby name could not be set.')
+    local got,name=S.call(input,'GetText');need(got and S.text(name,80)==defaultName,'The native lobby name was not confirmed.')
+    cfg.LobbyName=defaultName
+    need(matchesMode(S.get(game,'GameModeInfo'),modeVM),'The selected gamemode draft was not accepted.')
+   else
+    local ok,accepted=S.call(setup,'ApplyLobbyConfig');need(ok and accepted~=false,'The game did not accept this lobby configuration.')
+   end
   end)
   if not applied then pcall(function()game.GameMapInfo=beforeMap;game.GameModeInfo=beforeMode end);error(err,0)end
-  job.setup=setup;job.mapVM=mapVM;job.modeVM=S.get(game,'GameModeInfo')
-  later(600,function(verified)
+  job.setup=setup;job.mapVM=mapVM;job.modeVM=modeVM
+  local function verify(verified,tries)
+   if creating and (S.kind(verified)~='lobby'or not verified.lobby)then
+    need(tries<12,'Lobby creation was not confirmed. Check the game before trying again.')
+    later(600,function(nextContext)verify(nextContext,tries+1)end);return
+   end
    local _,cfgNow=S.config(verified);local gameNow=S.get(cfgNow,'GameConfig')
    local committedMap,committedMode=S.get(gameNow,'GameMapInfo'),S.get(gameNow,'GameModeInfo')
-   local function asset(vm,field)return S.text(S.get(S.get(vm,field),'PrimaryAssetName'),160)end
-   local mapOk=same(committedMap,job.mapVM)or (#file>0 and identity(mapFile(committedMap))==identity(file))or (#file==0 and #asset(job.mapVM,'MapAssetId')>0 and asset(committedMap,'MapAssetId')==asset(job.mapVM,'MapAssetId'))
-   local modeOk=same(committedMode,job.modeVM)or (#asset(job.modeVM,'GameVariantAssetId')>0 and asset(committedMode,'GameVariantAssetId')==asset(job.modeVM,'GameVariantAssetId')and S.text(S.get(committedMode,'ExtendedModeName'))==S.text(S.get(job.modeVM,'ExtendedModeName')))
-   need(mapOk and modeOk,'The committed lobby selection was not confirmed. No start request was sent.')
+   local mapOk=matchesMap(committedMap,job.mapVM,file);local modeOk=matchesMode(committedMode,job.modeVM)
+   if not(mapOk and modeOk)then
+    need(tries<12,'The committed lobby selection was not confirmed. No start request was sent.')
+    later(600,function(nextContext)verify(nextContext,tries+1)end);return
+   end
+   if creating then
+    need(S.text(S.get(cfgNow,'LobbyName'),80)==dofile(dir..'host_lobby.lua').defaultName,'The created lobby name did not match the request.')
+    job.code=verified.lobby.code
+   end
    local browser=visible(verified,'/Script/PortalWarsUI.PortalWarsUIMapBrowserScene');if browser then S.call(browser,'CloseScene')end
-   S.call(setup,'CloseScene');complete(true,'Map and gamemode applied.')
-  end)
+   S.call(setup,'CloseScene');complete(true,creating and 'SplitgateLifers lobby created with the rotation matchup.'or 'Map and gamemode applied.')
+  end
+  if creating then
+   later(600,function(fresh)
+    local form=S.get(setup,'CustomLobbySetup');local input=S.get(form,'LobbyName')
+    local got,model=S.call(setup,'GetDataContext');local currentConfig=S.get(model,'GameLobbyConfig');local currentGame=S.get(currentConfig,'GameConfig')
+    local nameOk,name=S.call(input,'GetText')
+    need(got and nameOk and S.text(name,80)==dofile(dir..'host_lobby.lua').defaultName,'The lobby name changed before creation.')
+    need(matchesMap(S.get(currentGame,'GameMapInfo'),job.mapVM,file)and matchesMode(S.get(currentGame,'GameModeInfo'),job.modeVM),'The rotation matchup changed before creation.')
+    trace(job,'Submitting native lobby creation')
+    job.creationSubmitted=true
+    local submitted,accepted=S.call(form,'BndEvt__WBP_CustomLobbySetup_WBP_Button_CreateLobby_K2Node_ComponentBoundEvent_8_OnButtonClicked__DelegateSignature')
+    need(submitted and accepted~=false,'The game did not accept creating this lobby.')
+    later(600,function(verified)verify(verified,0)end)
+   end)
+  else later(600,function(verified)verify(verified,0)end)end
  end
- local opened,accepted=S.call(widgets.play,'OpenLobbySetupScene')
+ local opened,accepted
+ if creating then opened,accepted=S.call(browser,'OpenCreateLobbyScene')else opened,accepted=S.call(widgets.play,'OpenLobbySetupScene')end
  if not opened or accepted==false then complete(false,'The lobby settings could not open.');return {profile=S.profile,status='rejected',message=job.message}end
  later(350,function(fresh)apply(fresh,0)end)
  return {profile=S.profile,status='requested',message=job.message}

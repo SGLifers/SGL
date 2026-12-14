@@ -74,6 +74,8 @@ public partial class MainWindow
     {
         ApplyHostingGameDetails(details);
         if(await CheckHostingAutomaticClose(details.Membership))return;
+        TickHostingCreation();
+        if(hostingCreation!=null)return;
         // Enforce local policy before waiting on a Discord announcement update.
         await EnforceHostBans();
         await EnforceHostAutoKick();

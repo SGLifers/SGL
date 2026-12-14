@@ -26,6 +26,7 @@ The preview automatically closes your existing Discord announcement after confir
 
 The Hosting tab includes **Game controls**, using SGL's bundled bridge. A separate SGA installation is not needed. SGL installs the bridge automatically when Splitgate is closed; restart the game after a collector update. Controls become available only for your own hosted lobby and supported game build.
 
+- **Create lobby** (preview): from Splitgate's **Play → Custom Games** menu, create **SplitgateLifers** with a fresh map/gamemode draw from the selected rotation. SGL fills and submits the native setup form and confirms the resulting configuration. It does not start the match or announce it to Discord. Requires collector `1.8.0-lobby-create` or newer.
 - **Start match**, **Restart match** and **End match** call the game's native host controls. Restart/end require confirmation and stop the current stats collection before the action; interrupted matches do not become completed results. When collection was enabled, SGL arms a new session at the log tail before sending the action so a fast restart's next-match boundary is not missed. If rearming fails, the game request is not sent.
 - **Public / Private** changes visibility from the custom lobby. Close any in-game lobby-settings screen first. Visibility is read back from the game rather than assumed to have changed.
 - **Set bots / Disable bots** controls the live bot controller where the mode supports it. The input is the target bot count; the displayed count comes from the game.

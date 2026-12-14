@@ -99,13 +99,13 @@ public partial class MainWindow
         bool connected = hostingActor != null && !string.IsNullOrWhiteSpace(HostingEndpoint) && !hostingLobbyBusy && !hostingRecovering;
         bool available = valid && connected;
         HostingReconnectButton.IsEnabled=hostingActor!=null && !hostingLobbyBusy && !hostingRecovering && !string.IsNullOrWhiteSpace(HostingEndpoint);
-        HostingOpenLobbyButton.IsEnabled = available && hostingOpenCode == "" && hostingDetails.Source=="memory" && hostingDetails.LobbyCode==HostingLobbyCode.Text;
+        HostingOpenLobbyButton.IsEnabled = available && hostingCreation==null && hostingOpenCode == "" && hostingDetails.Source=="memory" && hostingDetails.LobbyCode==HostingLobbyCode.Text;
         HostingCollectStats.IsEnabled = !hostingLobbyBusy && hostingOpenCode == "" && statisticsOpenChoices.Count == 0;
         StatisticsLogPath.IsEnabled = statisticsCollection == null;
         HostingCloseLobbyButton.IsEnabled = connected && hostingOpenCode.Length>0;
         HostingUpdateGamemodeButton.Visibility = hostingOpenCode.Length > 0 && hostingAnnouncementId != null ? Visibility.Visible : Visibility.Collapsed;
-        HostingUpdateGamemodeButton.IsEnabled = available && hostingOpenCode.Length > 0 && hostingAnnouncementId != null;
-        HostingSpinButton.IsEnabled = !hostingLobbyBusy && hostingRotationRun==null;
+        HostingUpdateGamemodeButton.IsEnabled = available && hostingCreation==null && hostingOpenCode.Length > 0 && hostingAnnouncementId != null;
+        HostingSpinButton.IsEnabled = !hostingLobbyBusy && hostingRotationRun==null && hostingCreation==null;
         HostingLobbyCode.IsReadOnly = HostingLobbyName.IsReadOnly = true;
     }
     async void HostingOpenLobby(object sender, RoutedEventArgs e)

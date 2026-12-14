@@ -16,6 +16,7 @@ await ModChecks.Run(Check);
 await HostingChecks.Run(Check);
 await HostingGameChecks.Run(Check);
 HostingClosureChecks.Run(Check);
+HostingCreationChecks.Run(Check);
 await HostingEventChecks.Run(Check);
 await HostControlChecks.Run(Check);
 HostingMatchRotationChecks.Run(Check);

@@ -1,12 +1,18 @@
 -- Open the native creation form, without leaving an existing game lobby.
 local path=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\');local dir=assert(path:match('^(.*\\)'))
 local S=dofile(dir..'host_state.lua');local M={}
-function M.browser(c)
- if c.lobby and c.lobby.code then return nil end
- if not S.live(c.instance)or not S.live(c.player)or not S.full(c.world):find('/MainMenu',1,true)then return nil end
+M.defaultName='SplitgateLifers'
+function M.frontend(c)
+ return S.live(c.instance)and S.live(c.player)and S.full(c.world):find('/MainMenu',1,true)~=nil
+end
+function M.menu(c)
+ if c.lobby and c.lobby.code then return false end
+ if not M.frontend(c)then return false end
  local vm=S.get(c.subsystem,'GameLobbyVM')
- if S.live(vm)and S.get(vm,'GameLobbyType')==1 then return nil end
- if S.live(S.widgets(c).setup)then return nil end
+ return not S.live(vm)or S.get(vm,'GameLobbyType')~=1
+end
+function M.browser(c)
+ if not M.menu(c)or S.live(S.widgets(c).setup)then return nil end
  local found,duplicate=nil,false
  ForEachUObject(function(o)
   local name=S.full(o)
@@ -23,10 +29,15 @@ function M.browser(c)
  return not duplicate and found or nil
 end
 function M.read(c)
- if not M.browser(c)then return nil end
+ local job=rawget(_G,'SGLHostSelection')
+ local current=job and job.creating and job.instance==S.full(c.instance)and M.menu(c)
+ local pending=current and job.status=='pending'
+ if not pending and not M.browser(c)then return nil end
  local json=dofile(dir..'json_encode.lua')
- return {profile=S.profile,host=true,phase='menu',instance=S.full(c.instance),state='',code='',players=json.array(),teams=json.array(),actions=json.array({'create'}),
-  message='Create a lobby using the native setup form, or bring your own existing lobby.'}
+ local result={profile=S.profile,host=true,phase='menu',instance=S.full(c.instance),state='',code='',players=json.array(),teams=json.array(),
+  creationProtocol=2,actions=json.array(pending and {}or {'create'}),message=pending and job.message or 'Create SplitgateLifers using a matchup from the selected rotation.'}
+ if current then result.selection={id=job.id,status=job.status,message=job.message}end
+ return result
 end
 function M.open(c)
  local browser=M.browser(c);assert(browser,'Open Play > Custom Games in Splitgate before creating a lobby.')

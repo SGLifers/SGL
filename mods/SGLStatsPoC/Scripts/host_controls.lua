@@ -204,7 +204,7 @@ end
 local function execute(c,state,action,target,value,reason,id)
  local allowed=false;for _,name in ipairs(state.actions)do if name==action then allowed=true end end
  need(allowed,'This action is not available in the current game phase.')
- if action=='create'then return dofile(dir..'host_lobby.lua').open(c)
+ if action=='create'then return dofile(dir..'host_selection.lua').begin(c,id,target,value,reason,true)
  elseif action=='start'then
   local play=S.widgets(c,true).play
   need(S.live(play)and S.get(play,'bIsLeader')==true,'The live host start control is unavailable.')
@@ -298,7 +298,7 @@ function M.run(id,config)
   need(lines[5]==state.instance and lines[6]==code and lines[7]==current,'The game/lobby changed. Refresh before trying again.')
   local action,target,value,reason=lines[4],lines[8],lines[9],lines[10]
   if target=='-'then target=''end;if value=='-'then value=''end;if reason=='-'then reason=''end
-  need(#target<=512 and #value<=(action=='select'and 480 or (action=='kick'or action=='spectate')and 80 or 16)and #reason<=480,'Host action fields exceed their bounds.')
+  need(#target<=512 and #value<=((action=='select'or action=='create')and 480 or (action=='kick'or action=='spectate')and 80 or 16)and #reason<=480,'Host action fields exceed their bounds.')
   local placeholder=result('rejected','This action was already attempted. Refresh status before trying again.')
   ledger[id]={body=body,expires=expires,reply=placeholder}
   rawset(_G,'SGLHostLastControlError',nil)

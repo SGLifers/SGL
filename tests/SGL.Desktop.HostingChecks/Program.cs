@@ -540,6 +540,7 @@ static class HostingDesktopChecks
         await CheckBotTeamCorrections(w);
         await CheckAutomaticKicks(w);
         await CheckAutomaticLobbyClosure(w,http);
+        await CheckLobbyCreation(w,http);
         CheckEventReadPolicy(w);
         CheckTeamTables(w);
         Call(w, "RenderHostingRotation");
@@ -615,6 +616,27 @@ static class HostingDesktopChecks
         Set(w,"hostingOpenCode","");Set(w,"hostingAnnouncementId",null);
         Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
         Call(w,"ApplyHostingGameDetails",new HostingGameDetails("Friday SWAT","Stadium","memory","ABC123","Friday games"));
+    }
+    static async Task CheckLobbyCreation(MainWindow w,FakeHosting http)
+    {
+        var menu=new HostControlState("menu","creation-instance","","",0,null,[],[],["create"],""){RuntimeSession="creation-runtime",CreationSupported=true};
+        Set(w,"hostControlGame",new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild));
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory"){Controls=menu});
+        Check(Control<Button>(w,"HostCreateLobbyButton").IsEnabled,"Verified menu did not enable creation");
+        var response=new TaskCompletionSource<HostControlResult>();string mode="",map="";int sends=0,posts=http.Calls.Count;
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+            ((g,s,a,t,v,r,c)=>{Check(a=="create"&&t.Length>0&&v.Length>0,"Creation omitted its rotation matchup");sends++;mode=t;map=v;return response.Task;}));
+        var pending=(Task)Call(w,"CreateHostingLobby")!;
+        Check(!Control<Button>(w,"HostCreateLobbyButton").IsEnabled&&!Control<Button>(w,"HostingSpinButton").IsEnabled&&!Control<ComboBox>(w,"HostingPreset").IsEnabled,"Pending creation allowed conflicting inputs");
+        await (Task)Call(w,"CreateHostingLobby")!;Check(sends==1,"Creation click was duplicated");
+        string request=new('c',32);response.SetResult(new("requested","Creating"){RequestId=request});await pending;
+        Check(Get<HostingLobbyCreation?>(w,"hostingCreation")!=null,"Sending a request was mistaken for a confirmed lobby");
+        var lobby=menu with{Phase="lobby",Code="NEW123",Actions=["start","select"],Selection=new(request,"verified","Created")};
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","NEW123",HostingLobbyCreation.DefaultName){Controls=lobby});Call(w,"TickHostingCreation");
+        Check(Get<HostingLobbyCreation?>(w,"hostingCreation")==null&&Control<TextBlock>(w,"HostControlStatus").Text.Contains("SplitgateLifers created"),"Confirmed native creation did not finish");
+        Check(Control<TextBlock>(w,"HostingSpinMap").Text==map&&mode.Length>0,"Displayed matchup did not reflect the creation request");
+        Check(http.Calls.Count==posts&&sends==1,"Creating a game lobby announced it or started a match");
+        Set(w,"hostControlTransport",null);
     }
     sealed class FakeHosting : HttpMessageHandler
     {

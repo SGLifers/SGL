@@ -12,10 +12,10 @@ static class HostingGameChecks
         var data=Memory();
         var menu=new JsonObject{["status"]="resolved",["source"]="current_game_instance",["gameInstance"]="menu-instance",
             ["controls"]=new JsonObject{["profile"]=HostControlState.Profile,["host"]=true,["phase"]="menu",["instance"]="menu-instance",["state"]="",["code"]="",
-                ["actions"]=new JsonArray("create"),["players"]=new JsonArray(),["teams"]=new JsonArray()}};
+                ["creationProtocol"]=2,["actions"]=new JsonArray("create"),["players"]=new JsonArray(),["teams"]=new JsonArray()}};
         var creation=HostingGameReader.Parse(menu).Controls;
         check(creation is {Phase:"menu"} && creation.Allows("create") && !creation.Allows("start"),"Native creation form was unavailable or allowed unrelated host actions");
-        check(creation!.Command(new('a',32),1,"create").Contains("\ncreate\n"),"Native menu command was rejected");
+        check(creation!.Command(new('a',32),1,"create","Team Deathmatch","Abyss").Contains("\ncreate\n"),"Native menu command was rejected");
         menu["controls"]!["actions"]!.AsArray().Add("kick");
         check(HostingGameReader.Parse(menu).Controls?.Phase=="unavailable","Menu proof allowed match moderation");
         check(HostingGameReader.Parse(data)==new HostingGameDetails("King of the Hill","Abyss","memory"),"Native mode/map labels were lost");
