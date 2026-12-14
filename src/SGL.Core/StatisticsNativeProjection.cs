@@ -89,11 +89,8 @@ public static partial class StatisticsNativeCounters
                     && (gameTeamId is null || team==gameTeamId),"Native context belongs to another team.");
                 Need(((string?)context["gameMode"])?.StartsWith("PortalWarsGameVariant:GV_",StringComparison.Ordinal)==true
                     && ((string?)context["map"])?.StartsWith("GF1047MapData:",StringComparison.Ordinal)==true,"Unsupported native match context.");
-                // The alternative kill source is verified for this Gun Game
-                // preset only. Other modes keep their existing scoreboard path.
-                if(field=="kills" && ((string?)context["gameMode"]!="PortalWarsGameVariant:GV_GunGame_FFA_Default"
-                    || (string?)context["variantCategory"]!="VariantCategory.Arena.GunGame"
-                    || (string?)context["mapCategory"]!="MapCategory.Arena"))continue;
+                // Keep weapon evidence for every validated mode. The service
+                // reconciles weapon kills with the displayed match total.
                 ulong total=totals.GetValueOrDefault(field!)+amount;
                 Need(total<=1_000_000_000_000,"Native count total is too large.");totals[field!]=total;
                 baseline??=(JsonObject)context.DeepClone();Need(JsonNode.DeepEquals(baseline,context),"Native context dimensions disagree.");

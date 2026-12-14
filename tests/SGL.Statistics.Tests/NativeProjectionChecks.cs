@@ -61,8 +61,8 @@ static class NativeProjectionChecks
         var unrelated=Fixture();kill=unrelated["rows"]![0]!["entries"]![0]!.DeepClone();kill["stat"]="GameStats.Player.Kills";
         unrelated["rows"]![0]!["entries"]!.AsArray().Add(kill);
         var unrelatedWire=StatisticsNativeCounters.ProjectRow(unrelated,"row-0",false,0)!;
-        Check(unrelatedWire["weapons"]![0]!["counts"]!.AsObject().Count==7 && !unrelatedWire.ToJsonString().Contains("\"kills\""),
-            "unverified modes retain original counters without native kill fallback");
+        Check((long?)unrelatedWire["weapons"]![0]!["counts"]!["kills"]==0,
+            "non-Gun-Game native weapon kills retain explicit zero");
         var arena=Fixture();
         foreach(var entry in arena["rows"]![0]!["entries"]!.AsArray())
         {

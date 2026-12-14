@@ -29,5 +29,20 @@ static class NativeMatchStatChecks
         Check(StatisticsNativeCounters.ProjectMatchStats(fixture,"row-0",false,0)?["counts"]?["teabags"]==null,"missing teabags remain unknown");
         entries[^1]!["value"]=2;
         Check(StatisticsNativeCounters.ProjectMatchStats(fixture,"row-0",false,0)==null,"multiple MVPs in one player match are rejected");
+        var kills=NativeProjectionChecks.Fixture();var killEntries=kills["rows"]![0]!["entries"]!.AsArray();
+        var quick=killEntries[0]!.DeepClone();quick["stat"]="GameStats.Player.QuickSwapKills";quick["value"]=2;killEntries.Add(quick);
+        var second=quick.DeepClone();second["value"]=3;second["context"]![6]!["valueName"]="loadoutitem:"+new string('a',32);killEntries.Add(second);
+        var portal=quick.DeepClone();portal["stat"]="GameStats.Medal.PortalSuicideKill";portal["context"]!.AsArray().RemoveAt(6);portal["value"]=1;killEntries.Add(portal);
+        var projected=StatisticsNativeCounters.ProjectMatchStats(kills,"row-0",false,0)!;
+        Check((long?)projected["counts"]?["quickSwapKills"]==5 && (long?)projected["counts"]?["portalKills"]==1,"quick-swap weapon contexts sum once and portal death kills remain separate");
+        Check(!projected.ToJsonString().Contains("weapon"),"match kill totals omit weapon identifiers and runtime indices");
+        killEntries.Add(second.DeepClone());
+        Check(StatisticsNativeCounters.ProjectMatchStats(kills,"row-0",false,0)==null,"duplicate weapon kill contexts cannot inflate totals");
+        killEntries.RemoveAt(killEntries.Count-1);
+        var overlap=quick.DeepClone();overlap["context"]!.AsArray().RemoveAt(6);killEntries.Add(overlap);
+        Check(StatisticsNativeCounters.ProjectMatchStats(kills,"row-0",false,0)==null,"aggregate and weapon-specific kill contexts cannot be added together");
+        killEntries.RemoveAt(killEntries.Count-1);portal["value"]=0;
+        Check((long?)StatisticsNativeCounters.ProjectMatchStats(kills,"row-0",false,0)?["counts"]?["portalKills"]==0,"explicit zero portal kills remains known zero");
+        Check(StatisticsNativeCounters.ProjectRow(kills,"row-0",false,0)!=null,"new kill extensions do not suppress original weapon counters");
     }
 }

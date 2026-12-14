@@ -18,7 +18,7 @@ public static partial class StatisticsNativeCounters
     public const string Profile = "p2p-native-counters-v1";
     public static readonly string[] Tags = ["GameStats.Player.Assists", "GameStats.Player.ShotsFired", "GameStats.Player.Hits",
         "GameStats.Player.PrecisionHits", "GameStats.Player.Reloads", "GameStats.Player.PortalsFired", "GameStats.Player.PortalsPlaced", "GameStats.Player.Kills", "GameStats.Medal.PrecisionKill",
-        "GameStats.Player.MVP.Match", "GameStats.Player.MVP.Team", "GameStats.Player.BestOnTeam", "GameStats.Player.Teabags"];
+        "GameStats.Player.MVP.Match", "GameStats.Player.MVP.Team", "GameStats.Player.BestOnTeam", "GameStats.Player.Teabags", "GameStats.Player.QuickSwapKills", "GameStats.Medal.PortalSuicideKill"];
     const int StoreOffset = 1648, EntryStride = 104, ValueOffset = 88, MaxSlots = 1024;
     static ulong U64(byte[] b, int offset) => BinaryPrimitives.ReadUInt64LittleEndian(b.AsSpan(offset,8));
     static uint U32(byte[] b, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(offset,4));

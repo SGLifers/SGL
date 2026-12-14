@@ -2,7 +2,7 @@
 local M={}
 local tags={'GameStats.Player.Assists','GameStats.Player.ShotsFired','GameStats.Player.Hits',
  'GameStats.Player.PrecisionHits','GameStats.Player.Reloads','GameStats.Player.PortalsFired','GameStats.Player.PortalsPlaced','GameStats.Player.Kills','GameStats.Medal.PrecisionKill',
- 'GameStats.Player.MVP.Match','GameStats.Player.MVP.Team','GameStats.Player.BestOnTeam','GameStats.Player.Teabags'}
+ 'GameStats.Player.MVP.Match','GameStats.Player.MVP.Team','GameStats.Player.BestOnTeam','GameStats.Player.Teabags','GameStats.Player.QuickSwapKills','GameStats.Medal.PortalSuicideKill'}
 local function valid(o)local ok,v=pcall(function()return o and o:IsValid()end);return ok and v end
 local function full(o)return o:GetFullName()end
 local function sameworld(o,world)
