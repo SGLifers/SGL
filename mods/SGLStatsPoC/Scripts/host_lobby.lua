@@ -9,7 +9,8 @@ function M.menu(c)
  if c.lobby and c.lobby.code then return false end
  if not M.frontend(c)then return false end
  local vm=S.get(c.subsystem,'GameLobbyVM')
- return not S.live(vm)or S.get(vm,'GameLobbyType')~=1
+ -- Leaving a lobby retains an empty custom-lobby VM in this runtime.
+ return not S.live(vm)or S.get(vm,'GameLobbyType')~=1 or S.get(vm,'PlayerCount')==0
 end
 function M.browser(c)
  if not M.menu(c)or S.live(S.widgets(c).setup)then return nil end

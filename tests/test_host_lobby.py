@@ -29,3 +29,9 @@ class LobbyCreationTests(unittest.TestCase):
     def test_foreign_browser_does_not_create_a_lobby(self):
         self.lua.execute("browser.GetOuter=function()return object('GameInstance /Other')end")
         self.assertIsNone(self.lobby.read(self.lua.globals().ctx))
+
+    def test_empty_retained_custom_lobby_model_does_not_block_creation(self):
+        self.lua.execute("ctx.subsystem.GameLobbyVM.GameLobbyType=1;ctx.subsystem.GameLobbyVM.PlayerCount=0")
+        self.assertEqual(self.lobby.read(self.lua.globals().ctx)['phase'],'menu')
+        self.lua.execute("ctx.subsystem.GameLobbyVM.PlayerCount=1")
+        self.assertIsNone(self.lobby.read(self.lua.globals().ctx))
