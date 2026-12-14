@@ -2,6 +2,8 @@ namespace SGL.Core;
 
 public sealed record HostingMembership(string State,string Code,string GameInstance)
 {
+    public string GameState {get;init;}="";
+    public string Experience {get;init;}="";
     public string RuntimeSession {get;init;}="";
     public string ObservationId {get;init;}="";
     public DateTimeOffset CapturedAt {get;init;}

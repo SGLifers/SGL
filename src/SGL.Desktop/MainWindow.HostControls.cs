@@ -107,6 +107,7 @@ public partial class MainWindow
     {
         if(!hostingReady || HostTeamTables==null || HostBanList==null || HostStartMatchButton==null)return;
         bool ready=!hostControlBusy && hostingRotationRun==null && hostControlGame!=null && (hostControlState.Phase is "lobby" or "match");
+        HostCreateLobbyButton.IsEnabled=!hostControlBusy && hostingRotationRun==null && hostControlGame!=null && hostControlState.Phase=="menu" && hostControlState.Allows("create");
         HostStartMatchButton.IsEnabled=ready && hostControlState.Allows("start");
         HostRestartMatchButton.IsEnabled=ready && hostControlState.Allows("restart");
         HostEndMatchButton.IsEnabled=ready && hostControlState.Allows("end");
@@ -145,6 +146,7 @@ public partial class MainWindow
     void HostVisibilitySelected(object sender,SelectionChangedEventArgs e){if(!renderingHostControls)hostVisibilityDirty=true;}
     void HostBotTargetChanged(object sender,TextChangedEventArgs e)=>RefreshHostControlButtons();
     async void HostRefreshPlayers(object sender,RoutedEventArgs e){RequestHostingMemoryRefresh();await RefreshHostingGameDetails();}
+    async void HostCreateLobby(object sender,RoutedEventArgs e)=>await RunHostControl("create");
     async void HostStartMatch(object sender,RoutedEventArgs e)=>await RunHostControl("start");
     async void HostRestartMatch(object sender,RoutedEventArgs e)
     {

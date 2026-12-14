@@ -29,11 +29,13 @@ static class HostingEventChecks
                 return false;
             }
             check(await Wait(),"File append notification did not invalidate memory");
+            check(!events.MatchChanged,"A join requested expensive match-label/layout discovery");
             check(!events.Consume(),"The same file event repeated a memory invalidation");
             File.AppendAllText(path,stamp+"LogGF1047Experience: Starting experience load (SERVER): ");
             await Task.Delay(100);check(!events.Consume(),"An incomplete log line was treated as an event");
             File.AppendAllText(path,"Default__EXP_PostGame_Generic_C\n");
             check(await Wait(),"A split event line was lost");
+            check(events.MatchChanged,"A phase change failed to request fresh match details");
             File.AppendAllText(path,stamp+"LogGF1047Medal: Awarding MD_Kill to Guest\n");
             await Task.Delay(100);check(!events.Consume(),"Ordinary gameplay caused a full memory read");
             File.WriteAllText(path,"");check(await Wait(),"Log truncation did not request a bounded resynchronization");

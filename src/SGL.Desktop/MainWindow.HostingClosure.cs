@@ -13,7 +13,7 @@ public partial class MainWindow
     int hostingCloseRetrySeconds;
     async Task CheckHostingOwnershipOnly(StatisticsGameSession game)
     {
-        if(hostingOpenCode.Length==0 || hostingAnnouncementId==null || hostingLobbyBusy || hostingRecovering)return;
+        if((hostingOpenCode.Length==0 || hostingAnnouncementId==null) && !hostAutoKickSettings.Enabled || hostingLobbyBusy || hostingRecovering)return;
         var now=hostControlClock();
         if(now<hostingOwnershipReadAfter)return;
         hostingOwnershipReadAfter=now.AddSeconds(10);
@@ -24,6 +24,10 @@ public partial class MainWindow
         try {details=await hostingGameReader.ReadAsync(game,kind:HostingReadKind.Membership);}
         catch(Exception error)when(error is IOException or InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException){ }
         if(statisticsClosed || generation!=hostingGeneration || actor!=hostingActor || announcement!=hostingAnnouncementId || endpoint!=HostingEndpoint)return;
+        if(details.Membership is {} member && member.State=="host" && member.GameInstance==hostControlState.Instance && member.GameState==hostControlState.State
+            && member.Experience==hostControlState.Experience && member.RuntimeSession==hostControlState.RuntimeSession)
+            hostAutoKick.ConfirmActive(hostControlState,hostControlClock());
+        else if(details.Membership is {} changed && changed.Experience!=hostControlState.Experience && changed.GameState.Length>0)RequestHostingMemoryRefresh();
         if(details.Membership is {State:"member" or "none" or "other"})ApplyHostingGameDetails(details);
         await CheckHostingAutomaticClose(details.Membership);
     }

@@ -156,8 +156,16 @@ return function(native_context,read_kind)
         local ok,controls=pcall(function()
             local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\')
             local dir=assert(source:match('^(.*\\)'))
-            return dofile(dir..'host_state.lua').read(context,{layout=read_kind~='activity'and read_kind~='hostxp',activity=read_kind=='activity',xp=read_kind=='hostxp'or read_kind=='hostingxp'})
+            return dofile(dir..'host_state.lua').read(context,{layout=read_kind~='activity'and read_kind~='hostxp'and read_kind~='roster'and read_kind~='hostkills',activity=read_kind=='activity',xp=read_kind=='hostxp'or read_kind=='hostingxp',kills=read_kind=='hostkills'or read_kind=='hostingkills'})
         end)
+        if ok and controls.phase=='unavailable'then
+            local menuOk,menu=pcall(function()
+                local source=debug.getinfo(1,'S').source:gsub('^@',''):gsub('/','\\');local directory=assert(source:match('^(.*\\)'))
+                return dofile(directory..'host_lobby.lua').read(context)
+            end)
+            if menuOk and menu then controls=menu elseif not menuOk then diagnostics.creationError=tostring(menu):sub(1,256)end
+        end
+        if ok and controls.phase=='menu'then data.status='resolved';data.source='current_game_instance' end
         if ok then data.controls=controls else diagnostics.hostControlsError=tostring(controls):sub(1,512) end
         return data
     end
@@ -171,10 +179,21 @@ return function(native_context,read_kind)
     if valid(instance) then result.gameInstance=full(instance) end
     -- Supplemental activity/XP reads and explicit controls need current native
     -- ownership, not global map/arena label discovery.
-    if native_context or read_kind=='activity'or read_kind=='hostxp'or read_kind=='membership'then return finish(result)end
-    local info=dofile(dir..'metadata.lua')(world)
+    if native_context or read_kind=='activity'or read_kind=='hostxp'or read_kind=='membership'or read_kind=='roster'or read_kind=='hostkills'then return finish(result)end
+    local _,wa=pcall(function()return world:GetAddress()end);local _,sa=pcall(function()return world.GameState:GetAddress()end)
+    local labelKey=result.world..'|'..tostring(wa)..'|'..tostring(sa)
+    local saved=rawget(_G,'SGLHostingLabels')
+    local info=saved and saved.key==labelKey and saved.info or nil
+    if not info then info=dofile(dir..'metadata.lua')(world);if info.modeInfo then rawset(_G,'SGLHostingLabels',{key=labelKey,info=info})end end
     result.modeInfo=info.modeInfo
     result.customMap=info.customMap
-    if result.world:find('Hangman',1,true) then pcall(function()result.arena=dofile(dir..'arena.lua')(world)end) end
+    if result.world:find('Hangman',1,true)then
+     local phase='';pcall(function()phase=world.GameState.CurrentExperienceBlock.TagName:ToString()end)
+     local prior=rawget(_G,'SGLHostingArena')
+     if phase=='Experience.Name.Primary'and prior and prior.key==labelKey then result.arena=prior.info
+     else pcall(function()result.arena=dofile(dir..'arena.lua')(world)end)
+      rawset(_G,'SGLHostingArena',phase=='Experience.Name.Primary'and result.arena and {key=labelKey,info=result.arena}or nil)
+     end
+    end
     return finish(result)
 end

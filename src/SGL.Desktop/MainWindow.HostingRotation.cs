@@ -33,6 +33,8 @@ public partial class MainWindow
     }
     void HostingAutoRotateChanged(object sender,RoutedEventArgs e)
     {
+        try {var prefs=Preferences();prefs["hostingAutoRotate"]=HostingAutoRotate.IsChecked==true;SGL.Core.Json.Atomic(Path.Combine(dataRoot,"settings.json"),prefs.ToJsonString());}
+        catch(Exception error){HostingRotationStatus.Text="Rotation choice could not be saved: "+error.Message;}
         // Arming future automatic cycles must not cancel an already requested
         // manual transition. Unchecking still explicitly cancels rotation.
         if(hostingRotationRun!=null && HostingAutoRotate.IsChecked==true){RefreshRotationButtons();return;}

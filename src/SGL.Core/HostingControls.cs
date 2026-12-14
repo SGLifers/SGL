@@ -28,6 +28,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public bool BotFillSupported { get; init; }
     public bool BotTeamBalanceSupported { get; init; }
     public bool? BotAutoRebalance { get; init; }
+    public IReadOnlyDictionary<string,long>? FinalKills {get;init;}
     public bool ModerationSupported { get; init; }
     public bool? IsFreeForAll { get; init; }
     public IReadOnlyDictionary<string,long>? FinalXp { get; init; }
@@ -36,7 +37,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public bool RotationSupported { get; init; }
     public bool Postgame => Experience.Contains("postgame",StringComparison.OrdinalIgnoreCase) || Experience.Contains("postmatch",StringComparison.OrdinalIgnoreCase);
     public const string Profile="sgl-host-controls-v1";
-    public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","spectate","visibility","select","return"];
+    public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","spectate","visibility","select","return","create"];
     public static HostControlState Unavailable(string message="Waiting for your hosted game lobby.")=>new("unavailable","","","",0,null,[],[],[],message);
     public bool Allows(string action)=>Actions.Contains(action,StringComparer.Ordinal);
     public static string Text(string value,int limit,bool empty=false)
@@ -52,7 +53,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
             var v=node?.AsObject()??throw new InvalidDataException("Host controls are not available in this collector.");
             if((string?)v["profile"]!=Profile || (bool?)v["host"]!=true)return Unavailable((string?)v["message"]??"Host controls are available only in your own lobby.");
             string phase=(string?)v["phase"]??"";
-            if(phase is not ("lobby" or "match"))throw new InvalidDataException("Unknown hosting phase.");
+            if(phase is not ("lobby" or "match" or "menu"))throw new InvalidDataException("Unknown hosting phase.");
             string instance=Text((string?)v["instance"]??"",512),state=Text((string?)v["state"]??"",512,true),code=(string?)v["code"]??"";
             if(code.Length>0)code=HostingAnnouncements.Code(code);
             if(phase=="lobby" && code.Length==0 || phase=="match" && state.Length==0)throw new InvalidDataException("Missing host context.");
@@ -69,10 +70,19 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 || players.Any(p=>p.TeamId is <0 or >255 || p.ConnectionId.Length>0 && !System.Text.RegularExpressions.Regex.IsMatch(p.ConnectionId,"\\AIpConnection_[0-9]{1,20}\\z")) || teams.Any(t=>t.Id is <0 or >255)
                 || players.Where(p=>p.ConnectionId.Length>0).Select(p=>p.ConnectionId).Distinct().Count()!=players.Count(p=>p.ConnectionId.Length>0)
                 || actions.Distinct().Count()!=actions.Length || actions.Any(a=>!KnownActions.Contains(a)))throw new InvalidDataException("Ambiguous host snapshot.");
+            if(phase=="menu" && (actions.Any(a=>a!="create") || players.Length>0 || teams.Length>0 || code.Length>0 || state.Length>0))throw new InvalidDataException("Invalid menu controls.");
             int visibility=(int?)v["visibility"]??0;int? bots=(int?)v["botCount"];
             if(visibility is <0 or >3 || bots is <0 or >64)throw new InvalidDataException("Invalid host configuration.");
             HostSelection? selection=null;
             Dictionary<string,long>? xp=null;
+            Dictionary<string,long>? kills=null;
+            if(v["finalKills"] is JsonArray killRows)
+            {
+                if(killRows.Count>64)throw new InvalidDataException("Oversized kills board.");
+                kills=new(StringComparer.Ordinal);
+                foreach(var row in killRows){string player=Text((string?)row?["id"]??"",512);long k=(long?)row?["kills"]??-1;
+                    if(k is <0 or >1000000000 || !kills.TryAdd(player,k))throw new InvalidDataException("Invalid kills board.");}
+            }
             if(v["finalXp"] is JsonArray final)
             {
                 if(final.Count>64)throw new InvalidDataException("Oversized final XP board.");
@@ -90,7 +100,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 selection=new(id,status,Text((string?)selected["message"]??"",256,true));
             }
             return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true))
-                {IsFreeForAll=(bool?)v["isFreeForAll"],ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotFillSupported=(int?)v["botFillProtocol"]==1,BotTeamBalanceSupported=(int?)v["botTeamBalanceProtocol"]==1,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,RotationSupported=(int?)v["rotationProtocol"]==1};
+                {IsFreeForAll=(bool?)v["isFreeForAll"],ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,FinalKills=kills,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotFillSupported=(int?)v["botFillProtocol"]==1,BotTeamBalanceSupported=(int?)v["botTeamBalanceProtocol"]==1,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,RotationSupported=(int?)v["rotationProtocol"]==1};
         }
         catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or OverflowException or NullReferenceException or ArgumentException)
         {return Unavailable("Host controls are not ready. Refresh after the game lobby loads.");}
@@ -127,6 +137,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
             }
         }
         else if(target.Length>0)throw new InvalidDataException("Unexpected player target.");
+        if(action=="create" && (Phase!="menu" || target.Length>0 || value.Length>0 || reason.Length>0))throw new InvalidDataException("Open Custom Games to create a lobby.");
         if(action=="return" && (Phase!="match" || !Postgame || value.Length>0 || reason.Length>0))throw new InvalidDataException("Return to lobby is available after the match ends.");
         if(action=="bots" && (!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int count) || count is <0 or >64))throw new InvalidDataException("Choose between 0 and 64 bots.");
         if(action=="bots" && reason.StartsWith("fill:",StringComparison.Ordinal) && !BotFillSupported)throw new InvalidDataException("Total-player bot targets require the updated collector. Restart Splitgate after updating it.");

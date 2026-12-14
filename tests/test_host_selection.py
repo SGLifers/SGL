@@ -72,6 +72,31 @@ class HostSelectionTests(unittest.TestCase):
           end
         ''')
         self.lua.globals().selection=self.module('host_selection.lua')
+    def test_custom_map_found_only_in_community_after_me_is_empty(self):
+        self.lua.execute("""
+          local model=mapBrowser:GetDataContext()
+          model.UGCCommunityProvider=object('Provider /Fixture.Instance.Community')
+          model.SwitchToProviderAndUpdate=function()mapProviderReady=false;record('switchLocalMaps')end
+          model.SwitchToUGCCommunityProvider=function()mapProviderReady=true;record('switchCommunity')end
+          mapVM.UgcId='12345678-1234-1234-1234-123456789abc'
+          mapVM.bCanBeSelectedByPlayer=false
+        """)
+        self.run_action('select','Team Deathmatch (1 Round)','Abyss','12345678-1234-1234-1234-123456789abc')
+        self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+        self.assertEqual(self.lua.globals().calls.switchCommunity,1)
+        self.assertEqual(self.lua.globals().calls.selectSavedMode,1)
+
+    def test_saved_mode_list_is_not_reopened_after_map_browser_replaces_it(self):
+        self.lua.execute("""
+          local open=setup.InitGameMapSelection
+          setup.InitGameMapSelection=function()selector.GamemodeList.GetListItems=function()error('Old selector list')end;open()end
+          mapVM.UgcId='12345678-1234-1234-1234-123456789abc'
+        """)
+        self.run_action('select','Team Deathmatch (1 Round)','Abyss','12345678-1234-1234-1234-123456789abc')
+        self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+
     def test_selection_commits_both_targets_then_verifies_without_starting(self):
         self.lua.execute("ExecuteWithDelay=function()error('Selection must use the existing poll loop')end")
         self.assertIn('select',self.snapshot()['actions'])

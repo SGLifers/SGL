@@ -51,6 +51,7 @@
                                 <StackPanel>
                                     <TextBlock x:Name="HostControlStatus" Text="Waiting for your hosted game lobby." Foreground="#F3BE4F" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                     <WrapPanel>
+                                        <Button x:Name="HostCreateLobbyButton" Content="Create lobby in game…" Click="HostCreateLobby" IsEnabled="False" ToolTip="Open Play > Custom Games in Splitgate. This opens its native setup form; existing lobbies are never left automatically."/>
                                         <Button x:Name="HostStartMatchButton" Content="Start match" Click="HostStartMatch" IsEnabled="False"/>
                                         <Button x:Name="HostRestartMatchButton" Content="Restart match" Click="HostRestartMatch" IsEnabled="False"/>
                                         <Button x:Name="HostEndMatchButton" Content="End match" Click="HostEndMatch" IsEnabled="False"/>
@@ -107,23 +108,8 @@
                         </Expander>
                         <Expander Header="Automatic kicks" Foreground="#B9B7D6" Margin="0,0,0,20">
                             <StackPanel Margin="0,10,0,0">
-                                <WrapPanel>
-                                    <CheckBox x:Name="HostAutoIdleEnabled" Content="Kick inactive players after" VerticalAlignment="Center" Margin="0,0,8,6"/>
-                                    <TextBox x:Name="HostAutoIdleSeconds" Text="180" Width="68" MaxLength="4" Margin="0,0,8,6" AutomationProperties.Name="Inactivity timeout in seconds" ToolTip="30–3600 seconds. No observed movement, aim or firing while alive. Death, pregame and unknown telemetry reset the timer."/>
-                                    <TextBlock Text="seconds" VerticalAlignment="Center" Margin="0,0,0,6"/>
-                                </WrapPanel>
-                                <WrapPanel>
-                                    <CheckBox x:Name="HostAutoXpEnabled" Content="Kick after a match when XP is at least" VerticalAlignment="Center" Margin="0,0,8,6"/>
-                                    <TextBox x:Name="HostAutoXpPercent" Text="50" Width="60" MaxLength="3" Margin="0,0,8,6" AutomationProperties.Name="XP percent below average"/>
-                                    <TextBlock Text="% below the other human players' average" VerticalAlignment="Center" Margin="0,0,0,6"/>
-                                </WrapPanel>
-                                <WrapPanel>
-                                    <TextBlock Text="Maximum XP kicks per match" VerticalAlignment="Center" Margin="0,0,8,6"/>
-                                    <TextBox x:Name="HostAutoXpMaximum" Text="1" Width="60" MaxLength="2" Margin="0,0,8,6" AutomationProperties.Name="Maximum performance kicks per match" ToolTip="1–64. Lowest XP players are considered first, using one fixed postgame average."/>
-                                    <Button Content="Apply rules" Click="HostApplyAutoKickRules"/>
-                                    <Button Content="Disable both rules" Click="HostDisableAutoKickRules"/>
-                                </WrapPanel>
-                                <TextBlock Text="The host, bots and spectators are exempt. XP checks require a full observed match and exclude late joiners." TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <CheckBox x:Name="HostAutoZeroEnabled" Content="Kick players with 0 kills after matches" Click="HostApplyAutoKickRules" Margin="0,0,0,8"/>
+                                <TextBlock Text="Players must have joined at least 2 minutes before match end. The host, bots and spectators are exempt. Missing kills or participation evidence skips removal." TextWrapping="Wrap" Margin="0,0,0,8"/>
                                 <TextBlock x:Name="HostAutoKickStatus" Text="Automatic kicks are off." TextWrapping="Wrap" Foreground="{StaticResource Gold}" Margin="0,0,0,6"/>
                                 <ItemsControl x:Name="HostAutoKickEvents"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                             </StackPanel>
@@ -140,7 +126,7 @@
                             <Button x:Name="HostingNextMatchButton" Content="Next match" Click="HostingNextMatch" IsEnabled="False" ToolTip="Apply the displayed SpinGate result and start it. Spins first if no result is selected."/>
                             <Button x:Name="HostingCancelRotationButton" Content="Cancel rotation" Click="HostingCancelRotation" IsEnabled="False"/>
                         </WrapPanel>
-                        <CheckBox x:Name="HostingAutoRotate" Content="Automatically rotate after matches" Click="HostingAutoRotateChanged" Margin="0,10,0,4" ToolTip="Use this SpinGate preset after completed matches while SGL remains open. Waits for collected scoreboards. Off each time SGL starts."/>
+                        <CheckBox x:Name="HostingAutoRotate" Content="Automatically rotate after matches" Click="HostingAutoRotateChanged" Margin="0,10,0,4" ToolTip="Use this SpinGate preset after completed matches while SGL remains open. Waits for collected scoreboards. Enabled by default; your choice is saved."/>
                         <TextBlock x:Name="HostingRotationStatus" Text="Next match applies the SpinGate selection to your game." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,4,0,8"/>
                         <TextBlock x:Name="HostingSpinStatus" Text="Choose Spin to get started." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,8,0,18"/>
                         <Expander Header="Configure rotation" Foreground="#B9B7D6" IsExpanded="False">

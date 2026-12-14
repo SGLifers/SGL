@@ -10,6 +10,14 @@ static class HostingGameChecks
         JsonObject Memory(string where=world)=>new(){["status"]="resolved",["source"]="current_game_world",["world"]=where,
             ["modeInfo"]=new JsonObject{["name"]="King of the Hill",["source"]="game_state_variant",["world"]=where}};
         var data=Memory();
+        var menu=new JsonObject{["status"]="resolved",["source"]="current_game_instance",["gameInstance"]="menu-instance",
+            ["controls"]=new JsonObject{["profile"]=HostControlState.Profile,["host"]=true,["phase"]="menu",["instance"]="menu-instance",["state"]="",["code"]="",
+                ["actions"]=new JsonArray("create"),["players"]=new JsonArray(),["teams"]=new JsonArray()}};
+        var creation=HostingGameReader.Parse(menu).Controls;
+        check(creation is {Phase:"menu"} && creation.Allows("create") && !creation.Allows("start"),"Native creation form was unavailable or allowed unrelated host actions");
+        check(creation!.Command(new('a',32),1,"create").Contains("\ncreate\n"),"Native menu command was rejected");
+        menu["controls"]!["actions"]!.AsArray().Add("kick");
+        check(HostingGameReader.Parse(menu).Controls?.Phase=="unavailable","Menu proof allowed match moderation");
         check(HostingGameReader.Parse(data)==new HostingGameDetails("King of the Hill","Abyss","memory"),"Native mode/map labels were lost");
         var lobby=new JsonObject{["status"]="resolved",["source"]="current_game_instance",["gameInstance"]="current-instance",
             ["lobby"]=new JsonObject{["source"]="local_player_lobby_config",["host"]=true,["gameInstance"]="current-instance",["code"]="abc123",["name"]="Friday games"}};

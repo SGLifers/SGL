@@ -89,9 +89,14 @@ public partial class MainWindow
             if(state.Allows("start") && state.Allows("select"))hostingBotAttemptContext="";
             return;
         }
+        if(state.Phase=="match" && state.Experience!="Experience.Name.Primary")
+        {hostingBotAttemptContext="";hostingBotAttemptSnapshots.Clear();return;}
         if(rememberedHostingBots is not {} settings || hostControlBusy || hostingRotationRun!=null || statisticsClosed || hostControlGame==null
             || state.Phase!="match" || state.Experience!="Experience.Name.Primary" || state.Code.Length==0 || state.RuntimeSession.Length==0
             || !state.BotSettingsSupported || !state.BotFillSupported || settings.AutoRebalance && settings.TotalPlayers>0 && !state.BotTeamBalanceSupported || !state.Players.Any(p=>p.IsHost) || !state.Allows("bots"))return;
+        if(hostingBotAttemptContext.StartsWith(HostContextKey(state)+"\n",StringComparison.Ordinal) && hostingBotAttemptContext!=HostingBotPopulationKey(state)
+            && !settings.NeedsCorrection(state) && state.BotAutoRebalance==settings.AutoRebalance)
+        {hostingBotAttemptContext=HostingBotPopulationKey(state);return;}
         if(hostingBotAttemptContext==HostingBotPopulationKey(state))
         {
             // A bounded follow-up requires new native roster evidence after an

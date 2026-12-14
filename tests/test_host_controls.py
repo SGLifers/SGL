@@ -113,6 +113,35 @@ class HostControlTests(unittest.TestCase):
         self.lua.globals().input=body if body is not None else self.body(action,target,value,reason,nonce)
         return json.loads(self.encoder.encode(self.actions.run(nonce,self.config)))
 
+    def test_round_spawner_lookup_skips_inactive_owned_component(self):
+        self.lua.execute("""
+          spawning.IsActive=function()return false end
+          replacement=object('Spawner /Fixture.Round2',{IsA=function()return true end,IsActive=function()return true end,GetOwner=function()return state end})
+          state.GetComponentsByClass=function()return {replacement}end
+          local old=StaticFindObject;StaticFindObject=function(path)
+            if path=='/Script/AIFramework1047.AIF1047BotSpawningComponent'then return object('Class '..path)end
+            return old(path)
+          end
+          ForEachUObject=function()error('Round bot lookup must stay bounded to the GameState')end
+        """)
+        before=self.lua.globals().writes
+        found=self.state.bot(self.lua.globals().ctx)
+        self.assertEqual(found.GetAddress(found),self.lua.globals().replacement.GetAddress(self.lua.globals().replacement))
+        self.assertEqual(self.lua.globals().writes,before)
+
+    def test_reactivating_owned_spawner_recounts_native_spawns(self):
+        self.lua.execute("""
+          enabled=false;spawning.IsActive=function()return enabled end
+          spawning.Activate=function(self,reset)
+            assert(reset==true);enabled=true;record('activateBots')
+            botList[#botList+1]=object('Bot /Fixture.NativeRoundBot')
+          end
+        """)
+        reply=self.run_action('bots',value='2')
+        self.assertEqual(reply['status'],'verified')
+        self.assertEqual(self.lua.globals().calls.activateBots,1)
+        self.assertIsNone(self.lua.globals().calls.spawn)
+
     def test_snapshot_is_read_only_and_tracks_actual_teams_and_host(self):
         s=self.snapshot()
         self.assertEqual(s['phase'],'match');self.assertEqual(s['botCount'],1)

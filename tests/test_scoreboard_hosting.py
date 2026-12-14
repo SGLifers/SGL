@@ -63,6 +63,28 @@ class HostingReadTests(unittest.TestCase):
         self.read(True)
         self.assertEqual(self.lua.globals().metadataReads,0)
 
+    def test_roster_notifications_do_not_repeat_global_metadata_discovery(self):
+        original=self.module
+        def modules(path):
+            if path.endswith('host_state.lua'):return self.lua.eval('{read=function(c,options)assert(options.layout==false);return {phase="match"}end}')
+            return original(path)
+        self.lua.globals().dofile=modules
+        for _ in range(3):self.read(False,'roster')
+        self.assertEqual(self.lua.globals().metadataReads,0)
+        self.assertEqual(self.lua.globals().arenaReads,0)
+
+    def test_native_creation_capability_survives_normal_hosting_transport(self):
+        original=self.module
+        def modules(path):
+            if path.endswith('host_state.lua'):return self.lua.eval('{read=function()return {phase="unavailable"}end}')
+            if path.endswith('host_lobby.lua'):return self.lua.eval('{read=function()return {phase="menu"}end}')
+            return original(path)
+        self.lua.globals().dofile=modules
+        result=self.read(False,'hostingkills')
+        self.assertEqual(result['source'],'current_game_instance')
+        self.assertEqual(result['controls']['phase'],'menu')
+        self.assertEqual(self.lua.globals().arenaReads,0)
+
     def test_client_menu_or_missing_world_does_not_read_metadata(self):
         for fixture in ('nil', 'object({GameState=object({})})', 'object({AuthorityGameMode=object({})})'):
             self.lua.globals().current = self.lua.eval(fixture)

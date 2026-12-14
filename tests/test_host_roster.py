@@ -42,6 +42,7 @@ class HostRosterNativeTests(unittest.TestCase):
           end
           board=object('PortalWarsUIMatchStatusViewModel /Fixture.BPC_GS_VMC_Common_C_1.Board',{GetWorld=function()return world end,
             bIsFreeForAll=false,TeamVMs=array({{TeamID={TeamID=0},TeamData={Name='Red'}},{TeamID={TeamID=1},TeamData={Name='Blue'}},{TeamID={TeamID=2},TeamData={Name='Green'}}})})
+          local oldFind=StaticFindObject;function StaticFindObject(path)if path=='/Fixture.BPC_GS_VMC_Common_C_1.Board'then return board end;return oldFind(path)end
           local oldEach=ForEachUObject;function ForEachUObject(fn)oldEach(fn);fn(board)end
         ''')
     def refresh(self):
@@ -112,7 +113,7 @@ class HostRosterNativeTests(unittest.TestCase):
     def test_layout_is_not_enumerated_again_by_activity_or_command_snapshots(self):
         self.lua.execute('scans=0;local oldEach=ForEachUObject;function ForEachUObject(fn)scans=scans+1;oldEach(fn)end')
         self.refresh();before=self.lua.globals().scans
-        for _ in range(3):self.snapshot()
+        for _ in range(3):self.refresh();self.snapshot()
         self.assertEqual(self.lua.globals().scans,before)
     def test_ffa_lobby_keeps_spectators_separate_when_container_ids_overlap(self):
         self.lua.execute('''

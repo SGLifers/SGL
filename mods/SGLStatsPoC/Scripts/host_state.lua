@@ -65,7 +65,26 @@ function M.bot(c)
  if M.kind(c)~='match' then return nil end
  local api=StaticFindObject('/Script/AIFramework1047.Default__AIF1047BotSpawningComponent')
  local ok,component=M.call(api,'FindBotSpawningComponent',c.state,false)
- if ok and M.ownedBot(c,component)then return component end
+ local function active(value)
+  if not M.ownedBot(c,value)then return false end
+  local read,enabled=M.call(value,'IsActive');return not read or enabled~=false
+ end
+ if ok and active(component)then return component end
+ local fallback=ok and M.ownedBot(c,component)and component or nil
+ -- Round modes can replace/deactivate their spawner while retaining the same
+ -- GameState. Inspect only its own components, never the global UObject list.
+ local classOk,cls=pcall(StaticFindObject,'/Script/AIFramework1047.AIF1047BotSpawningComponent')
+ if classOk and M.valid(cls)then
+  local got,components=M.call(c.state,'GetComponentsByClass',cls)
+  if got then
+   local entries=type(components)=='table'and not components.GetArrayNum and components or M.array(components,32)
+   assert(#entries<=32,'Too many bot components')
+   local selected,ambiguous=nil,false
+   for _,value in ipairs(entries)do if active(value)then if selected then ambiguous=true else selected=value end end end
+   if selected and not ambiguous then return selected end
+  end
+ end
+ if fallback then return fallback end
  local cached=rawget(_G,'SGLHostBotCache')
  if cached and cached.state==M.full(c.state)and cached.instance==M.full(c.instance)and M.ownedBot(c,cached.component)then return cached.component end
 end
@@ -253,6 +272,10 @@ function M.read(c,options)
    if ok then row.activity=value end
   end
   end
+ end
+ if options.kills and kind=='match'and M.phase(c)=='Experience.Name.PostGame'then
+  local ok,kills=pcall(function()return dofile(dir..'host_kills.lua').read(c)end)
+  if ok and kills then result.finalKills=json.array(kills)end
  end
  if options.xp and kind=='match'and M.phase(c)=='Experience.Name.PostGame'then
   local ok,xp=pcall(function()return dofile(dir..'host_xp.lua').read(c)end)

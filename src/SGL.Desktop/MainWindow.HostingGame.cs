@@ -14,7 +14,7 @@ public partial class MainWindow
         HostingDetectedMode.Text=details.Mode.Length>0?details.Mode:"Waiting for game";
         HostingDetectedMap.Text=details.Map.Length>0?details.Map:"Waiting for game";
         HostingDetectedMode.ToolTip=HostingDetectedMap.ToolTip="Current game memory";
-        ApplyHostControls(details.Membership is {State:"member" or "none" or "other"}?HostControlState.Unavailable("You are not the owner of this game lobby."):details.Controls);
+        ApplyHostControls(details.Controls?.Phase!="menu" && details.Membership is {State:"member" or "none" or "other"}?HostControlState.Unavailable("You are not the owner of this game lobby."):details.Controls);
         if(hostingOpenCode.Length==0 && !hostingLobbyBusy)
         {
             renderingHosting=true;
@@ -39,19 +39,20 @@ public partial class MainWindow
             var game=await Task.Run(()=>statisticsProbe.Read(root));
             if(game!=null)hostingObservedProcess=game;
             await ObserveHostingEvents(game);
-            bool activityOnly=!HostingNeedsMemoryRead() && hostAutoKickSettings.IdleEnabled;
-            if(game!=null && !HostingNeedsMemoryRead() && !activityOnly){await CheckHostingOwnershipOnly(game);return;}
+            if(game!=null && !HostingNeedsMemoryRead()){await CheckHostingOwnershipOnly(game);return;}
+            bool rosterOnly=hostingRosterRefreshRequested && !hostingMemoryRefreshRequested && DateTime.UtcNow>=hostingEventSettleUntil;
+            hostingRosterRefreshRequested=false;
             bool snapshotRequested=hostingMemoryRefreshRequested;
             hostingMemoryRefreshRequested=false;
             HostingGameDetails details=HostingGameDetails.Unknown;
             if(game!=null)
             {
-                bool xpOnly=!activityOnly && hostAutoKickSettings.XpEnabled && hostControlState.Postgame && !snapshotRequested && DateTime.UtcNow>=hostingEventSettleUntil;
-                var kind=activityOnly?HostingReadKind.Activity:xpOnly?HostingReadKind.FinalXp:hostAutoKickSettings.XpEnabled?HostingReadKind.SnapshotWithXp:HostingReadKind.Snapshot;
+                bool killsOnly=hostAutoKickSettings.Enabled && hostControlState.Postgame && !snapshotRequested && DateTime.UtcNow>=hostingEventSettleUntil;
+                var kind=rosterOnly?HostingReadKind.Roster:killsOnly?HostingReadKind.FinalKills:hostAutoKickSettings.Enabled?HostingReadKind.SnapshotWithKills:HostingReadKind.Snapshot;
                 try
                 {
                     details=await hostingGameReader.ReadAsync(game,kind:kind);
-                    if(kind is HostingReadKind.Activity or HostingReadKind.FinalXp && details.Controls is {} controls)
+                    if(kind is HostingReadKind.Roster or HostingReadKind.FinalKills && details.Controls is {} controls)
                     {
                         if(HostContextKey(controls)==HostContextKey(hostControlState))
                             details=hostingDetails with {Controls=controls,Membership=details.Membership};

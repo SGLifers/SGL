@@ -46,6 +46,7 @@ public partial class MainWindow
         HostingPreset.SelectedItem = (string?)Preferences()["hostingPreset"] is string saved && hostingRotations.ContainsKey(saved) ? saved : hostingRotations.Keys.First();
         renderingHosting = false; hostingReady = true;
         InitializeStatistics(); InitializeHostControls(); RenderHostingRotation(); RefreshHostingAccount();
+        HostingAutoRotate.IsChecked=(bool?)Preferences()["hostingAutoRotate"]??true;
         if (notice != null) HostingSpinStatus.Text = notice;
         Closed += (_, _) => {hostingAnnouncementRequest?.Cancel();hostingRecoveryCancel?.Cancel();};
     }

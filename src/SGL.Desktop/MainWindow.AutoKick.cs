@@ -12,39 +12,18 @@ public partial class MainWindow
     string? hostAutoKickFormError;
     void InitializeHostAutoKick()
     {
-        HostingAutoKickSettings settings=new();string? issue=null;
-        try {settings=HostingAutoKickSettings.Read(Preferences()["hostingAutoKick"]);}
-        catch(Exception e){issue=e.Message;}
-        HostAutoIdleEnabled.IsChecked=settings.IdleEnabled;HostAutoXpEnabled.IsChecked=settings.XpEnabled;
-        HostAutoIdleSeconds.Text=settings.IdleSeconds.ToString(CultureInfo.InvariantCulture);
-        HostAutoXpPercent.Text=settings.PercentBelowAverage.ToString(CultureInfo.InvariantCulture);
-        HostAutoXpMaximum.Text=settings.MaxXpKicks.ToString(CultureInfo.InvariantCulture);
-        hostAutoKickSettings=settings;hostAutoKick=new(settings);hostAutoKickFormError=issue;HostAutoKickStatus.Text=issue??((settings.IdleEnabled||settings.XpEnabled)?"Rules saved. Waiting for verified game observations.":"Automatic kicks are off.");
-    }
-    void HostDisableAutoKickRules(object sender,RoutedEventArgs e)
-    {
-        // Stop unsent actions even if saving preferences fails or form fields
-        // are temporarily invalid. Already delivered kicks cannot be undone.
-        hostAutoKickSettings=hostAutoKickSettings with {IdleEnabled=false,XpEnabled=false};hostAutoKick=new(hostAutoKickSettings);
-        HostAutoIdleEnabled.IsChecked=HostAutoXpEnabled.IsChecked=false;hostAutoKickFormError=null;HostAutoKickStatus.Text="Automatic kicks are off.";
-        try {var prefs=Preferences();prefs["hostingAutoKick"]=hostAutoKickSettings.ToJson();SGL.Core.Json.Atomic(Path.Combine(dataRoot,"settings.json"),prefs.ToJsonString());}
-        catch(Exception error){HostAutoKickStatus.Text=hostAutoKickFormError="Rules disabled for this session; saving failed: "+error.Message;}
+        hostAutoKickSettings=HostingAutoKickSettings.Read(Preferences()["hostingAutoKick"]);
+        hostAutoKick=new(hostAutoKickSettings);
+        HostAutoZeroEnabled.IsChecked=hostAutoKickSettings.Enabled;
+        HostAutoKickStatus.Text=hostAutoKickSettings.Enabled?"Zero-kill rule enabled for observed matches.":"Automatic kicks are off.";
     }
     void HostApplyAutoKickRules(object sender,RoutedEventArgs e)
     {
-        try
-        {
-            int Read(string text)=>int.Parse(text,NumberStyles.None,CultureInfo.InvariantCulture);
-            var settings=new HostingAutoKickSettings(HostAutoIdleEnabled.IsChecked==true,Read(HostAutoIdleSeconds.Text),HostAutoXpEnabled.IsChecked==true,Read(HostAutoXpPercent.Text),Read(HostAutoXpMaximum.Text));
-            settings.Validate();var prefs=Preferences();prefs["hostingAutoKick"]=settings.ToJson();
-            SGL.Core.Json.Atomic(Path.Combine(dataRoot,"settings.json"),prefs.ToJsonString());hostAutoKickSettings=settings;hostAutoKick=new(settings);hostAutoKickFormError=null;
-            HostAutoKickStatus.Text=settings.IdleEnabled||settings.XpEnabled?"Rules applied. Inactivity monitoring starts now; XP checks start with the next full match.":"Automatic kicks are off.";
-        }
-        catch(Exception error)
-        {
-            HostAutoIdleEnabled.IsChecked=hostAutoKickSettings.IdleEnabled;HostAutoXpEnabled.IsChecked=hostAutoKickSettings.XpEnabled;
-            HostAutoKickStatus.Text=hostAutoKickFormError=(error is FormatException or OverflowException?"Enter whole numbers for all thresholds.":error.Message)+" Rules were not changed.";
-        }
+        hostAutoKickSettings=new(HostAutoZeroEnabled.IsChecked==true);hostAutoKick=new(hostAutoKickSettings);
+        hostAutoKickFormError=null;
+        try {var prefs=Preferences();prefs["hostingAutoKick"]=hostAutoKickSettings.ToJson();SGL.Core.Json.Atomic(Path.Combine(dataRoot,"settings.json"),prefs.ToJsonString());}
+        catch(Exception error){hostAutoKickFormError="Session choice applied; saving failed: "+error.Message;}
+        HostAutoKickStatus.Text=hostAutoKickSettings.Enabled?"Zero-kill rule enabled for observed matches.":"Automatic kicks are off.";
     }
     async Task EnforceHostAutoKick()
     {

@@ -8,6 +8,7 @@ public partial class MainWindow
     string hostingEventSource="";
     DateTime hostingEventSettleUntil;
     bool hostingMemoryRefreshRequested=true;
+    bool hostingRosterRefreshRequested;
     string? hostingEventIssue;
     void RequestHostingMemoryRefresh()
     {
@@ -34,11 +35,15 @@ public partial class MainWindow
             if(statisticsClosed || !ReferenceEquals(hostingEvents,events))return;
             hostingEventIssue=events.Issue;
             if(events.LostContinuity)hostAutoKick.Suppress(hostControlState);
-            if(changed)RequestHostingMemoryRefresh();
+            if(changed)
+            {
+                if(events.MatchChanged || hostControlState.Phase!="match" || hostControlState.Experience!="Experience.Name.Primary")RequestHostingMemoryRefresh();
+                else hostingRosterRefreshRequested=true;
+            }
         }
         if(hostingEventIssue!=null)HostControlStatus.Text=hostingEventIssue;
     }
-    bool HostingNeedsMemoryRead()=>hostingMemoryRefreshRequested || DateTime.UtcNow<hostingEventSettleUntil
+    bool HostingNeedsMemoryRead()=>hostingMemoryRefreshRequested || hostingRosterRefreshRequested || DateTime.UtcNow<hostingEventSettleUntil
         || hostControlState.Phase!="match" || hostControlState.Experience!="Experience.Name.Primary"
         || hostingRotationRun!=null || hostKickPending!=null;
 }

@@ -4,6 +4,9 @@ local dir=assert(source:match('^(.*\\)'));local S=dofile(dir..'host_state.lua');
 local function need(ok,message)if not ok then error(message,0)end end
 local function same(a,b)return S.valid(a)and S.valid(b)and a:GetAddress()==b:GetAddress()end
 local function key(v)return S.text(v,480):lower():gsub('[%s_%-]','')end
+local function identity(s)
+ s=s:lower();local guid=s:gsub('[{}%-]','');if #guid==32 and guid:match('^%x+$')then return guid end;return s
+end
 local function mapFile(vm)
  local ok,content=S.call(vm,'GetMapAsOnlineGameContent')
  local file=ok and S.text(S.get(content,'FileId'),180)or ''
@@ -48,7 +51,7 @@ local function pick(c,kind,name,file)
   -- Local UGC entries leave the built-in selectability flag false even when
   -- the native map tile accepts them. Require their exact file identity and
   -- unlocked state; ApplyLobbyConfig still validates the actual selection.
-  local selectable=S.get(vm,'bSelectionLocked')~=true and (kind=='map'and #file>0 or S.get(vm,'bCanBeSelectedByPlayer')~=false)
+  local selectable=S.get(vm,'bSelectionLocked')~=true and (kind=='map'and (#file>0 or c.selectionMaps~=nil)or S.get(vm,'bCanBeSelectedByPlayer')~=false)
   local hit=false
   if kind=='mode'then
    -- Prefer exact extended names; never take a prefix/substring match.
@@ -57,11 +60,11 @@ local function pick(c,kind,name,file)
     local extended=key(S.get(vm,'ExtendedModeName'))
     hit=extended==wanted or extended==key(S.text(S.get(vm,'ModeName'))..' ('..name..')')
    end
-  elseif #file>0 then hit=mapFile(vm):lower()==file:lower()
+  elseif #file>0 then hit=identity(mapFile(vm))==identity(file)
   else
    local ugc=S.text(S.get(vm,'UgcId'),128)
    local asset=S.get(vm,'MapAssetId');local native=S.text(S.get(asset,'PrimaryAssetName'),160):gsub('^MapData_',''):gsub('^MultiTeam_','')
-   hit=#ugc==0 and (key(native)==wanted or key(S.get(vm,'MapName'))==wanted or key(S.get(vm,'DisplayName'))==wanted)
+   hit=(#ugc==0 or c.selectionMaps~=nil)and (key(native)==wanted or key(S.get(vm,'MapName'))==wanted or key(S.get(vm,'DisplayName'))==wanted or key(S.get(S.get(vm,'AuthoredAssetInfo'),'AssetName'))==wanted)
   end
   if hit and selectable then matches[#matches+1]=vm end
  end
@@ -99,7 +102,8 @@ function M.available(c)
 end
 local function finish(job,ok,message)
  job.status=ok and 'verified'or 'rejected';job.message=message
- job.setup=nil;job.mapVM=nil;job.modeVM=nil;job.modeSelector=nil;job.customCategory=nil;job.continue=nil
+ for _,widget in pairs({job.modeSelector,job.mapScene,job.customCategory,job.setup})do if S.live(widget)then local shown,yes=S.call(widget,'IsVisible');if shown and yes then S.call(widget,'CloseScene')end end end
+ job.setup=nil;job.mapVM=nil;job.modeVM=nil;job.modeSelector=nil;job.customCategory=nil;job.continue=nil;job.mapScene=nil;job.resolvedMode=nil
 end
 -- Advance from the bridge's existing game-thread request loop. Nested
 -- ExecuteWithDelay/ExecuteInGameThread callbacks can invalidate UE4SS Lua
@@ -108,7 +112,7 @@ function M.tick()
  local job=rawget(_G,'SGLHostSelection')
  if not job or job.status~='pending'then return end
  if os.time()>job.expires then finish(job,false,'Lobby selection timed out. No start request was sent.');return end
- if not job.continue or os.clock()<(job.due or 0)then return end
+ if not job.continue or os.time()<(job.due or 0)then return end
  local nextStep=job.continue;job.continue=nil
  local ok,err=pcall(function()nextStep(context(job))end)
  if not ok then finish(job,false,tostring(err):sub(1,256))end
@@ -123,14 +127,14 @@ function M.begin(c,id,mode,map,file)
  end
  need(not previous or previous.status~='pending','A lobby selection is already pending.')
  local widgets=S.widgets(c,true);need(not S.live(widgets.setup),'Close the in-game lobby settings before rotating in SGL.')
- local job={id=id,status='pending',message='Selecting next match…',instance=S.full(c.instance),code=c.lobby.code,mode=mode,map=map,file=file,expires=os.time()+30}
+ local job={id=id,status='pending',message='Selecting next match…',instance=S.full(c.instance),code=c.lobby.code,mode=mode,map=map,file=file,expires=os.time()+45}
  -- Reject a missing/ambiguous mode before opening or mutating the setup scene.
  local initialMode=mode:match('^PortalWarsGameVariant:')and pick(c,'mode',mode,'')
  if mode:match('^PortalWarsGameVariant:')then need(initialMode,'The selected gamemode is not available. Use its exact in-game name.')end
  rawset(_G,'SGLHostSelection',job)
  local function complete(ok,message)finish(job,ok,message)end
  local function later(ms,fn)
-  job.due=os.clock()+ms/1000;job.continue=fn
+  job.due=os.time()+math.max(1,math.ceil(ms/1000));job.continue=fn
  end
  local function apply(fresh,attempt)
   local setup=job.setup
@@ -174,10 +178,10 @@ function M.begin(c,id,mode,map,file)
     end
    later(400,function(nextContext)apply(nextContext,attempt+1)end);return
   end
-  if job.customCategory and not S.live(job.modeSelector)then
+  if not job.resolvedMode and job.customCategory and not S.live(job.modeSelector)then
    job.modeSelector=visible(fresh,'/Script/PortalWarsUI.PortalWarsUICustomGameLobbyGamemodeSelectionScene')
   end
-  if job.customCategory then
+  if not job.resolvedMode and job.customCategory then
    local got,entries=S.call(S.get(job.modeSelector,'GamemodeList'),'GetListItems')
    need(got and type(entries)=='table'and #entries<=2048,'The saved-mode list is unavailable.')
    fresh.selectionModes={}
@@ -185,9 +189,11 @@ function M.begin(c,id,mode,map,file)
     local ok,value=pcall(function()return entry:get()end);fresh.selectionModes[#fresh.selectionModes+1]=ok and value or entry
    end
   end
-  local modeVM=pick(fresh,'mode',mode,'')
+  local modeVM=job.resolvedMode
+  if not S.live(modeVM)then modeVM=pick(fresh,'mode',mode,'')end
+  job.resolvedMode=modeVM
   need(modeVM,'The selected gamemode is not available. Use its exact saved name.')
-  if #file>0 then
+  if #file>0 or job.mapBrowser then
    fresh.selectionMaps={}
    if not job.mapBrowser then
     need(S.call(setup,'InitGameMapSelection'),'The map browser could not open.');job.mapBrowser=true
@@ -204,24 +210,28 @@ function M.begin(c,id,mode,map,file)
   end
   local mapVM=pick(fresh,'map',map,file)
   if not mapVM then
-   need(attempt<12,'The selected map is not available. Install it and use its exact in-game name.')
+   job.mapWait=(job.mapWait or 0)+1
+   need(job.mapWait<13,'The selected map was not found in Me or Community. Install it and use its exact in-game name.')
    if not job.mapBrowser then
     need(S.call(setup,'InitGameMapSelection'),'The map browser could not open.');job.mapBrowser=true
     -- Its intro initializes the default provider. Let that finish before
     -- switching; changing the model in the opening frame is overwritten.
     later(650,function(nextContext)apply(nextContext,attempt+1)end);return
    end
-   local browser=visible(fresh,'/Script/PortalWarsUI.PortalWarsUIMapBrowserScene')
+   local browser=visible(fresh,'/Script/PortalWarsUI.PortalWarsUIMapBrowserScene');job.mapScene=browser
    job.message=browser and 'Loading installed maps…'or 'Waiting for the map browser…'
    if browser then
     local ok,vm=S.call(browser,'GetDataContext')
-    if ok and S.live(vm)and not job.mapProviderSet then
-     if #file>0 then
-      -- Locally installed P2P maps are registered under the native Me source.
-      local provider=S.get(vm,'UGCMyMapsProvider');need(S.live(provider),'The installed-map provider is unavailable.')
-      vm.SelectedProviderType=4
-      need(S.call(vm,'SwitchToProviderAndUpdate',provider),'The installed-map provider is unavailable.')
-     else need(S.call(vm,'SwitchToBuiltinProvider'),'The built-in map provider is unavailable.')end
+    if ok and S.live(vm)and (not job.mapProviderSet or job.mapWait>=5 and job.mapProvider==0 or job.mapWait>=9 and job.mapProvider==1)then
+     if #file>0 or job.mapProviderSet then
+      job.mapProvider=job.mapProvider==1 and 2 or 1
+      local provider=S.get(vm,job.mapProvider==1 and 'UGCMyMapsProvider'or 'UGCCommunityProvider')
+      need(S.live(provider),'The native map provider is unavailable.')
+      if job.mapProvider==1 then
+       vm.SelectedProviderType=4
+       need(S.call(vm,'SwitchToProviderAndUpdate',provider),'The Me map provider is unavailable.')
+      else need(S.call(vm,'SwitchToUGCCommunityProvider'),'The Community map provider is unavailable.')end
+     else need(S.call(vm,'SwitchToBuiltinProvider'),'The built-in map provider is unavailable.');job.mapProvider=0 end
      need(S.call(vm,'SetFilterString',map),'The map search is unavailable.');job.mapProviderSet=true
     end
    end
@@ -249,7 +259,7 @@ function M.begin(c,id,mode,map,file)
    local _,cfgNow=S.config(verified);local gameNow=S.get(cfgNow,'GameConfig')
    local committedMap,committedMode=S.get(gameNow,'GameMapInfo'),S.get(gameNow,'GameModeInfo')
    local function asset(vm,field)return S.text(S.get(S.get(vm,field),'PrimaryAssetName'),160)end
-   local mapOk=same(committedMap,job.mapVM)or (#file>0 and mapFile(committedMap):lower()==file:lower())or (#file==0 and #asset(job.mapVM,'MapAssetId')>0 and asset(committedMap,'MapAssetId')==asset(job.mapVM,'MapAssetId'))
+   local mapOk=same(committedMap,job.mapVM)or (#file>0 and identity(mapFile(committedMap))==identity(file))or (#file==0 and #asset(job.mapVM,'MapAssetId')>0 and asset(committedMap,'MapAssetId')==asset(job.mapVM,'MapAssetId'))
    local modeOk=same(committedMode,job.modeVM)or (#asset(job.modeVM,'GameVariantAssetId')>0 and asset(committedMode,'GameVariantAssetId')==asset(job.modeVM,'GameVariantAssetId')and S.text(S.get(committedMode,'ExtendedModeName'))==S.text(S.get(job.modeVM,'ExtendedModeName')))
    need(mapOk and modeOk,'The committed lobby selection was not confirmed. No start request was sent.')
    local browser=visible(verified,'/Script/PortalWarsUI.PortalWarsUIMapBrowserScene');if browser then S.call(browser,'CloseScene')end

@@ -32,7 +32,7 @@ static class HostingDesktopChecks
     }
     static async Task CheckHostRotation(MainWindow w)
     {
-        Check(Control<CheckBox>(w,"HostingAutoRotate").IsChecked!=true,"Automatic map rotation was enabled without opt-in");
+        Control<CheckBox>(w,"HostingAutoRotate").IsChecked=false;
         var time=DateTimeOffset.UtcNow;
         var game=new StatisticsGameSession(123,time,"fixture",StatisticsScoreboard.VerifiedGameBuild);
         HostControlState State(string phase,string match="first",bool ended=false)=>new(phase,"fixture-instance",phase=="match"?match:"","ABC123",1,0,[],[],["select","start","end","return"],"")
@@ -268,11 +268,20 @@ static class HostingDesktopChecks
         Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
         Call(w,"ApplyHostControls",State("fifth"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(sent.Count==5 && Get<HostingBotSettings?>(w,"rememberedHostingBots")==null,"Use mode defaults did not clear the saved override");
+        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(5,true),true)!;
+        int roundRequests=sent.Count;
+        var roundState=Get<HostControlState>(w,"hostControlState");
+        Call(w,"ApplyHostControls",roundState with {Experience="Experience.Name.Intermission"});await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==roundRequests,"Bots spawned during intermission");
+        Call(w,"ApplyHostControls",roundState);await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==roundRequests+1,"A new round reused the previous round's bot application");
+        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
         Call(w,"SaveHostingBotSettings",new HostingBotSettings(4,true));
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
             ((g,s,a,t,v,r,c)=>{sent.Add((v,r));return Task.FromResult(new HostControlResult("unconfirmed","Unknown outcome"));}));
+        int uncertainBefore=sent.Count;
         Call(w,"ApplyHostControls",State("sixth"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
-        await (Task)Call(w,"ApplyRememberedHostingBots")!;Check(sent.Count==6,"An uncertain automatic bot change was retried");
+        await (Task)Call(w,"ApplyRememberedHostingBots")!;Check(sent.Count==uncertainBefore+1,"An uncertain automatic bot change was retried");
         Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
         var pending=new TaskCompletionSource<HostControlResult>();
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
@@ -350,40 +359,26 @@ static class HostingDesktopChecks
     }
     static async Task CheckAutomaticKicks(MainWindow w)
     {
-        Check(Control<CheckBox>(w,"HostAutoIdleEnabled").IsChecked!=true && Control<CheckBox>(w,"HostAutoXpEnabled").IsChecked!=true,"Automatic kick rules enabled without opt-in");
-        var now=DateTimeOffset.UtcNow;
-        Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>now));
+        Check(Control<CheckBox>(w,"HostAutoZeroEnabled").IsChecked==true,"Zero-kill rule not on by default");
+        var now=DateTimeOffset.UtcNow;Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>now));
         Set(w,"hostControlGame",new StatisticsGameSession(123,now,"fixture",StatisticsScoreboard.VerifiedGameBuild));
         var host=new HostPlayer("host","Host",0,false,true,false);
-        HostPlayer Player(string id)=>new(id,id,0,false,false,false){ConnectionId="IpConnection_"+id,Activity=new(999,1)};
-        HostControlState State(string experience,HostPlayer[]? rows=null,IReadOnlyDictionary<string,long>? xp=null)=>new("match","instance","auto-match","ABC123",1,0,rows??[host,Player("1"),Player("2")],[],["kick"],"")
-            {RuntimeSession="auto-runtime",ModerationSupported=true,Experience=experience,FinalXp=xp};
-        var sent=new List<(string Id,string Reason)>();
+        var remote=new HostPlayer("1","Alice",0,false,false,false){ConnectionId="IpConnection_1"};
+        HostControlState S(string phase)=>new("match","instance","zero-test","ABC123",1,0,[host,remote],[],["kick"],"")
+            {RuntimeSession="runtime",ModerationSupported=true,Experience="Experience.Name."+phase,FinalKills=phase=="PostGame"?new Dictionary<string,long>{{"host",0},{"1",0}}:null};
+        int sent=0;
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
-            ((g,s,a,t,v,r,c)=>{Check(a=="kick" && v=="IpConnection_"+t,"Automatic removal lost its exact native connection");sent.Add((t,r));return Task.FromResult(new HostControlResult("requested","Removal requested"));}));
-        var active=State("Experience.Name.Primary");Call(w,"ApplyHostControls",active);await (Task)Call(w,"EnforceHostAutoKick")!;
-        Check(sent.Count==0,"Disabled automatic rules invoked native transport");
-        Control<CheckBox>(w,"HostAutoIdleEnabled").IsChecked=true;Control<TextBox>(w,"HostAutoIdleSeconds").Text="30";
-        Call(w,"HostApplyAutoKickRules",w,new RoutedEventArgs());await (Task)Call(w,"EnforceHostAutoKick")!;
-        now=now.AddSeconds(30);await (Task)Call(w,"EnforceHostAutoKick")!;
-        Check(sent.Count==1 && sent[0]==("1","SGL-AUTO-AFK:30:1"),"Inactivity rule did not dispatch one token-bound kick");
-        await (Task)Call(w,"EnforceHostAutoKick")!;Check(sent.Count==1,"Pending removal did not serialize automatic kicks");
-        Call(w,"ApplyHostControls",active with {Players=[host,Player("2")]});
-        Call(w,"HostDisableAutoKickRules",w,new RoutedEventArgs());
-        Control<CheckBox>(w,"HostAutoXpEnabled").IsChecked=true;Control<TextBox>(w,"HostAutoXpPercent").Text="50";Control<TextBox>(w,"HostAutoXpMaximum").Text="2";
-        Call(w,"HostApplyAutoKickRules",w,new RoutedEventArgs());
-        Call(w,"ApplyHostControls",State("Experience.Name.PreGame"));await (Task)Call(w,"EnforceHostAutoKick")!;
-        Call(w,"ApplyHostControls",active);await (Task)Call(w,"EnforceHostAutoKick")!;
-        var xp=new Dictionary<string,long>{{"host",100},{"1",0},{"2",40}};var final=State("Experience.Name.PostGame",xp:xp);
-        Call(w,"ApplyHostControls",final);await (Task)Call(w,"EnforceHostAutoKick")!;
-        Check(sent.Count==1,"An unsettled postgame board triggered an XP kick");now=now.AddSeconds(3);await (Task)Call(w,"EnforceHostAutoKick")!;
-        Check(sent.Count==2 && sent[^1]==("1","SGL-AUTO-XP:0"),"Single-match XP rule did not use final labeled XP");
-        Call(w,"ApplyHostControls",final with {Players=[host,Player("2")]});await (Task)Call(w,"EnforceHostAutoKick")!;
-        Check(sent.Count==2,"Recalculating an average after a kick cascaded into another removal");
-        Check(Control<ItemsControl>(w,"HostAutoKickEvents").Items.Count==2,"Automatic removal reasons were not visible");
-        Control<TextBox>(w,"HostAutoIdleSeconds").Text="invalid";Call(w,"HostDisableAutoKickRules",w,new RoutedEventArgs());
-        Check(Control<CheckBox>(w,"HostAutoXpEnabled").IsChecked==false,"Stopping rules depended on valid unrelated form fields");
-        Call(w,"InitializeHostAutoKick");Check(Control<CheckBox>(w,"HostAutoXpEnabled").IsChecked==false,"Disabled rules were not saved");
+            ((g,state,a,t,v,r,c)=>{Check(a=="kick"&&t=="1"&&v=="IpConnection_1"&&r=="SGL-AUTO-ZERO","Zero-kill kick lost verified player/connection");sent++;return Task.FromResult(new HostControlResult("requested","Removal requested"));}));
+        Call(w,"ApplyHostControls",S("Primary"));await (Task)Call(w,"EnforceHostAutoKick")!;
+        now=now.AddSeconds(120);await (Task)Call(w,"EnforceHostAutoKick")!;
+        Check(sent==0,"Player was kicked during the match");
+        Call(w,"ApplyHostControls",S("PostGame"));await (Task)Call(w,"EnforceHostAutoKick")!;
+        Check(sent==0,"Unsettled results caused removal");now=now.AddSeconds(3);await (Task)Call(w,"EnforceHostAutoKick")!;
+        Check(sent==1,"Eligible zero-kill player was not removed after the match");
+        await (Task)Call(w,"EnforceHostAutoKick")!;Check(sent==1,"Pending removal was duplicated");
+        Call(w,"ApplyHostControls",S("PostGame") with{Players=[host]});
+        Control<CheckBox>(w,"HostAutoZeroEnabled").IsChecked=false;Call(w,"HostApplyAutoKickRules",w,new RoutedEventArgs());
+        Call(w,"InitializeHostAutoKick");Check(Control<CheckBox>(w,"HostAutoZeroEnabled").IsChecked==false,"Disabled zero-kill rule was not saved");
         Set(w,"hostControlTransport",null);Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
     }
     static async Task Run()
@@ -391,6 +386,7 @@ static class HostingDesktopChecks
         string temp = Path.Combine(Path.GetTempPath(), "SGL-hosting-ui-" + Guid.NewGuid().ToString("N")), data = Path.Combine(temp, "Data"), cloud = Path.Combine(temp, "CloudSave");
         Directory.CreateDirectory(cloud); File.WriteAllText(Path.Combine(cloud, "CloudSaveManifest.json"), "{\"Files\":[]}");
         var w = new MainWindow(["--data", data, "--cloud-save", cloud, "--no-update", "--no-mod-refresh"]);
+        Check(Control<CheckBox>(w,"HostingAutoRotate").IsChecked==true,"Automatic rotation is not on by default");
         string scoreboardOutput=Path.Combine(data,"ScoreboardPoC");
         Check(Directory.Exists(scoreboardOutput),"Startup did not prepare a fresh scoreboard output folder");
         string existingScoreboardStatus=Path.Combine(scoreboardOutput,"status.json");

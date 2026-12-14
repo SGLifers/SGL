@@ -11,7 +11,7 @@ return function(c)
  if got and S.live(current)~=S.live(direct)then return nil end
  if got and S.live(current)and S.live(direct)and current:GetAddress()~=direct:GetAddress()then return nil end
  local vm=got and current or direct
- local result={source='local_player_lobby_membership',gameInstance=S.full(c.instance)}
+ local result={source='local_player_lobby_membership',gameInstance=S.full(c.instance),gameState=S.full(c.state),experience=S.phase(c)}
  if not S.live(vm)then
   -- A missing cached pointer alone is not evidence of leaving. Require the
   -- native getter to agree, a valid current frontend world, and no live VM.

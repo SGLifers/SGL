@@ -178,6 +178,9 @@ class ScoreboardTests(unittest.TestCase):
         runtime=ready['runtimeSession']
         self.assertRegex(runtime,r'^[A-Za-z0-9_-]{1,96}$')
         loop=self.lua.globals().commandLoop
+        self.lua.execute("os.clock=function()return 0 end;SGLHostSelection={status='pending',continue=function()end,due=os.time()}")
+        loop();self.assertEqual(self.lua.globals().selectionTicks,1)
+        self.lua.execute("selectionTicks=0")
         loop();self.assertEqual(self.lua.globals().reads,0)
         nonce='a'*32
         files['out\\request.txt']=f'capture {nonce} other-runtime';loop()

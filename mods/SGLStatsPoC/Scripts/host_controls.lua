@@ -7,7 +7,8 @@ local function need(ok,message)if not ok then error(message,0)end end
 local function result(status,message)return {profile=S.profile,status=status,message=message}end
 local function context()
  local data,c=dofile(dir..'hosting.lua')(true)
- need(c and S.kind(c)~='unavailable','Host controls are available only in your own lobby.')
+ need(c,'Game controls are unavailable.')
+ if S.kind(c)=='unavailable'then local menu=dofile(dir..'host_lobby.lua').read(c);need(menu,'Open Play > Custom Games in Splitgate.');return c,menu end
  return c,S.read(c)
 end
 local function same(a,b)return S.valid(a)and S.valid(b)and a:GetAddress()==b:GetAddress()end
@@ -19,7 +20,12 @@ local function set(o,key,value)
 end
 local function kick(c,p,row,reason,expectedConnection)
  need(not row.isHost and not row.isBot,'The local host and bots cannot be kicked with this action.')
- if reason:sub(1,13)=='SGL-AUTO-AFK:'then
+ if reason=='SGL-AUTO-ZERO'then
+  need(not row.isSpectator and S.phase(c)=='Experience.Name.PostGame','Zero-kill removal requires a completed match.')
+  local kills
+  for _,entry in ipairs(dofile(dir..'host_kills.lua').read(c)or {})do if entry.id==row.id then kills=entry.kills end end
+  need(kills==0,'Final kills changed or are unavailable. Automatic kick cancelled.')
+ elseif reason:sub(1,13)=='SGL-AUTO-AFK:'then
   need(not row.isSpectator,'Spectators are excluded from automatic kicks.')
   local seconds,token=reason:match('^SGL%-AUTO%-AFK:(%d+):(%d+)$')
   seconds=tonumber(seconds);token=tonumber(token)
@@ -116,6 +122,11 @@ local function bots(c,count,balance,fill)
   before=#S.array(S.get(component,'SpawnedBotList'),64)
  end
  local enabled=S.get(component,'bEnableAI');set(component,'bEnableAI',type(enabled)=='number'and(count>0 and 1 or 0)or count>0)
+ local active,isActive=S.call(component,'IsActive')
+ if count>0 and active and isActive==false then
+  need(accepted(component,'Activate',true),'The owned bot controller could not be activated.')
+  before=#S.array(S.get(component,'SpawnedBotList'),64)
+ end
  if count==0 and before>0 then need(S.call(component,'RemoveAllBots',true),'The game rejected removing bots.')
  elseif count>before then for _=1,count-before do need(S.call(component,'SpawnOneBot'),'The game could not add the requested bots.')end
  elseif count<before then for _=1,before-count do need(S.call(component,'RemoveOneBot'),'The game could not remove the requested bots.')end end
@@ -193,7 +204,8 @@ end
 local function execute(c,state,action,target,value,reason,id)
  local allowed=false;for _,name in ipairs(state.actions)do if name==action then allowed=true end end
  need(allowed,'This action is not available in the current game phase.')
- if action=='start'then
+ if action=='create'then return dofile(dir..'host_lobby.lua').open(c)
+ elseif action=='start'then
   local play=S.widgets(c,true).play
   need(S.live(play)and S.get(play,'bIsLeader')==true,'The live host start control is unavailable.')
   need(S.call(play,'RequestStartGame'),'The game rejected starting the match.')
