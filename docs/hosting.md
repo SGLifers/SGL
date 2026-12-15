@@ -1,20 +1,21 @@
 # Hosting
 
-Hosting is the first tab in SGL 0.6.0. It combines the SpinGate spinner with explicit Open Lobby and Close Lobby controls for Discord announcements.
+The preview puts **Current match** and **Rotation** together. Start, restart or end the current match on the left. Use **Open Lobby**, **Update details**, **Close Lobby** and **Reconnect** to manage the Discord announcement. **Create lobby** appears at the top when you have no lobby. Creating one from SGL announces it and enables stats. Starting it automatically is optional.
 
-## SpinGate
+- **Players** shows each team and spectators. Select a player to move, spectate, kick or ban them.
+- **Lobby settings** contains visibility, bot fill, balancing, automatic kicks and the ban list.
+- **Collection status** shows the current and last match.
+- **Presets** lets you copy, delete or restore presets and edit lists as text.
 
-The [rotation preview](host-rotation.md) adds Next match and optional automatic rotation, applying SpinGate selections directly to the native lobby configuration. The official 0.6.8 release retains manual selection; the preview needs its updated bridge and controlled live validation.
+## Rotation
 
-The spinner is a native port of [SpinGate](https://github.com/djcowchaser/SpinGate)'s spinner. It works offline and requires no Discord account. **Original** and **Quick Play** retain the existing built-in gamemode pools, map lists and compatible assignments, including simulation maps for Takedown.
+Choose **Original**, **Quick Play** or your own preset. **Edit rotation** opens the [rotation editor](host-rotation.md#rotation-editor). **+ New** starts a blank preset. Editing works offline. The game bridge applies the selection when you host.
 
-Select a preset and choose **Spin**. Only gamemodes with assigned maps participate. A mode avoids its most recent half-pool of draws; maps share a global cooldown across overlapping lists. If unequal overlapping pools temporarily exhaust their cooldown, the oldest eligible map is used. One-item pools remain usable. **Copy gamemode** retains SpinGate's in-game menu-name overrides for Team Deathmatch and Takedown. Spin chooses a result; it does not change or install content in the running game.
+**Spin** previews a matchup without changing Splitgate. **Re-spin** replaces that preview. **Clear draw** returns to random selection. **Create lobby**, **Next match** and automatic rotation consume the displayed draw once, or draw if none is queued. **Start match** starts the current in-game configuration. Use the copy icons beside a preview to copy either name.
 
-Expand **Configure rotation** to copy/delete presets, restore a built-in preset, edit gamemodes and map lists, and link each mode to one or more lists. Unlinked modes do not participate. You can add installed gamemode names or use installed map names as a list; assign compatible links explicitly. Saved changes reset rotation history. Settings persist in `%LOCALAPPDATA%/SGL/Hosting/rotations.json`, with the previous file kept as `rotations.json.previous`. Browser-saved SpinGate presets are not imported automatically.
+Only modes linked to maps participate. A mode avoids its most recent half-pool of draws. Maps share a cooldown across overlapping lists. If every map is cooling down, SGL uses the oldest eligible map. A single-item list always works.
 
-Choose **Add custom content…** below the rotation preset to search and select installed custom gamemodes and maps. The mode picker also includes modes already in the rotation, so you can pair a custom map with an existing mode. Enter a map-list name or choose an existing list, then **Add to rotation**. Selected maps are appended; selected modes are linked to that list. A new list needs both a mode and maps. Choose compatible combinations; SGL does not infer the rules of a custom map.
-
-Custom maps retain their installed file identities. Same-named maps get separate rotation labels; the game still receives the actual map name and exact identity. A missing selected map stops creation/rotation instead of selecting another map with the same name. Custom gamemodes retain their saved rules and exact in-game names. Install content through Maps/Gamemodes before adding it to SpinGate; changing a rotation does not install game files. See [custom rotation content](host-rotation.md#custom-content-picker).
+Presets are saved in `%LOCALAPPDATA%/SGL/Hosting/rotations.json`. The previous file is kept as `rotations.json.previous`. Saving resets draw history and disarms automatic rotation for the session. Recheck the option when ready.
 
 ## Gamemode and Map
 

@@ -134,7 +134,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
             if(action=="select" && Phase!="lobby" || action=="create" && (Phase!="menu" || !CreationSupported))throw new InvalidDataException("Restart Splitgate after updating the collector, then open Custom Games to create a lobby.");
             if(reason.Length>0)
             {
-                if(!Maps.ValidId(reason))throw new InvalidDataException("Choose an available map identity.");
+                if(!HostingRotation.ValidMapId(reason))throw new InvalidDataException("Choose an available map identity.");
                 if(Guid.TryParse(reason,out var file))
                 {
                     if(file==Guid.Empty)throw new InvalidDataException("Choose an available map identity.");

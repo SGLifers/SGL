@@ -148,7 +148,9 @@ function M.begin(c,id,mode,map,file,creating)
  local browser=creating and dofile(dir..'host_lobby.lua').browser(c)or nil
  need(creating and S.live(browser)or not creating and M.available(c),'Open your custom lobby before selecting the next match.')
  need(#mode>0 and #mode<=480 and #map>0 and #map<=480,'Invalid rotation selection.')
- need(#file==0 or (#file<=180 and file:match('^[%w][%w_.%-]*$')and file:sub(-1)~='.'),'Invalid map identity.')
+ -- Compare the complete file ID, including imported download suffixes like (1).
+ local base=file:gsub('%(%d+%)$','')
+ need(#file==0 or (#file<=180 and base:match('^[%w][%w_.%-]*$')and base:sub(-1)~='.'),'Invalid map identity.')
  local previous=rawget(_G,'SGLHostSelection')
  if previous and previous.status=='pending'and (previous.instance~=S.full(c.instance)or previous.code~=(c.lobby and c.lobby.code or '') or os.time()>previous.expires)then
   previous.status='rejected';previous.message='The previous selection expired or its lobby changed.'

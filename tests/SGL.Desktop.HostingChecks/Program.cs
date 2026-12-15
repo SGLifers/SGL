@@ -71,8 +71,11 @@ static class HostingDesktopChecks
         sent.Clear();Control<CheckBox>(w,"HostingAutoRotate").IsChecked=true;
         Call(w,"ApplyHostControls",State("match","automatic"));await (Task)Call(w,"TickHostingRotation")!;
         Control<CheckBox>(w,"HostingCollectStats").IsChecked=true;Set(w,"hostingOpenCode","ABC123");
+        await (Task)Call(w,"SpinHosting")!;
+        var queued = Get<HostingSpin>(w,"hostingResult");
         time=time.AddSeconds(60);Call(w,"ApplyHostControls",State("match","automatic",true));await (Task)Call(w,"TickHostingRotation")!;
         time=time.AddSeconds(10);await (Task)Call(w,"TickHostingRotation")!;
+        Check(ReferenceEquals(queued,Get<HostingMatchRotation>(w,"hostingRotationRun").Choice),"Automatic rotation ignored the preview");
         Check(sent.Count==0 && Control<TextBlock>(w,"HostingRotationStatus").Text.Contains("scoreboard"),"Automatic rotation discarded a pending scoreboard");
         // Cancelling blocks all subsequent native actions, even with a valid later snapshot.
         Call(w,"HostingCancelRotation",w,new RoutedEventArgs());
@@ -559,9 +562,17 @@ static class HostingDesktopChecks
         CheckEventReadPolicy(w);
         CheckTeamTables(w);
         Call(w, "RenderHostingRotation");
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("Team SWAT (Aeros)","Stadium V2","memory","ABC123","Friday games"){Controls=Get<HostControlState>(w,"hostControlState")});
+        Call(w,"SetHostingCreationStatus","");
+        Control<TextBlock>(w,"HostingAnnouncementStatus").Text = "Game lobby detected. Choose Open Lobby to announce it.";
+        Control<TextBlock>(w,"HostingRotationStatus").Text = "";
+        Control<ComboBox>(w,"HostingPreset").SelectedItem="Original";
+        Call(w,"DisplayDraw",new HostingSpin("Takedown (OG)","Simulation Charlie"));
+        Control<TextBlock>(w,"HostingRotationStatus").Text = "";
         var rootElement = (FrameworkElement)w.Content; w.Content = null;
         var render = new Border { Child = rootElement, Background = (Brush)new BrushConverter().ConvertFromString("#10152B")! }; System.Windows.Documents.TextElement.SetForeground(render, Brushes.White); System.Windows.Documents.TextElement.SetFontFamily(render, new FontFamily("Segoe UI")); System.Windows.Documents.TextElement.SetFontSize(render, 14);
         render.Measure(new Size(1350, 900)); render.Arrange(new Rect(0, 0, 1350, 900)); render.UpdateLayout();
+        await Dispatcher.Yield(DispatcherPriority.Background);render.UpdateLayout();
         var bitmap = new RenderTargetBitmap(1350, 900, 96, 96, PixelFormats.Pbgra32); bitmap.Render(render); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap)); Directory.CreateDirectory("artifacts"); using (var file = File.Create("artifacts/sgl-hosting.png")) png.Save(file);
         var hostingScroll=(ScrollViewer)Control<TabItem>(w,"HostingTab").Content;
         hostingScroll.ScrollToVerticalOffset(520);render.UpdateLayout();await Dispatcher.Yield(DispatcherPriority.Background);render.UpdateLayout();
@@ -569,8 +580,8 @@ static class HostingDesktopChecks
         Check(Get<List<DataGrid>>(w,"hostRosterTables")[0].Columns[0].ActualWidth>300,"Player roster failed to fill the available width");
         hostingScroll.ScrollToVerticalOffset(0);render.UpdateLayout();
         render.Measure(new Size(1000, 700)); render.Arrange(new Rect(0, 0, 1000, 700)); render.UpdateLayout();
-        Check(code.ActualWidth == 160 && lobbyName.ActualWidth > 350 && lobbyName.ActualWidth + code.ActualWidth < 850, "Lobby inputs exceed narrow workspace or the code box stretches");
-        Check(Math.Abs(detectedMode.TranslatePoint(new Point(0,0),render).Y-detectedMap.TranslatePoint(new Point(0,0),render).Y)<1 && detectedMode.ActualWidth>200 && detectedMap.ActualWidth>200,"Detected mode/map must share a row at narrow width");
+        Check(code.ActualWidth == 160 && lobbyName.ActualWidth > 350 && lobbyName.ActualWidth + code.ActualWidth < 805, "Lobby inputs exceed narrow workspace or the code box stretches");
+        Check(Math.Abs(detectedMode.TranslatePoint(new Point(0,0),render).Y-detectedMap.TranslatePoint(new Point(0,0),render).Y)<1 && detectedMode.ActualWidth>140 && detectedMap.ActualWidth>140,"Detected mode/map must share a row at narrow width");
         var createControls=Control<WrapPanel>(w,"HostingCreateControls");var oldCreateVisibility=createControls.Visibility;createControls.Visibility=Visibility.Visible;render.UpdateLayout();
         var createButton=Control<Button>(w,"HostCreateLobbyButton");var autoStart=Control<CheckBox>(w,"HostingStartAfterCreate");
         var createPosition=createButton.TranslatePoint(new Point(0,0),render);var optionPosition=autoStart.TranslatePoint(new Point(0,0),render);
@@ -665,7 +676,11 @@ static class HostingDesktopChecks
                 ((g,state,action,target,value,reason,cancel)=>{
                     if(action=="start"){Check(armed&&http.Calls.Count==posts+1&&Get<string>(w,"hostingOpenCode")=="NEW123","Match started before announcement and stats readiness");starts++;return Task.FromResult(new HostControlResult("requested","Starting"){RequestId=new('e',32)});}
                     Check(action=="create"&&target.Length>0&&value.Length>0,"Creation omitted its rotation matchup");sends++;mode=target;map=value;return response.Task;}));
+            await (Task)Call(w,"SpinHosting")!;
+            var preview = Get<HostingSpin>(w,"hostingResult");
             var pending=(Task)Call(w,"CreateHostingLobby")!;
+            Check(ReferenceEquals(preview,Get<HostingSpin>(w,"hostingResult")) && Control<TextBlock>(w,"HostingSpinMap").Text==map && mode.Length>0,
+                "Lobby creation rerolled the displayed preview");
             Check(!button.IsEnabled&&!options.IsEnabled&&!Control<Button>(w,"HostingSpinButton").IsEnabled&&!Control<ComboBox>(w,"HostingPreset").IsEnabled,"Pending creation allowed conflicting inputs");
             await (Task)Call(w,"CreateHostingLobby")!;Check(sends==1,"Creation click was duplicated");
             response.SetResult(new("requested","Creating"){RequestId=request});await pending;
@@ -675,7 +690,7 @@ static class HostingDesktopChecks
             Check(Control<WrapPanel>(w,"HostingCreateControls").Visibility==Visibility.Collapsed,"Create controls remained visible in an open game lobby");
             Call(w,"TickHostingCreation");await Get<Task>(w,"hostingCreationCompletion");Call(w,"TickHostingCreation");
             Check(Get<HostingLobbyCreation?>(w,"hostingCreation")==null,"Created lobby finalization did not finish");
-            Check(Control<TextBlock>(w,"HostingSpinMap").Text==map&&mode.Length>0,"Displayed matchup did not reflect the creation request");
+            Check(Get<HostingSpin?>(w,"hostingResult")==null,"A used lobby draw remained queued for next match");
             Check(http.Calls.Count==posts+1&&(string?)http.Calls[^1]["action"]=="open"&&sends==1,"Created lobby was not announced exactly once");
             Check(armed&&Control<CheckBox>(w,"HostingCollectStats").IsChecked==true&&Get<bool>(w,"statisticsWanted"),"Created lobby did not enable statistics by default");
             Check(starts==(autoStart?1:0),"Auto-start choice was ignored or start was duplicated");
@@ -767,7 +782,7 @@ static class HostingDesktopChecks
         var installed=new GameSnapshot("fixture",new JsonObject(),[new("mode-id","Sticky Fists KOTH",new JsonObject(),"","hash")]){Maps=[map,map with{Id="ncs-test-portaltown-2",Author="Other"}]};
         var rotation=HostingRotation.Defaults()["Original"].Copy();var dialog=new HostingContentWindow(rotation,installed);
         var root=(FrameworkElement)dialog.Content;dialog.Content=null;
-        var border=new Border{Child=root};border.Measure(new Size(700,500));border.Arrange(new Rect(0,0,700,500));border.UpdateLayout();
+        var border=new Border{Child=root};border.Measure(new Size(760,520));border.Arrange(new Rect(0,0,760,520));border.UpdateLayout();
         static IEnumerable<T> Find<T>(DependencyObject root) where T:DependencyObject
         {
             if(root is T match)yield return match;
@@ -776,19 +791,27 @@ static class HostingDesktopChecks
         Check(Find<CheckBox>(border).Count(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Portaltown")==2,"Picker merged same-named maps");
         var mode=Find<CheckBox>(border).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Sticky Fists KOTH");mode.IsChecked=true;
         var chosenMap=Find<CheckBox>(border).First(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Portaltown");chosenMap.IsChecked=true;
-        Check(dialog.SelectedModes.SequenceEqual(new[]{"Sticky Fists KOTH"})&&dialog.SelectedMaps.Single().Id==map.Id,"Picker did not retain exact selected content");
-        var search=Find<TextBox>(border).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Search Installed custom maps");
+        var editor=(HostingRotationEditor)typeof(HostingContentWindow).GetField("editor",Flags)!.GetValue(dialog)!;
+        var search=Find<TextBox>(border).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Search Maps");
         search.Text="no match";border.UpdateLayout();await Dispatcher.Yield(DispatcherPriority.Background);
-        Check(dialog.SelectedMaps.Single().Id==map.Id,"Filtering cleared a selected map");
+        Check(editor.Maps.Single(m=>m.Pools.Count>0).FileId==map.Id,"Filtering cleared a selected map");
         search.Clear();border.UpdateLayout();await Dispatcher.Yield(DispatcherPriority.Background);
         Check(Find<CheckBox>(border).First(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Portaltown").IsChecked==true,"Search lost its checked map when restored");
-        var lists=Find<ComboBox>(border).Single();lists.SelectedItem="Arena maps";Check(dialog.MapList=="Arena maps","Existing map-list selector was unusable");
-        var listName=Find<TextBox>(border).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Map list name");listName.Text="Event maps";Check(dialog.MapList=="Event maps","New map-list name was not editable with the app theme");
-        rotation.AddContent(dialog.SelectedModes,dialog.SelectedMaps,dialog.MapList);
-        Check(rotation.Assignments["Sticky Fists KOTH"].Contains("Event maps")&&rotation.MapSelection("Portaltown",installed.Maps).FileId==map.Id,"Picker selection did not create a playable custom rotation");
-        var add=Find<Button>(border).Single(b=>(string?)b.Content=="Add to rotation");Check(add.TranslatePoint(new Point(0,0),border).Y+add.ActualHeight<=500,"Picker action clipped at its minimum height");
+        var listName=Find<TextBox>(border).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Map list name");
+        listName.Text="Event maps";
+        var result=editor.Build();
+        Check(result.Assignments["Sticky Fists KOTH"].Contains("Event maps")&&result.MapSelection(result.MapLists["Event maps"].Single(),installed.Maps).FileId==map.Id,"Picker selection did not create a playable custom rotation");
+        var filter=Find<ComboBox>(border).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Maps source");
+        filter.SelectedItem="Official";border.UpdateLayout();
+        Check(Find<CheckBox>(border).Any(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Split Worlds") &&
+            !Find<CheckBox>(border).Any(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Portaltown"),"Source filter mixed map sources");
+        Call(dialog,"NewList",w,new RoutedEventArgs());border.UpdateLayout();
+        Check(editor.Pools.Count==2 && editor.Maps.All(m=>!m.Pools.Contains(editor.Pools[1])),"New list inherited previous selections");
+        Call(dialog,"RemoveList",w,new RoutedEventArgs());border.UpdateLayout();
+        Check(editor.Build().MapLists["Event maps"].Count==1,"List switching lost earlier edits");
+        var add=Find<Button>(border).Single(b=>(string?)b.Content=="Save rotation");Check(add.TranslatePoint(new Point(0,0),border).Y+add.ActualHeight<=520,"Picker action clipped at minimum height");
         border.Child=null;dialog.Content=root;dialog.Close();
-        Check(Control<Button>(w,"HostingAddContentButton")!=null,"Custom content picker is not accessible from SpinGate");
+        Check(Control<Button>(w,"HostingAddContentButton")!=null,"Rotation editor is inaccessible");
         var pools=Get<Dictionary<string,HostingRotation>>(w,"hostingRotations");string preset=(string)Control<ComboBox>(w,"HostingPreset").SelectedItem;
         var previous=pools[preset];var previousSnapshot=Get<GameSnapshot?>(w,"snapshot");
         var custom=new HostingRotation{Gamemodes=["Sticky Fists KOTH"],MapLists=new(){["Placeholder"]=["Academy"]},Assignments=[]};

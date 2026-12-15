@@ -16,18 +16,19 @@ public partial class MainWindow
     {
         if(!hostingReady || HostingNextMatchButton==null)return;
         bool busy=hostingRotationRun!=null || hostingCreation!=null || hostingCreationCompleting;
-        HostingAutoRotate.IsEnabled=hostControlState.RotationSupported || busy || HostingAutoRotate.IsChecked==true;
+        HostingClearDrawButton.IsEnabled = !busy;
+        HostingAutoRotate.IsEnabled = hostingCreation == null && !hostingCreationCompleting;
         HostingShuffleTeams.IsEnabled=!hostControlBusy && !busy;
-        HostingAddContentButton.IsEnabled=!hostControlBusy && !busy;
+        HostingAddContentButton.IsEnabled = HostingNewPresetButton.IsEnabled = HostingAdvanced.IsEnabled = CanEditRotation;
         HostingNextMatchButton.IsEnabled=!busy && !hostControlBusy && hostControlGame!=null && hostControlState.RotationSupported && hostControlState.Code.Length>0
             && (hostControlState.Phase=="lobby" && hostControlState.Allows("select") || hostControlState.Phase=="match" && (hostControlState.Postgame?hostControlState.Allows("return"):hostControlState.Allows("end")));
         HostingCancelRotationButton.IsEnabled=hostingRotationRun!=null || hostingCreation==null && HostingAutoRotate.IsChecked==true;
         HostingSpinButton.IsEnabled=!busy && !hostingLobbyBusy;
-        HostingPreset.IsEnabled=!busy;
+        HostingPreset.IsEnabled=!busy && !loadingRotation;
     }
     void StopHostingRotation(string message,bool automaticOff=false)
     {
-        if(hostingRotationRun!=null)hostControlCancel?.Cancel();
+        if(hostingRotationRun!=null){hostControlCancel?.Cancel();DisplayDraw(null);}
         hostingRotationRun?.Stop(message);hostingRotationRun=null;
         rotationObservedMatch=rotationObservedContext="";rotationPostgameSeen=false;
         if(automaticOff && HostingAutoRotate!=null)HostingAutoRotate.IsChecked=false;
@@ -49,7 +50,7 @@ public partial class MainWindow
     {
         if(!HostingNextMatchButton.IsEnabled)return;
         if(hostControlState.Phase=="match" && !hostControlState.Postgame
-            && MessageBox.Show(this,"End this match and start the next SpinGate selection for everyone? The interrupted match will not count as completed stats.","Next match",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            && MessageBox.Show(this,"End this match and start the next rotation selection for everyone? The interrupted match will not count as completed stats.","Next match",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         try
         {
             BeginHostingRotation(false);
@@ -60,13 +61,8 @@ public partial class MainWindow
     void BeginHostingRotation(bool automatic)
     {
         if(hostingRotationRun!=null || hostingCreation!=null || hostingCreationCompleting || hostControlBusy)return;
-        // Automatic mode always draws another matchup; manual Next uses the displayed spin.
-        if(automatic || hostingResult==null)
-        {
-            hostingResult=hostingSpinner.Spin(CurrentHostingRotation,snapshot?.Modes.Select(m=>m.Name)??[]);
-            HostingSpinMode.Text=hostingResult.SelectionName;HostingSpinMap.Text=hostingResult.Map;
-            CopyHostingModeButton.IsEnabled=CopyHostingMapButton.IsEnabled=true;
-        }
+        // An explicit preview is a single-use draw, including when auto-rotation is armed.
+        if (hostingResult == null) DisplayDraw(DrawMatchup());
         var result=hostingResult!;
         var map=CurrentHostingRotation.MapSelection(result.Map,snapshot?.Maps??[]);
         rotationSkipCurrentStats=hostControlState.Phase=="lobby" && !automatic || hostControlState.Phase=="match" && !hostControlState.Postgame && !automatic;
@@ -115,10 +111,8 @@ public partial class MainWindow
             }
             if(run.Finished)
             {
-                hostingRotationRun=null;hostingResult=null;
+                hostingRotationRun=null;DisplayDraw(null);
                 rotationCurrentMatch="";
-                HostingSpinMode.Text="Ready to spin";HostingSpinMap.Text="—";
-                CopyHostingModeButton.IsEnabled=CopyHostingMapButton.IsEnabled=false;
                 if(run.Stage=="stopped")HostingAutoRotate.IsChecked=false;
             }
             RefreshHostControlButtons();

@@ -7,10 +7,20 @@ public sealed record HostingMapReference(string Name,string FileId);
 
 public sealed class HostingRotation
 {
+    // Imported duplicate downloads can keep a numeric suffix. These identities
+    // are only compared to native lobby entries, never used to construct paths.
+    internal static bool ValidMapId(string id)
+    {
+        if (id.Length is < 1 or > 180) return false;
+        int suffix = id.LastIndexOf('(');
+        if (suffix < 0) return Maps.ValidId(id);
+        return Regex.IsMatch(id[suffix..], @"^\([0-9]+\)\z") && Maps.ValidId(id[..suffix]);
+    }
     public List<string> Gamemodes { get; set; } = [];
     public Dictionary<string, List<string>> MapLists { get; set; } = [];
     public Dictionary<string, List<string>> Assignments { get; set; } = [];
     public Dictionary<string,HostingMapReference> MapReferences {get;set;}=[];
+    public Dictionary<string,HostingModeReference> ModeReferences {get;set;}=[];
     static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
     public HostingRotation Copy() => JsonSerializer.Deserialize<HostingRotation>(JsonSerializer.Serialize(this, Options), Options)!;
     public static Dictionary<string, HostingRotation> Defaults() => Read(Modes.Resource("hosting-rotations.json"));
@@ -32,19 +42,37 @@ public sealed class HostingRotation
     public static List<string> Lines(string text) => text.Split('\n').Select(s => s.Trim()).Where(s => s.Length > 0).Select(Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     public void Validate()
     {
-        if (Gamemodes == null || MapLists == null || Assignments == null || MapReferences==null || Gamemodes.Count is < 1 or > 100 || MapLists.Count is < 1 or > 100 || Assignments.Count > 100 || MapReferences.Count>5000) throw new InvalidDataException("Invalid rotation pools.");
+        if (Gamemodes == null || MapLists == null || Assignments == null || MapReferences==null || ModeReferences==null || ModeReferences.Count>2048 || Gamemodes.Count is < 1 or > 2048 || MapLists.Count is < 1 or > 100 || Assignments.Count > 2048 || MapReferences.Count>5000) throw new InvalidDataException("Invalid rotation pools.");
         foreach (var name in Gamemodes) Name(name);
         if (Gamemodes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Gamemodes.Count) throw new InvalidDataException("Duplicate gamemodes.");
         foreach (var list in MapLists)
         {
             Name(list.Key);
-            if (list.Value == null || list.Value.Count is < 1 or > 500 || list.Value.Distinct(StringComparer.OrdinalIgnoreCase).Count() != list.Value.Count) throw new InvalidDataException("Map lists need 1–500 unique map names.");
+            if (list.Value == null || list.Value.Count is < 1 or > 5000 || list.Value.Distinct(StringComparer.OrdinalIgnoreCase).Count() != list.Value.Count) throw new InvalidDataException("Map lists need 1–5000 unique map names.");
             foreach (string map in list.Value) Name(map);
         }
         foreach (var link in Assignments)
             if (!Gamemodes.Contains(link.Key) || link.Value == null || link.Value.Any(k => !MapLists.ContainsKey(k))) throw new InvalidDataException("Rotation links reference missing modes or map lists.");
         if(MapReferences.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=MapReferences.Count)throw new InvalidDataException("Duplicate custom map bindings.");
-        foreach(var map in MapReferences){Name(map.Key);if(map.Value==null||!Maps.ValidId(map.Value.FileId))throw new InvalidDataException("Invalid custom map identity.");Name(map.Value.Name);}
+        foreach (var (key, map) in MapReferences)
+        {
+            Name(key);
+            if (map?.FileId == null || (map.FileId.Length == 0 ? !HostingRotationEditor.OfficialMaps.Contains(map.Name) : !ValidMapId(map.FileId)))
+                throw new InvalidDataException("Invalid map identity.");
+            Name(map.Name);
+        }
+        foreach (var (key, mode) in ModeReferences)
+        {
+            Name(key);
+            if (mode == null || mode.Source switch
+                {
+                    "Official" => !HostingRotationEditor.OfficialModes.ContainsKey(mode.Name),
+                    "Group" => FactionModes(mode.Name).Count == 0,
+                    "Custom" => mode.Name.StartsWith("PortalWarsGameVariant:", StringComparison.Ordinal),
+                    _ => true
+                }) throw new InvalidDataException("Invalid gamemode identity.");
+            Name(mode.Name);
+        }
     }
     public void AddContent(IEnumerable<string> selectedModes,IEnumerable<SavedMap> selectedMaps,string mapList)
     {
@@ -57,7 +85,7 @@ public sealed class HostingRotation
             var entries=new List<string>();
             foreach(var map in maps.DistinctBy(m=>m.Id,StringComparer.OrdinalIgnoreCase))
             {
-                if(!Maps.ValidId(map.Id))throw new InvalidDataException("Invalid installed map identity.");
+                if(!ValidMapId(map.Id))throw new InvalidDataException("Invalid installed map identity.");
                 string name=Name(map.Name);
                 string? entry=MapReferences.FirstOrDefault(p=>p.Value.FileId.Equals(map.Id,StringComparison.OrdinalIgnoreCase)).Key;
                 if(entry==null)
@@ -83,8 +111,9 @@ public sealed class HostingRotation
     public HostingMapReference MapSelection(string name,IEnumerable<SavedMap> installedMaps)
     {
         var pinned=MapReferences.SingleOrDefault(p=>p.Key.Equals(name,StringComparison.OrdinalIgnoreCase)).Value;
+        if (pinned is {FileId.Length: 0}) return pinned;
         var matches=installedMaps.Where(m=>pinned!=null?m.Id.Equals(pinned.FileId,StringComparison.OrdinalIgnoreCase):m.Name.Equals(name,StringComparison.OrdinalIgnoreCase)).ToArray();
-        if(matches.Length>1)throw new InvalidOperationException("More than one installed map matches this rotation entry. Choose it in Add custom content to save its exact identity.");
+        if(matches.Length>1)throw new InvalidOperationException("More than one installed map matches this rotation entry. Choose it in Edit rotation to save its exact identity.");
         if(pinned!=null&&matches.Length==0)throw new InvalidOperationException("The installed custom map is missing: "+name+". Reinstall it or choose a different rotation entry.");
         return new(matches.SingleOrDefault()?.Name??name,matches.SingleOrDefault()?.Id??"");
     }
@@ -120,8 +149,16 @@ public sealed class HostingRotation
 public sealed record HostingSpin(string Gamemode, string Map)
 {
     public BaseMode? Submode {get;init;}
-    public string SelectionName=>Submode?.Name??Gamemode;
-    public string ModeSelector(IEnumerable<string> installedNames)=>Submode?.Variant??HostingRotation.NativeModeSelector(Gamemode,installedNames);
+    public HostingModeReference? Reference { get; init; }
+    public string SelectionName => Submode?.Name ?? Reference?.Name ?? Gamemode;
+    public string ModeSelector(IEnumerable<string> installedNames)
+    {
+        if (Submode != null) return Submode.Variant;
+        if (Reference == null) return HostingRotation.NativeModeSelector(Gamemode, installedNames);
+        if (Reference.Source == "Custom" && installedNames.Count(n => n.Equals(Reference.Name, StringComparison.OrdinalIgnoreCase)) != 1)
+            throw new InvalidOperationException($"Custom mode {Reference.Name} is missing or ambiguous. Check Gamemodes.");
+        return Reference.Selector;
+    }
 }
 public sealed class HostingSpinner(Func<int, int>? choose = null)
 {
@@ -157,7 +194,13 @@ public sealed class HostingSpinner(Func<int, int>? choose = null)
         string map = eligibleMaps[Pick(eligibleMaps.Length)]; mapTurns[map] = turn;
         // Draw the family once, then a faction. History and map assignments
         // continue to use the parent, so three children do not add weight.
-        IReadOnlyList<BaseMode> submodes=(installedNames??[]).Contains(mode,StringComparer.OrdinalIgnoreCase)?[]:HostingRotation.FactionModes(mode);
-        return new(mode,map){Submode=submodes.Count>0?submodes[Pick(submodes.Count)]:null};
+        var reference = rotation.ModeReferences.GetValueOrDefault(mode);
+        IReadOnlyList<BaseMode> submodes = reference?.Source switch
+        {
+            "Group" => HostingRotation.FactionModes(reference.Name),
+            null when !(installedNames ?? []).Contains(mode, StringComparer.OrdinalIgnoreCase) => HostingRotation.FactionModes(mode),
+            _ => []
+        };
+        return new(mode,map){Reference=reference,Submode=submodes.Count>0?submodes[Pick(submodes.Count)]:null};
     }
 }

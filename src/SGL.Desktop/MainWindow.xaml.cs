@@ -189,7 +189,7 @@ public partial class MainWindow : Window
         p["Options"]!["CustomName"] = "New " + BaseModes.Find(basis).Name;
         Base.SelectedValue = basis;
         Load(p);
-        Status.Text = "New mode. Choose a loadout and review the base rules.";
+        if (!HostingTab.IsSelected) Status.Text = "New mode. Choose a loadout and review the base rules.";
     }
     void NewMode(object s, RoutedEventArgs e)
     {

@@ -49,6 +49,7 @@ public partial class MainWindow
         HostingStartAfterCreate.IsChecked=(bool?)Preferences()["hostingStartAfterCreate"]??false;
         HostingShuffleTeams.IsChecked=(bool?)Preferences()["hostingShuffleTeams"]??true;
         HostingAutoRotate.IsChecked=(bool?)Preferences()["hostingAutoRotate"]??true;
+        HostingRotationStatus.Text = "";
         if (notice != null) HostingSpinStatus.Text = notice;
         Closed += (_, _) => {hostingAnnouncementRequest?.Cancel();hostingRecoveryCancel?.Cancel();};
     }
@@ -73,7 +74,7 @@ public partial class MainWindow
         }
         HostingAccount.Text = actor == null ? "Not signed in" : "Signed in as " + (string?)session?["user"]?["displayName"];
         HostingSignInButton.Visibility = actor == null ? Visibility.Visible : Visibility.Collapsed;
-        if (HostingLobbyCode.Text.Length == 0) HostingAnnouncementStatus.Text = string.IsNullOrWhiteSpace(HostingEndpoint) ? "Lobby announcements will be available after the bot is deployed." : actor == null ? "Sign in with Discord to announce your lobby." : "Create a custom lobby in Splitgate; its name and code appear automatically.";
+        if (HostingLobbyCode.Text.Length == 0) HostingAnnouncementStatus.Text = string.IsNullOrWhiteSpace(HostingEndpoint) ? "Lobby announcements will be available after the bot is deployed." : actor == null ? "Sign in with Discord to announce your lobby." : "Create a custom lobby in Splitgate or use Create lobby from the Custom Games menu.";
         RefreshHostingLobbyButtons();
         if(changed && actor!=null && Arg("--no-host-reconnect")==null)_=ReconnectHostingLobby();
     }
@@ -88,11 +89,11 @@ public partial class MainWindow
         if (!hostingReady || renderingHosting) return;
         hostingGeneration++; hostingAnnouncementRequest?.Cancel();
         RefreshHostingLobbyButtons();
-        if (string.IsNullOrWhiteSpace(HostingLobbyCode.Text)) { HostingAnnouncementStatus.Text = "Create a custom lobby in Splitgate; its name and code appear automatically. Existing Discord announcements are unchanged."; return; }
+        if (string.IsNullOrWhiteSpace(HostingLobbyCode.Text)) { HostingAnnouncementStatus.Text = "Create a custom lobby in Splitgate or use Create lobby from the Custom Games menu. Existing Discord announcements are unchanged."; return; }
         try { HostingAnnouncements.Code(HostingLobbyCode.Text); HostingAnnouncements.LobbyName(HostingLobbyName.Text); } catch (Exception error) { HostingAnnouncementStatus.Text = error.Message; return; }
         if (string.IsNullOrWhiteSpace(HostingEndpoint)) { HostingAnnouncementStatus.Text = "Not announced. The bot endpoint will be connected after deployment."; return; }
         if (hostingActor == null) { HostingAnnouncementStatus.Text = "Sign in with Discord to open or close your lobby announcement."; return; }
-        HostingAnnouncementStatus.Text = hostingOpenCode == "" ? "Ready. Choose Open Lobby to announce this game lobby." : "Lobby open in Discord. Choose Close Lobby when you finish hosting.";
+        HostingAnnouncementStatus.Text = hostingOpenCode == "" ? "Ready. Choose Open Lobby to announce this game lobby." : "Lobby open in Discord.";
     }
     void RefreshHostingLobbyButtons()
     {
@@ -101,6 +102,9 @@ public partial class MainWindow
         bool connected = hostingActor != null && !string.IsNullOrWhiteSpace(HostingEndpoint) && !hostingLobbyBusy && !hostingRecovering;
         bool available = valid && connected;
         HostingReconnectButton.IsEnabled=hostingActor!=null && !hostingLobbyBusy && !hostingRecovering && !string.IsNullOrWhiteSpace(HostingEndpoint);
+        LobbyIdentity.Visibility = HostingLobbyCode.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HostingOpenLobbyButton.Visibility = hostingOpenCode.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HostingCloseLobbyButton.Visibility = hostingOpenCode.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         HostingOpenLobbyButton.IsEnabled = available && hostingCreation==null && !hostingCreationCompleting && hostingOpenCode == "" && hostingDetails.Source=="memory" && hostingDetails.LobbyCode==HostingLobbyCode.Text;
         HostingCollectStats.IsEnabled = !hostingLobbyBusy && hostingOpenCode == "" && statisticsOpenChoices.Count == 0;
         StatisticsLogPath.IsEnabled = statisticsCollection == null;
@@ -161,7 +165,7 @@ public partial class MainWindow
                 }
                 if (action == "update") hostingRequestIds.Remove(key);
                 hostingPublishedDetails=new(gamemode,map,"announcement");
-                HostingAnnouncementStatus.Text = action == "update" ? "Lobby details updated in Discord." : "Lobby open in Discord. Choose Close Lobby when you finish hosting.";
+                HostingAnnouncementStatus.Text = action == "update" ? "Lobby details updated in Discord." : "Lobby open in Discord.";
             }
             SaveHostingRecovery();
             return action=="close" || !closed;
@@ -210,17 +214,38 @@ public partial class MainWindow
         HostingAssignedMode.ItemsSource = rotation.Gamemodes; HostingAssignedMode.SelectedIndex = 0;
         HostingAssignedLists.ItemsSource = rotation.MapLists.Keys.ToArray();
         renderingHosting = false; LoadHostingMapList(); LoadHostingLinks();
-        HostingSpinMode.Text = hostingResult?.SelectionName ?? "Ready to spin"; HostingSpinMap.Text = hostingResult?.Map ?? "—";
-        CopyHostingModeButton.IsEnabled = CopyHostingMapButton.IsEnabled = hostingResult != null;
+        var active = rotation.Gamemodes.Where(m => rotation.MapsFor(m).Length > 0).ToArray();
+        int maps = active.SelectMany(rotation.MapsFor).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        static string Count(int n, string label) => $"{n} {label}" + (n == 1 ? "" : "s");
+        HostingPoolSummary.Text = string.Join("  ·  ", Count(active.Length,"gamemode"), Count(maps,"map"), Count(rotation.MapLists.Count,"list"));
+        HostingSpinStatus.Text = "";
+        DisplayDraw(hostingResult);
     }
+    void DisplayDraw(HostingSpin? draw)
+    {
+        hostingResult = draw;
+        HostingSpinMode.Text = draw?.SelectionName ?? "Random";
+        HostingSpinMap.Text = draw?.Map ?? "Random";
+        CopyHostingModeButton.IsEnabled = CopyHostingMapButton.IsEnabled = draw != null;
+        HostingSpinButton.Content = draw == null ? "Spin" : "Re-spin";
+        HostingClearDrawButton.Visibility = draw == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+    void ClearHostingDraw(object sender, RoutedEventArgs e)
+    {
+        if (hostingRotationRun == null && hostingCreation == null && !hostingCreationCompleting) DisplayDraw(null);
+    }
+    HostingSpin DrawMatchup() => hostingSpinner.Spin(CurrentHostingRotation, snapshot?.Modes.Select(m => m.Name) ?? []);
     void SaveHostingRotation(string message)
     {
-        StopHostingRotation("Rotation settings changed.",true);
+        var current = CurrentHostingRotation;
+        foreach (var key in current.ModeReferences.Keys.Except(current.Gamemodes).ToArray()) current.ModeReferences.Remove(key);
+        foreach (var key in current.MapReferences.Keys.Except(current.MapLists.Values.SelectMany(m=>m), StringComparer.OrdinalIgnoreCase).ToArray()) current.MapReferences.Remove(key);
         string json = HostingRotation.Write(hostingRotations);
         if (File.Exists(HostingRotationsPath)) File.Copy(HostingRotationsPath, HostingRotationsPath + ".previous", true);
         SGL.Core.Json.Atomic(HostingRotationsPath, json);
         var prefs = Preferences(); prefs["hostingPreset"] = (string)HostingPreset.SelectedItem; SGL.Core.Json.Atomic(Path.Combine(dataRoot, "settings.json"), prefs.ToJsonString());
-        hostingSpinner.Reset(); hostingResult = null; RenderHostingRotation(); HostingSpinStatus.Text = message + " Rotation history reset.";
+        StopHostingRotation(message + " Automatic rotation off.", true);
+        hostingSpinner.Reset(); hostingResult = null; RenderHostingRotation();
     }
     void HostingEdit(Action action)
     {
@@ -240,14 +265,16 @@ public partial class MainWindow
     async void HostingSpinClick(object sender, RoutedEventArgs e) => await SpinHosting();
     Task SpinHosting()
     {
-        if (hostingLobbyBusy || hostingRotationRun!=null) return Task.CompletedTask;
-        try { hostingResult = hostingSpinner.Spin(CurrentHostingRotation,snapshot?.Modes.Select(m=>m.Name)??[]); HostingSpinMode.Text = hostingResult.SelectionName; HostingSpinMap.Text = hostingResult.Map; CopyHostingModeButton.IsEnabled = CopyHostingMapButton.IsEnabled = true; HostingSpinStatus.Text = "Using " + string.Join(" + ", CurrentHostingRotation.Assignments[hostingResult.Gamemode]) + ". Spin again for another matchup.";
-
+        if (hostingLobbyBusy || hostingRotationRun!=null || hostingCreation!=null || hostingCreationCompleting) return Task.CompletedTask;
+        try
+        {
+            DisplayDraw(DrawMatchup());
+            HostingSpinStatus.Text = "";
         }
         catch (Exception error) { HostingSpinStatus.Text = error.Message; }
         return Task.CompletedTask;
     }
-    void CopyHostingMode(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(HostingRotation.CopyModeName(hostingResult.SelectionName)); });
+    void CopyHostingMode(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(hostingResult.Reference != null ? hostingResult.SelectionName : HostingRotation.CopyModeName(hostingResult.SelectionName)); });
     void CopyHostingMap(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(CurrentHostingRotation.MapSelection(hostingResult.Map,snapshot?.Maps??[]).Name); });
     void CopyHostingPreset(object sender, RoutedEventArgs e) => HostingEdit(() =>
     {

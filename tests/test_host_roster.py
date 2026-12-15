@@ -89,10 +89,10 @@ class HostRosterNativeTests(unittest.TestCase):
         self.assertNotIn('spectate',self.snapshot()['actions'])
         self.assertEqual(self.run_action('spectate','PlayerState /Fixture.Remote','IpConnection_123',nonce='c'*32)['status'],'rejected')
         self.assertEqual(self.lua.globals().writes,0)
-    def test_lobby_spectators_uses_the_native_group_object_even_with_a_shared_team_id(self):
+    def test_lobby_spectators_uses_the_native_team_id_struct(self):
         self.lua.execute('lobbyContext()')
         self.assertEqual(self.run_action('spectate','LobbyPlayer /Fixture.Remote')['status'],'requested')
-        self.assertTrue(self.lua.eval('lastMove==remoteLP and lastTeam==spectator'))
+        self.assertTrue(self.lua.eval('lastMove==remoteLP and lastTeam.TeamID==spectator.TeamID.TeamID and lastTeam.GetAddress==nil'))
     def test_postgame_and_unowned_pawns_refuse_spectator_mutation(self):
         self.refresh();self.lua.execute("state.CurrentExperienceBlock={TagName='Experience.Name.PostGame'};writes=0")
         self.assertNotIn('spectate',self.snapshot()['actions'])
@@ -126,6 +126,6 @@ class HostRosterNativeTests(unittest.TestCase):
         self.assertFalse(next(p for p in data['players']if p['name']=='Host')['isSpectator'])
         self.assertTrue(next(p for p in data['players']if p['name']=='Alice')['isSpectator'])
         self.assertEqual(self.run_action('team','LobbyPlayer /Fixture.Remote','255')['status'],'requested')
-        self.assertTrue(self.lua.eval('lastTeam==lobbyVM.FFATeam'))
+        self.assertTrue(self.lua.eval('lastMove==remoteLP and lastTeam.TeamID==lobbyVM.FFATeam.TeamID.TeamID and lastTeam.GetAddress==nil'))
 
 if __name__=='__main__':unittest.main()

@@ -190,6 +190,16 @@ class HostSelectionTests(unittest.TestCase):
         result=self.run_action('select','Team Deathmatch (1 Round)','My custom map',fid)
         self.assertEqual(result['status'],'requested');self.lua.globals().flush()
         self.assertEqual(self.snapshot()['selection']['status'],'verified')
+    def test_installed_download_suffix_is_preserved(self):
+        fid='ra2-8aj-gdi_floiselava_simulation-deathtrap(1)'
+        self.lua.execute("mapVM.GetMapAsOnlineGameContent=function()return {FileId='"+fid+"'}end")
+        self.assertEqual(self.run_action('select','Team Deathmatch (1 Round)','Simulation Deathtrap',fid)['status'],'requested')
+        self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+        self.assertEqual(self.lua.globals().SGLHostSelection.file,fid)
+    def test_unexpected_map_suffix_rejected(self):
+        self.assertEqual(self.run_action('select','Team Deathmatch (1 Round)','Abyss','map(1)/bad')['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.openSetup)
     def test_custom_map_accepts_installed_catalog_slug_identity(self):
         fid='ncs-2tg-334_cxgplays_portaltown-rainfall'
         self.lua.execute("mapVM.UgcId='';mapVM.bCanBeSelectedByPlayer=false;mapVM.GetMapAsOnlineGameContent=function()return {FileId='"+fid+"',SaveId='custom-map'}end;mapVM.MapAssetId={PrimaryAssetName='MapData_WetOcean'}")

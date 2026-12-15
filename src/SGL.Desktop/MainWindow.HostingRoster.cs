@@ -12,7 +12,12 @@ public partial class MainWindow
     HostPlayerRow[] hostRosterRows=[];
     HostPlayerRow? hostSelectedPlayer;
     readonly List<DataGrid> hostRosterTables=[];
-    void RenderHostSelection()=>HostPlayerSelection.Text=hostSelectedPlayer is {} p?"Selected: "+p.Name+" · "+p.TeamName:"Select a player";
+    void RenderHostSelection()
+    {
+        PlayerActions.Visibility = hostSelectedPlayer == null ? Visibility.Collapsed : Visibility.Visible;
+        HostPlayerSelection.Text = hostSelectedPlayer is {} p ? p.Name + " · " + p.TeamName
+            : hostRosterRows.Length == 0 ? "Waiting for players" : "Select a player to manage their team or access.";
+    }
     void RenderHostRoster(HostControlState state)
     {
         HostTeamTables.Children.Clear();hostRosterTables.Clear();

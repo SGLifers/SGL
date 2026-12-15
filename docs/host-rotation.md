@@ -1,22 +1,29 @@
 # Map and gamemode rotation (preview)
 
-The Hosting page can apply a SpinGate matchup directly to your custom lobby and start it. This uses SGL's bundled bridge; no separate SGA host mod or cloud service is needed. The new bridge requires Splitgate to be closed during installation, followed by a game restart.
+The Hosting page can apply a matchup directly to your custom lobby and start it. This uses SGL's bundled bridge; no separate SGA host mod or cloud service is needed. The new bridge requires Splitgate to be closed during installation, followed by a game restart.
 
 ## Next match
 
 Choose a rotation preset and click **Spin** to preview the next map and gamemode, then **Next match** to apply them. If there is no displayed result, Next match spins first. From an active match, SGL asks before ending it; that interrupted match is excluded from completed-match statistics. From postgame it waits for the completed scoreboard when collection is running, then returns to the lobby. The next map and mode must both be confirmed in the native lobby configuration before SGL starts the match.
 
-Installed custom maps are selected by their file identity and the game's native UGC map view model, preserving P2P map streaming. Built-in modes use the exact variant identities in the base-mode catalog. Installed custom modes use their exact in-game names so their saved rules are retained. Duplicate or unavailable native selections stop rotation with a message. A missing map never results in starting the old map with a new mode. Use unambiguous names in Configure rotation; keep the desired maps installed before playing.
+Installed custom maps are selected by their file identity and the game's native UGC map view model, preserving P2P map streaming. Built-in modes use the exact variant identities in the base-mode catalog. Installed custom modes use their exact in-game names so their saved rules are retained. Duplicate or unavailable native selections stop rotation with a message. A missing map never results in starting the old map with a new mode. Keep the desired maps installed before playing.
 
-## Custom content picker
+## Rotation editor
 
-In Hosting, choose **Add custom content…** below the SpinGate preset. Search and check installed custom gamemodes and maps. Existing rotation modes are also available, so selecting King of the Hill and an installed map can link that map to KOTH. Select an existing map list to append to it, or enter a new name for the selected content. **Add to rotation** saves the pool and links together; cancel leaves the preset unchanged. Modes can be added without new maps by selecting an existing list. Maps can be added without selecting modes when the destination list is already linked.
+1. Choose **Edit rotation** to change the active preset or **+ New** to start an empty one.
+2. Pick a map list or create one. Check the modes that can use that list on the left and the maps they can draw on the right. For example, give Takedown a simulation list and link Team Deathmatch and Domination to a separate arena list. Modes linked to several lists draw from the union of their maps.
+3. Search either column and filter by source. **Selected only** reviews the checked items for this list. **Select shown** and **Clear shown** only affect the current filtered results. You can switch lists without losing changes.
+4. Choose **Save rotation** to commit all lists together. **Cancel** discards the editing session. Re-enable automatic rotation when ready.
 
-Map names that collide receive separate labels such as `Portaltown (custom)`. The saved reference retains the actual name and installed GUID/catalog identity, and both lobby creation and Next match use those native values. Missing or ambiguous content stops selection without starting an old map. Saved custom modes keep their existing rules; duplicate saved-mode names require renaming in Gamemodes first. Old rotation files and manually entered content remain supported. The picker reads the local installed catalog; it does not download or install content. Rotation edits stop the current automation and reset draw history, as with other Configure rotation edits. Re-enable automatic rotation when ready.
+The verified P2P menu exposes 35 selectable official maps and 89 selectable official gamemodes, including The Lab. SGL bundles this catalog for offline use. Community maps use the save index's `custom-map` marker. Me lists other registered map saves. Custom modes come from the installed game saves. No content is downloaded or installed by editing a rotation. Choose combinations that the game supports.
+
+Official modes use their exact variant even when an installed mode has the same name. **Group** offers SWAT and Shotty Snipers Team as single entries with an equal draw between three factions. Choose an individual faction under Official to fix the loadout. Custom modes use the saved name, so rename duplicate custom modes in Gamemodes first.
+
+Installed maps keep their file ID, including numeric download suffixes such as `(1)` with collector 1.9.4. Same-named maps receive distinct rotation labels. A missing pinned map stops the transition. Older text entries that cannot be matched remain under **Other** so you can review or replace them.
 
 ## Automatic rotation
 
-**Automatically rotate after matches** is enabled by default and draws another matchup from the selected preset after each completed match. Your explicit checkbox choice is saved; keep SGL open to rotate. SGL must observe the active match and its final postgame phase before automatically advancing. Opening SGL at an existing postgame screen does not trigger an unattended rotation.
+**Automatically rotate after matches** is enabled by default and uses the queued preview or draws a new matchup after each completed match. Your explicit checkbox choice is saved; keep SGL open to rotate. SGL must observe the active match and its final postgame phase before automatically advancing. Opening SGL at an existing postgame screen does not trigger an unattended rotation.
 
 When stats collection is running, automatic rotation waits for the current match's locally attached scoreboard and an idle collector. Cloud publication does not need to finish. If capture fails or the lobby never becomes ready, the operation times out instead of discarding the scoreboard or repeatedly invoking native functions. With collection off, it still waits at least eight seconds in postgame before returning to the lobby. Round transitions and intermissions do not count as completed matches.
 

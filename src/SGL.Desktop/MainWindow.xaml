@@ -14,53 +14,154 @@
             <TabItem x:Name="HostingTab" Header="Hosting">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="20,8,12,16">
-                        <TextBlock Text="Hosting" FontSize="24" Margin="0,0,0,16"/>
-                        <DockPanel Margin="0,0,0,10"><Button x:Name="HostingSignInButton" DockPanel.Dock="Right" Content="Sign in with Discord" Click="HostingSignIn"/><TextBlock x:Name="HostingAccount" VerticalAlignment="Center" Foreground="#B9B7D6"/></DockPanel>
-                        <WrapPanel x:Name="HostingCreateControls" Margin="0,0,0,10">
-                            <Button x:Name="HostCreateLobbyButton" Content="Create lobby" Click="HostCreateLobby" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" ToolTip="Create SplitgateLifers from the rotation, announce it in Discord and enable stats. Sign in and open Play > Custom Games in Splitgate first."/>
-                            <CheckBox x:Name="HostingStartAfterCreate" Content="Start match automatically" Click="HostingStartAfterCreateChanged" VerticalAlignment="Center" Margin="8,0,0,6" ToolTip="Start after the new lobby is announced and stats collection is ready."/>
-                        </WrapPanel>
+                        <StackPanel.Resources>
+                            <Style x:Key="HostingNotice" TargetType="TextBlock">
+                                <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+                            </Style>
+                            <Style x:Key="HostingPanel" TargetType="Border">
+                                <Setter Property="Background" Value="#171B35"/>
+                                <Setter Property="BorderBrush" Value="#333955"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                                <Setter Property="CornerRadius" Value="9"/>
+                                <Setter Property="Padding" Value="16"/>
+                            </Style>
+                            <Style x:Key="HostingLabel" TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="12"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                <Setter Property="Foreground" Value="#ADB7DA"/>
+                            </Style>
+                            <Style x:Key="CopyDraw" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                                <Setter Property="Content" Value="&#xE8C8;"/>
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="BorderBrush" Value="Transparent"/>
+                                <Setter Property="Padding" Value="5"/>
+                                <Setter Property="Margin" Value="4,0,0,0"/>
+                                <Setter Property="VerticalAlignment" Value="Top"/>
+                                <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+                            </Style>
+                        </StackPanel.Resources>
+                        <DockPanel Margin="0,0,0,12">
+                            <Button x:Name="HostingSignInButton" DockPanel.Dock="Right" Content="Sign in with Discord" Click="HostingSignIn" Margin="12,0,0,0"/>
+                            <TextBlock x:Name="HostingAccount" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#B9B7D6" MaxWidth="220" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="Hosting" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,20,0" DockPanel.Dock="Left"/>
+                            <WrapPanel x:Name="HostingCreateControls" VerticalAlignment="Center">
+                                <Button x:Name="HostCreateLobbyButton" Margin="0,0,8,0" Content="Create lobby" Click="HostCreateLobby" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" ToolTip="Create SplitgateLifers from the rotation, announce it in Discord and enable stats. Sign in and open Play > Custom Games in Splitgate first."/>
+                                <CheckBox x:Name="HostingStartAfterCreate" Content="Start match automatically" Click="HostingStartAfterCreateChanged" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="Start after the new lobby is announced and stats collection is ready."/>
+                            </WrapPanel>
+                        </DockPanel>
                         <TextBlock x:Name="HostingCreateStatus" Visibility="Collapsed" TextWrapping="Wrap" Foreground="#F3BE4F" Margin="0,0,0,10"/>
+                        <Grid x:Name="LobbyIdentity" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <DockPanel>
+                                <TextBlock Text="LOBBY" Style="{StaticResource HostingLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBox x:Name="HostingLobbyName" Style="{StaticResource DetectedLobbyValue}" MaxLength="80" FontSize="18" TextChanged="HostingCodeChanged" AutomationProperties.Name="Lobby name" ToolTip="Select to copy the lobby name"/>
+                            </DockPanel>
+                            <DockPanel Grid.Column="1">
+                                <TextBlock Text="CODE" Style="{StaticResource HostingLabel}" VerticalAlignment="Center" Margin="12,0,10,0"/>
+                                <TextBox x:Name="HostingLobbyCode" Style="{StaticResource DetectedLobbyValue}" Width="160" MaxLength="6" CharacterCasing="Upper" TextChanged="HostingCodeChanged" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Gold}" AutomationProperties.Name="Lobby code" ToolTip="Select to copy the lobby code"/>
+                            </DockPanel>
+                        </Grid>
                         <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <StackPanel><TextBlock Text="Lobby name" Margin="0,0,0,5"/><TextBox x:Name="HostingLobbyName" Style="{StaticResource DetectedLobbyValue}" MaxLength="80" FontSize="18" TextChanged="HostingCodeChanged" AutomationProperties.Name="Lobby name" ToolTip="Read automatically from your hosted game lobby; select to copy"/></StackPanel>
-                            <StackPanel Grid.Column="2"><TextBlock Text="Lobby code" Margin="0,0,0,5"/><TextBox x:Name="HostingLobbyCode" Style="{StaticResource DetectedLobbyValue}" Width="160" HorizontalAlignment="Left" MaxLength="6" CharacterCasing="Upper" TextChanged="HostingCodeChanged" FontSize="18" HorizontalContentAlignment="Left" AutomationProperties.Name="Lobby code" ToolTip="Read automatically from your hosted game lobby; select to copy"/></StackPanel>
-                        </Grid>
-                        <Grid Margin="0,12,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <StackPanel><TextBlock Text="Gamemode" Margin="0,0,0,5"/><TextBox x:Name="HostingDetectedMode" Style="{StaticResource DetectedLobbyValue}" Text="Waiting for game" FontSize="18" TextWrapping="Wrap" ToolTip="Read automatically from current game memory. Unavailable values remain unknown."/></StackPanel>
-                            <StackPanel Grid.Column="2"><TextBlock Text="Map" Margin="0,0,0,5"/><TextBox x:Name="HostingDetectedMap" Style="{StaticResource DetectedLobbyValue}" Text="Waiting for game" FontSize="18" TextWrapping="Wrap" ToolTip="Read automatically from the loaded map. A custom map or Arena Royale parent world is not used as its friendly name."/></StackPanel>
-                        </Grid>
-                        <CheckBox x:Name="HostingCollectStats" Content="Collect stats" IsChecked="True" Margin="0,12,0,0" AutomationProperties.Name="Collect stats for this lobby" ToolTip="Collect game-log stats for this lobby. The stats collector and its dependencies are prepared automatically with Splitgate closed."/>
-                        <WrapPanel Margin="0,12,0,0">
-                            <Button x:Name="HostingOpenLobbyButton" Content="Open Lobby" Click="HostingOpenLobby" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" MinWidth="130" Margin="0,0,10,0"/>
-                            <Button x:Name="HostingCloseLobbyButton" Content="Close Lobby" Click="HostingCloseLobby" IsEnabled="False" MinWidth="130"/>
-                            <Button x:Name="HostingUpdateGamemodeButton" Content="Update details" Click="HostingUpdateGamemode" Visibility="Collapsed" IsEnabled="False"/>
-                            <Button x:Name="HostingReconnectButton" Content="Reconnect lobby" Click="HostingReconnect" ToolTip="Restore your recent open Discord announcement without posting a new message."/>
-                        </WrapPanel>
-                        <TextBlock Text="Open Lobby posts to Discord. Close Lobby marks that announcement closed. These buttons do not control the lobby in-game." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                        <TextBlock x:Name="HostingAnnouncementStatus" TextWrapping="Wrap" Foreground="#F3BE4F" Margin="0,6,0,8"/>
-                        <Expander Header="Collection status" IsExpanded="True" Margin="0,4,0,20" Foreground="#B9B7D6">
-                            <Border BorderBrush="#393653" BorderThickness="1" Background="#171A32" CornerRadius="8" Padding="14" Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource HostingPanel}">
                                 <StackPanel>
-                                    <TextBlock Text="Current match"/>
-                                    <TextBlock x:Name="StatisticsStatus" Text="Collection is not running." FontWeight="SemiBold" Foreground="#F3BE4F" TextWrapping="Wrap" Margin="0,3,0,14"/>
-                                    <TextBlock Text="Last match"/>
-                                    <TextBlock x:Name="StatisticsLastMatch" Text="No local matches yet." Foreground="White" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                                    <TextBlock x:Name="StatisticsLastMatchDetail" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    <DockPanel MinHeight="37" Margin="0,0,0,10">
+                                        <CheckBox x:Name="HostingCollectStats" Content="Collect stats" IsChecked="True" DockPanel.Dock="Right" VerticalAlignment="Center" AutomationProperties.Name="Collect stats for this lobby"/>
+                                        <TextBlock Text="Current match" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <StackPanel><TextBlock Text="GAMEMODE" Style="{StaticResource HostingLabel}" Margin="0,0,0,5"/><TextBox x:Name="HostingDetectedMode" Style="{StaticResource DetectedLobbyValue}" Text="Waiting for game" FontSize="18" TextWrapping="Wrap" ToolTip="Read automatically from current game memory. Unavailable values remain unknown."/></StackPanel>
+                                        <StackPanel Grid.Column="2"><TextBlock Text="MAP" Style="{StaticResource HostingLabel}" Margin="0,0,0,5"/><TextBox x:Name="HostingDetectedMap" Style="{StaticResource DetectedLobbyValue}" Text="Waiting for game" FontSize="18" TextWrapping="Wrap" ToolTip="Read automatically from the loaded map. A custom map or Arena Royale parent world is not used as its friendly name."/></StackPanel>
+                                    </Grid>
+                                    <WrapPanel>
+                                        <Button x:Name="HostStartMatchButton" Content="Start match" ToolTip="Start the current in-game selection" Click="HostStartMatch" IsEnabled="False"/>
+                                        <Button x:Name="HostRestartMatchButton" Content="Restart" Click="HostRestartMatch" IsEnabled="False"/>
+                                        <Button x:Name="HostEndMatchButton" Content="End match" Click="HostEndMatch" IsEnabled="False"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="HostControlStatus" Text="Waiting for your hosted game lobby." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,2,0,12"/>
+                                    <Border BorderBrush="#343B5A" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="DISCORD" Style="{StaticResource HostingLabel}" Margin="0,0,0,8"/>
+                                            <WrapPanel>
+                                                <Button x:Name="HostingOpenLobbyButton" Content="Open Lobby" Click="HostingOpenLobby" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027"/>
+                                                <Button x:Name="HostingCloseLobbyButton" Content="Close Lobby" Click="HostingCloseLobby" IsEnabled="False"/>
+                                                <Button x:Name="HostingUpdateGamemodeButton" Content="Update details" Click="HostingUpdateGamemode" Visibility="Collapsed" IsEnabled="False"/>
+                                                <Button x:Name="HostingReconnectButton" Content="Reconnect" Click="HostingReconnect" ToolTip="Restore your recent open Discord announcement without posting a new message."/>
+                                            </WrapPanel>
+                                            <TextBlock x:Name="HostingAnnouncementStatus" TextWrapping="Wrap" Foreground="#B9B7D6" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
-                        </Expander>
-                        <Expander Header="Game controls" IsExpanded="True" Margin="0,0,0,20" Foreground="#B9B7D6">
-                            <Border BorderBrush="#393653" BorderThickness="1" Background="#171A32" CornerRadius="8" Padding="14" Margin="0,8,0,0">
+                            <Border Grid.Column="2" Style="{StaticResource HostingPanel}">
                                 <StackPanel>
-                                    <TextBlock x:Name="HostControlStatus" Text="Waiting for your hosted game lobby." Foreground="#F3BE4F" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" x:Name="HostingNewPresetButton" Content="+ New" Margin="8,0,0,0" Click="NewHostingPreset"/>
+                                        <Button DockPanel.Dock="Right" x:Name="HostingAddContentButton" Content="Edit rotation" Margin="8,0,0,0" Click="AddHostingContent"/>
+                                        <TextBlock Text="Rotation" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ComboBox x:Name="HostingPreset" Margin="0,10,0,0" AutomationProperties.Name="Rotation preset" SelectionChanged="HostingPresetChanged"/>
+                                    <TextBlock x:Name="HostingPoolSummary" Foreground="#B9B7D6" Margin="0,5,0,12" TextWrapping="Wrap"/>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="NEXT GAMEMODE" Style="{StaticResource HostingLabel}"/>
+                                            <DockPanel Margin="0,4,0,0">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource CopyDraw}" x:Name="CopyHostingModeButton" Click="CopyHostingMode" IsEnabled="False" ToolTip="Copy gamemode" AutomationProperties.Name="Copy gamemode"/>
+                                                <TextBlock x:Name="HostingSpinMode" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Gold}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="NEXT MAP" Style="{StaticResource HostingLabel}"/>
+                                            <DockPanel Margin="0,4,0,0">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource CopyDraw}" x:Name="CopyHostingMapButton" Click="CopyHostingMap" IsEnabled="False" ToolTip="Copy map" AutomationProperties.Name="Copy map"/>
+                                                <TextBlock x:Name="HostingSpinMap" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Gold}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Grid>
                                     <WrapPanel>
-                                        <Button x:Name="HostStartMatchButton" Content="Start match" Click="HostStartMatch" IsEnabled="False"/>
-                                        <Button x:Name="HostRestartMatchButton" Content="Restart match" Click="HostRestartMatch" IsEnabled="False"/>
-                                        <Button x:Name="HostEndMatchButton" Content="End match" Click="HostEndMatch" IsEnabled="False"/>
-                                        <Button Content="Refresh players" Click="HostRefreshPlayers"/>
+                                        <Button x:Name="HostingSpinButton" Content="Spin" Click="HostingSpinClick" ToolTip="Preview a random matchup without changing the game"/>
+                                        <Button x:Name="HostingNextMatchButton" Content="Next match" Click="HostingNextMatch" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" ToolTip="Apply this draw in Splitgate and start it. Draw first if no matchup is selected."/>
+                                        <Button x:Name="HostingClearDrawButton" Visibility="Collapsed" Content="Clear draw" Click="ClearHostingDraw" ToolTip="Discard the preview and return to a random draw"/>
+                                        <Button x:Name="HostingCancelRotationButton" Content="Cancel rotation" Click="HostingCancelRotation" IsEnabled="False"/>
                                     </WrapPanel>
+                                    <CheckBox x:Name="HostingAutoRotate" Content="Automatically rotate after matches" Click="HostingAutoRotateChanged" Margin="0,10,0,4" ToolTip="Use this preset after completed matches while SGL remains open. Waits for collected scoreboards. Enabled by default; your choice is saved."/>
+                                    <CheckBox x:Name="HostingShuffleTeams" Content="Shuffle teams between matches" Click="HostingShuffleTeamsChanged" Margin="0,4,0,4" ToolTip="Randomize active human players into evenly sized teams before starts requested in SGL. Spectators stay spectating; free-for-all is skipped. Enabled by default; your choice is saved."/>
+                                    <TextBlock x:Name="HostingRotationStatus" TextWrapping="Wrap" Foreground="#B9B7D6" Margin="0,4,0,0" Style="{StaticResource HostingNotice}"/>
+                                    <TextBlock x:Name="HostingSpinStatus" TextWrapping="Wrap" Foreground="#F3BE4F" Style="{StaticResource HostingNotice}"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <TabControl Style="{StaticResource WorkspaceViews}" Margin="0,14,0,0" x:Name="HostingViews">
+                            <TabItem Header="Players">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <Button Content="Refresh players" Click="HostRefreshPlayers" DockPanel.Dock="Right" Margin="0"/>
+                                        <TextBlock x:Name="HostPlayerSelection" Text="Waiting for players" VerticalAlignment="Center" Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                    </DockPanel>
+                                    <WrapPanel x:Name="HostTeamTables" SizeChanged="HostRosterSizeChanged">
+                                        <WrapPanel.Resources>
+                                            <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#252944"/><Setter Property="Foreground" Value="#B9B7D6"/><Setter Property="Padding" Value="8,6"/><Setter Property="BorderThickness" Value="0"/></Style>
+                                            <Style TargetType="DataGridCell"><Setter Property="Padding" Value="8,4"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="White"/><Setter Property="VerticalContentAlignment" Value="Center"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#484367"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers></Style>
+                                        </WrapPanel.Resources>
+                                    </WrapPanel>
+                                    <StackPanel x:Name="PlayerActions" Visibility="Collapsed">
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <ComboBox x:Name="HostPlayerTeam" Width="150" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="HostTeamSelected" Margin="0,0,8,6" IsEnabled="False" AutomationProperties.Name="Selected player's destination team"/>
+                                            <Button x:Name="HostMovePlayerButton" Content="Move to team" Click="HostMovePlayer" IsEnabled="False"/>
+                                            <Button x:Name="HostSpectatePlayerButton" Content="Move to Spectators" Click="HostSpectatePlayer" IsEnabled="False"/>
+                                            <Button x:Name="HostKickPlayerButton" Content="Kick" Click="HostKickPlayer" IsEnabled="False"/>
+                                            <Button x:Name="HostBanPlayerButton" Content="Ban" Click="HostBanPlayer" IsEnabled="False" ToolTip="Requires a reliably identified player account. Bans are local and enforced while SGL is running."/>
+                                        </WrapPanel>
+                                        <TextBlock Text="Reason (optional)" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="HostPlayerReason" MaxLength="120" Margin="0,0,0,8" ToolTip="Optional reason for a kick or ban." AutomationProperties.Name="Kick or ban reason"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </TabItem>
+                            <TabItem Header="Lobby settings">
+                                <StackPanel>
                                     <WrapPanel Margin="0,6,0,12">
                                         <StackPanel Margin="0,0,20,0">
                                             <TextBlock x:Name="HostVisibilityLabel" Text="Lobby visibility" Margin="0,0,0,4"/>
@@ -84,22 +185,14 @@
                                             <TextBlock x:Name="HostBotPolicyStatus" Text="Fill with bots saves the total player target for future hosted matches." Foreground="#B9B7D6" TextWrapping="Wrap" MaxWidth="460" Margin="0,0,0,8"/>
                                         </StackPanel>
                                     </WrapPanel>
-                                    <WrapPanel x:Name="HostTeamTables" SizeChanged="HostRosterSizeChanged">
-                                        <WrapPanel.Resources>
-                                            <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#252944"/><Setter Property="Foreground" Value="#B9B7D6"/><Setter Property="Padding" Value="8,6"/><Setter Property="BorderThickness" Value="0"/></Style>
-                                            <Style TargetType="DataGridCell"><Setter Property="Padding" Value="8,4"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="White"/><Setter Property="VerticalContentAlignment" Value="Center"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#484367"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers></Style>
-                                        </WrapPanel.Resources>
-                                    </WrapPanel>
-                                    <TextBlock x:Name="HostPlayerSelection" Text="Select a player" Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                                    <WrapPanel Margin="0,10,0,0">
-                                        <ComboBox x:Name="HostPlayerTeam" Width="150" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="HostTeamSelected" Margin="0,0,8,6" IsEnabled="False" AutomationProperties.Name="Selected player's destination team"/>
-                                        <Button x:Name="HostMovePlayerButton" Content="Move to team" Click="HostMovePlayer" IsEnabled="False"/>
-                                        <Button x:Name="HostSpectatePlayerButton" Content="Move to Spectators" Click="HostSpectatePlayer" IsEnabled="False"/>
-                                        <Button x:Name="HostKickPlayerButton" Content="Kick" Click="HostKickPlayer" IsEnabled="False"/>
-                                        <Button x:Name="HostBanPlayerButton" Content="Ban" Click="HostBanPlayer" IsEnabled="False" ToolTip="Requires a reliably identified player account. Bans are local and enforced while SGL is running."/>
-                                    </WrapPanel>
-                                    <TextBlock Text="Reason (optional)" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="HostPlayerReason" MaxLength="120" Margin="0,0,0,8" ToolTip="Optional reason for a kick or ban." AutomationProperties.Name="Kick or ban reason"/>
+                                    <Expander Header="Automatic kicks" IsExpanded="True" Foreground="#B9B7D6" Margin="0,0,0,20">
+                                        <StackPanel Margin="0,10,0,0">
+                                            <CheckBox x:Name="HostAutoZeroEnabled" Content="Kick players with 0 kills after matches" Click="HostApplyAutoKickRules" Margin="0,0,0,8"/>
+                                            <TextBlock Text="Players must have joined at least 2 minutes before match end. The host, bots and spectators are exempt. Missing kills or participation evidence skips removal." TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                            <TextBlock x:Name="HostAutoKickStatus" Text="Automatic kicks are off." TextWrapping="Wrap" Foreground="{StaticResource Gold}" Margin="0,0,0,6"/>
+                                            <ItemsControl x:Name="HostAutoKickEvents"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                                        </StackPanel>
+                                    </Expander>
                                     <Expander Header="Ban list" Foreground="#B9B7D6">
                                         <StackPanel Margin="0,8,0,0">
                                             <TextBlock Text="Local to this host. Enforced while SGL is running." Foreground="#B9B7D6" Margin="0,0,0,6"/>
@@ -108,52 +201,42 @@
                                         </StackPanel>
                                     </Expander>
                                 </StackPanel>
-                            </Border>
-                        </Expander>
-                        <Expander Header="Automatic kicks" Foreground="#B9B7D6" Margin="0,0,0,20">
-                            <StackPanel Margin="0,10,0,0">
-                                <CheckBox x:Name="HostAutoZeroEnabled" Content="Kick players with 0 kills after matches" Click="HostApplyAutoKickRules" Margin="0,0,0,8"/>
-                                <TextBlock Text="Players must have joined at least 2 minutes before match end. The host, bots and spectators are exempt. Missing kills or participation evidence skips removal." TextWrapping="Wrap" Margin="0,0,0,8"/>
-                                <TextBlock x:Name="HostAutoKickStatus" Text="Automatic kicks are off." TextWrapping="Wrap" Foreground="{StaticResource Gold}" Margin="0,0,0,6"/>
-                                <ItemsControl x:Name="HostAutoKickEvents"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-                            </StackPanel>
-                        </Expander>
-                        <TextBlock Text="SpinGate" FontSize="22" Margin="0,0,0,10"/>
-                        <TextBlock Text="Rotation preset" Margin="0,0,0,5"/>
-                        <ComboBox x:Name="HostingPreset" SelectionChanged="HostingPresetChanged"/>
-                        <Button x:Name="HostingAddContentButton" Content="Add custom content…" Click="AddHostingContent" HorizontalAlignment="Left" Margin="0,8,0,0" ToolTip="Choose installed maps and gamemodes and link them to this rotation."/>
-                        <Grid Margin="0,18,0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <StackPanel Margin="0,0,12,0"><TextBlock Text="GAMEMODE" Foreground="#B9B7D6"/><TextBlock x:Name="HostingSpinMode" Text="Ready to spin" FontSize="26" Foreground="{StaticResource Gold}" TextWrapping="Wrap" Margin="0,6,0,8"/><Button x:Name="CopyHostingModeButton" Content="Copy gamemode" Click="CopyHostingMode" HorizontalAlignment="Left" IsEnabled="False"/></StackPanel>
-                            <StackPanel Grid.Column="1"><TextBlock Text="MAP" Foreground="#B9B7D6"/><TextBlock x:Name="HostingSpinMap" Text="—" FontSize="26" Foreground="{StaticResource Gold}" TextWrapping="Wrap" Margin="0,6,0,8"/><Button x:Name="CopyHostingMapButton" Content="Copy map" Click="CopyHostingMap" HorizontalAlignment="Left" IsEnabled="False"/></StackPanel>
-                        </Grid>
-                        <WrapPanel>
-                            <Button x:Name="HostingSpinButton" Content="Spin" Click="HostingSpinClick" Background="{StaticResource Gold}" Foreground="#171027" MinWidth="140"/>
-                            <Button x:Name="HostingNextMatchButton" Content="Next match" Click="HostingNextMatch" IsEnabled="False" ToolTip="Apply the displayed SpinGate result and start it. Spins first if no result is selected."/>
-                            <Button x:Name="HostingCancelRotationButton" Content="Cancel rotation" Click="HostingCancelRotation" IsEnabled="False"/>
-                        </WrapPanel>
-                        <CheckBox x:Name="HostingAutoRotate" Content="Automatically rotate after matches" Click="HostingAutoRotateChanged" Margin="0,10,0,4" ToolTip="Use this SpinGate preset after completed matches while SGL remains open. Waits for collected scoreboards. Enabled by default; your choice is saved."/>
-                        <CheckBox x:Name="HostingShuffleTeams" Content="Shuffle teams between matches" Click="HostingShuffleTeamsChanged" Margin="0,4,0,4" ToolTip="Randomize active human players into evenly sized teams before starts requested in SGL. Spectators stay spectating; free-for-all is skipped. Enabled by default; your choice is saved."/>
-                        <TextBlock x:Name="HostingRotationStatus" Text="Next match applies the SpinGate selection to your game." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,4,0,8"/>
-                        <TextBlock x:Name="HostingSpinStatus" Text="Choose Spin to get started." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,8,0,18"/>
-                        <Expander Header="Configure rotation" Foreground="#B9B7D6" IsExpanded="False">
-                            <StackPanel Margin="0,12,0,0">
-                                <TextBlock Text="Presets" FontSize="18"/>
-                                <TextBox x:Name="HostingPresetName" MaxLength="120" Margin="0,6,0,6" ToolTip="Name for a copy of the selected preset"/>
-                                <WrapPanel><Button Content="Copy selected preset" Click="CopyHostingPreset"/><Button Content="Delete selected preset" Click="DeleteHostingPreset"/><Button Content="Restore built-in preset" Click="RestoreHostingPreset"/></WrapPanel>
-                                <TextBlock Text="Gamemodes · one per line" FontSize="18" Margin="0,16,0,6"/>
-                                <TextBox x:Name="HostingModesInput" AcceptsReturn="True" Height="150" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" ToolTip="SWAT and Shotty Snipers Team each count once, then choose Aeros, Meridian or Sabrask equally. Use an exact faction variant name to keep it fixed."/>
-                                <WrapPanel Margin="0,8,0,0"><Button Content="Save gamemodes" Click="SaveHostingModes"/><Button Content="Add installed gamemodes" Click="AddInstalledHostingModes"/></WrapPanel>
-                                <TextBlock Text="Map lists" FontSize="18" Margin="0,16,0,6"/>
-                                <ComboBox x:Name="HostingMapLists" SelectionChanged="HostingMapListSelected"/>
-                                <TextBlock Text="Map list name" Margin="0,8,0,5"/><TextBox x:Name="HostingMapListName" MaxLength="120"/>
-                                <TextBlock Text="Maps · one per line" Margin="0,8,0,5"/><TextBox x:Name="HostingMapsInput" AcceptsReturn="True" Height="150" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
-                                <WrapPanel Margin="0,8,0,0"><Button Content="Save map list" Click="SaveHostingMapList"/><Button Content="New map list" Click="NewHostingMapList"/><Button Content="Delete map list" Click="DeleteHostingMapList"/><Button Content="Use installed maps" Click="UseInstalledHostingMaps"/></WrapPanel>
-                                <TextBlock Text="Link gamemodes to map lists" FontSize="18" Margin="0,16,0,6"/>
-                                <ComboBox x:Name="HostingAssignedMode" SelectionChanged="HostingAssignedModeChanged" Margin="0,0,0,6"/>
-                                <ListBox x:Name="HostingAssignedLists" SelectionMode="Multiple" MaxHeight="180"/>
-                                <Button Content="Save selected map-list links" Click="SaveHostingLinks" HorizontalAlignment="Left" Margin="0,8,0,0"/>
-                            </StackPanel>
-                        </Expander>
+                            </TabItem>
+                            <TabItem Header="Collection status">
+                                <Border BorderBrush="#393653" BorderThickness="1" Background="#171A32" CornerRadius="8" Padding="14" Margin="0,8,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Current match"/>
+                                        <TextBlock x:Name="StatisticsStatus" Text="Collection is not running." FontWeight="SemiBold" Foreground="#F3BE4F" TextWrapping="Wrap" Margin="0,3,0,14"/>
+                                        <TextBlock Text="Last match"/>
+                                        <TextBlock x:Name="StatisticsLastMatch" Text="No local matches yet." Foreground="White" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                        <TextBlock x:Name="StatisticsLastMatchDetail" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </TabItem>
+                            <TabItem Header="Presets">
+                                <StackPanel x:Name="HostingAdvanced">
+                                    <TextBlock Text="Copy current preset as" Foreground="#B9B7D6"/>
+                                    <TextBox x:Name="HostingPresetName" MaxLength="120" Margin="0,6,0,6" ToolTip="Name for a copy of the selected preset"/>
+                                    <WrapPanel><Button Content="Copy selected preset" Click="CopyHostingPreset"/><Button Content="Delete selected preset" Click="DeleteHostingPreset"/><Button Content="Restore built-in preset" Click="RestoreHostingPreset"/></WrapPanel>
+                                    <Expander Header="Advanced · edit names and map lists as text" Foreground="#B9B7D6" Margin="0,16,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Gamemodes · one per line" FontSize="18" Margin="0,16,0,6"/>
+                                            <TextBox x:Name="HostingModesInput" AcceptsReturn="True" Height="150" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" ToolTip="SWAT and Shotty Snipers Team each count once, then choose Aeros, Meridian or Sabrask equally. Use an exact faction variant name to keep it fixed."/>
+                                            <WrapPanel Margin="0,8,0,0"><Button Content="Save gamemodes" Click="SaveHostingModes"/><Button Content="Add installed gamemodes" Click="AddInstalledHostingModes"/></WrapPanel>
+                                            <TextBlock Text="Map lists" FontSize="18" Margin="0,16,0,6"/>
+                                            <ComboBox x:Name="HostingMapLists" SelectionChanged="HostingMapListSelected"/>
+                                            <TextBlock Text="Map list name" Margin="0,8,0,5"/><TextBox x:Name="HostingMapListName" MaxLength="120"/>
+                                            <TextBlock Text="Maps · one per line" Margin="0,8,0,5"/><TextBox x:Name="HostingMapsInput" AcceptsReturn="True" Height="150" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+                                            <WrapPanel Margin="0,8,0,0"><Button Content="Save map list" Click="SaveHostingMapList"/><Button Content="New map list" Click="NewHostingMapList"/><Button Content="Delete map list" Click="DeleteHostingMapList"/><Button Content="Use installed maps" Click="UseInstalledHostingMaps"/></WrapPanel>
+                                            <TextBlock Text="Link gamemodes to map lists" FontSize="18" Margin="0,16,0,6"/>
+                                            <ComboBox x:Name="HostingAssignedMode" SelectionChanged="HostingAssignedModeChanged" Margin="0,0,0,6"/>
+                                            <ListBox x:Name="HostingAssignedLists" SelectionMode="Multiple" MaxHeight="180"/>
+                                            <Button Content="Save selected map-list links" Click="SaveHostingLinks" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </TabItem>
+                        </TabControl>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

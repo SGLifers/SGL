@@ -34,13 +34,12 @@ public partial class MainWindow
         if(!HostCreateLobbyButton.IsEnabled || hostingCreation!=null || hostingCreationCompleting)return;
         try
         {
-            var choice=hostingSpinner.Spin(CurrentHostingRotation,snapshot?.Modes.Select(m=>m.Name)??[]);
+            var choice = hostingResult ?? DrawMatchup();
             var map=CurrentHostingRotation.MapSelection(choice.Map,snapshot?.Maps??[]);
             string mode=choice.ModeSelector(snapshot?.Modes.Select(m=>m.Name)??[]);
             ResetStatisticsChoice();
             hostingStartCreatedMatch=HostingStartAfterCreate.IsChecked==true;hostingCreationActor=hostingActor;
-            hostingResult=choice;HostingSpinMode.Text=choice.SelectionName;HostingSpinMap.Text=choice.Map;
-            CopyHostingModeButton.IsEnabled=CopyHostingMapButton.IsEnabled=true;
+            DisplayDraw(choice);
             var creation=new HostingLobbyCreation(hostControlState,choice,hostControlClock());hostingCreation=creation;
             HostControlStatus.Text=creation.Message;SetHostingCreationStatus(creation.Message);RefreshHostControlButtons();RefreshHostingLobbyButtons();
             var result=await RunHostControl("create",mode,map.Name,map.FileId);
@@ -59,6 +58,7 @@ public partial class MainWindow
             if(!creation.Created)hostingCreation=null;
             else
             {
+                DisplayDraw(null);
                 hostingCreationCompleting=true;
                 hostingCreationCompletion=CompleteHostingLobbyCreation(creation,hostControlState,hostingCreationActor,hostingStartCreatedMatch);
             }
