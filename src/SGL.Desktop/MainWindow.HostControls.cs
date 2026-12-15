@@ -202,7 +202,7 @@ public partial class MainWindow
             {
                 try {await ShuffleHostingTeams(game,state,cancel.Token);}
                 catch(OperationCanceledException)when(!cancel.IsCancellationRequested)
-                {throw new InvalidOperationException("Team shuffle timed out. No match was started; check the roster before trying again. No moves were retried.");}
+                {throw new InvalidOperationException("Team shuffle timed out. No match was started; check the roster before trying again. The shuffle was not retried.");}
                 if(statisticsClosed || HostContextKey(hostControlState)!=HostContextKey(state))return null;
             }
             if(action is "end" or "restart")

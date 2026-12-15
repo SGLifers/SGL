@@ -6,7 +6,6 @@ namespace SGL.Desktop;
 public partial class MainWindow
 {
     Func<StatisticsGameSession,CancellationToken,Task<HostingGameDetails>>? hostShuffleRead=null;
-    Func<int,int>? hostShuffleDraw=null;
     void HostingShuffleTeamsChanged(object sender,RoutedEventArgs e)
     {
         if(!hostingReady)return;
@@ -16,20 +15,20 @@ public partial class MainWindow
     async Task ShuffleHostingTeams(StatisticsGameSession game,HostControlState state,CancellationToken cancel)
     {
         if(HostingShuffleTeams.IsChecked!=true)return;
-        var shuffle=new HostingTeamShuffle(state,hostShuffleDraw);
-        if(shuffle.Skipped || shuffle.Moves.Length==0)return;
+        var shuffle=new HostingTeamShuffle(state);
+        if(shuffle.Skipped)return;
         HostControlStatus.Text="Shuffling teams before the next match…";
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancel);deadline.CancelAfter(TimeSpan.FromSeconds(25));
         var send=hostControlTransport??hostControlClient.Execute;
-        foreach(var move in shuffle.Moves)
-        {
-            deadline.Token.ThrowIfCancellationRequested();
-            if(statisticsClosed)throw new OperationCanceledException();
-            shuffle.Validate(hostControlState);
-            var result=await send(game,hostControlState,"team",move.PlayerId,move.TeamId.ToString(System.Globalization.CultureInfo.InvariantCulture),"SGL-SHUFFLE",deadline.Token);
-            if(result.Status is not ("requested" or "verified"))
-                throw new InvalidOperationException("Team shuffle was not confirmed. No match was started; no move was retried. "+result.Message);
-        }
+        deadline.Token.ThrowIfCancellationRequested();
+        shuffle.Validate(hostControlState);
+        var result=await send(game,hostControlState,"shuffle","","","",deadline.Token);
+        if(result.Status is not ("requested" or "verified"))
+            throw new InvalidOperationException("Team shuffle was not confirmed. No match was started; no shuffle was retried. "+result.Message);
+        // The native call is asynchronous. An already balanced pre-shuffle
+        // roster must not immediately satisfy the verification barrier.
+        await Task.Delay(1500,deadline.Token);
+        HostControlState? settled=null;
         // This bounded verification happens only in the lobby. Do not depend on
         // the timer: rotation may itself be awaited by the current Hosting read.
         while(true)
@@ -43,7 +42,13 @@ public partial class MainWindow
             shuffle.Validate(fresh);
             ApplyHostingGameDetails(details);
             shuffle.Validate(hostControlState);
-            if(shuffle.Verified(hostControlState))return;
+            if(shuffle.Verified(hostControlState))
+            {
+                if(settled!=null && settled.Players.OrderBy(p=>p.Id,StringComparer.Ordinal).Select(p=>(p.Id,p.TeamId))
+                    .SequenceEqual(hostControlState.Players.OrderBy(p=>p.Id,StringComparer.Ordinal).Select(p=>(p.Id,p.TeamId))))return;
+                settled=hostControlState;
+            }
+            else settled=null;
             await Task.Delay(200,deadline.Token);
         }
     }

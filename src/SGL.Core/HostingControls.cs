@@ -39,7 +39,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public bool TeamShuffleSupported {get;init;}
     public bool Postgame => Experience.Contains("postgame",StringComparison.OrdinalIgnoreCase) || Experience.Contains("postmatch",StringComparison.OrdinalIgnoreCase);
     public const string Profile="sgl-host-controls-v1";
-    public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","spectate","visibility","select","return","create"];
+    public static readonly string[] KnownActions=["start","restart","end","kick","bots","team","spectate","visibility","select","return","create","shuffle"];
     public static HostControlState Unavailable(string message="Waiting for your hosted game lobby.")=>new("unavailable","","","",0,null,[],[],[],message);
     public bool Allows(string action)=>Actions.Contains(action,StringComparer.Ordinal);
     public static string Text(string value,int limit,bool empty=false)
@@ -102,7 +102,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 selection=new(id,status,Text((string?)selected["message"]??"",256,true));
             }
             return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true))
-                {TeamShuffleSupported=(int?)v["teamShuffleProtocol"]==1,IsFreeForAll=(bool?)v["isFreeForAll"],ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,FinalKills=kills,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotFillSupported=(int?)v["botFillProtocol"]==1,BotTeamBalanceSupported=(int?)v["botTeamBalanceProtocol"]==1,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,CreationSupported=(int?)v["creationProtocol"]==2,RotationSupported=(int?)v["rotationProtocol"]==1};
+                {TeamShuffleSupported=(int?)v["teamShuffleProtocol"]==2,IsFreeForAll=(bool?)v["isFreeForAll"],ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,FinalKills=kills,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotFillSupported=(int?)v["botFillProtocol"]==1,BotTeamBalanceSupported=(int?)v["botTeamBalanceProtocol"]==1,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,CreationSupported=(int?)v["creationProtocol"]==2,RotationSupported=(int?)v["rotationProtocol"]==1};
         }
         catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or OverflowException or NullReferenceException or ArgumentException)
         {return Unavailable("Host controls are not ready. Refresh after the game lobby loads.");}
@@ -113,6 +113,8 @@ public sealed record HostControlState(string Phase,string Instance,string State,
         Text(target,action is "select" or "create"?120:512,true);Text(reason,action is "select" or "create"?180:120,true);Text(value,action is "select" or "create"?120:action is "kick" or "spectate"?80:16,true);
         if(reason=="SGL-SHUFFLE" && (action!="team" || Phase!="lobby" || !TeamShuffleSupported || IsFreeForAll!=false || Players.SingleOrDefault(p=>p.Id==target) is not {IsBot:false,IsSpectator:false}))
             throw new InvalidDataException("This player is no longer eligible for a lobby team shuffle.");
+        if(action=="shuffle" && (Phase!="lobby" || !TeamShuffleSupported || IsFreeForAll!=false || target.Length>0 || value.Length>0 || reason.Length>0))
+            throw new InvalidDataException("Native team shuffling requires a supported team lobby.");
         if(action is "kick" or "team" or "spectate")
         {
             var player=Players.SingleOrDefault(p=>p.Id==target)??throw new InvalidDataException("Refresh the player roster before trying again.");

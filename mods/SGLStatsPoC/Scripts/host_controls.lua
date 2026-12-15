@@ -147,7 +147,7 @@ team=function(c,p,row,teamId,teamObject,teamRow,preserveLife)
  if S.kind(c)=='lobby'then
   need(teamObject,'The selected lobby team is no longer available.')
   need(S.live(p.lobbyPlayer),'The player has left the lobby.')
-  need(S.call(vm,'AddOrMovePlayerToTeamAsync',p.lobbyPlayer,teamObject),'The game rejected this team move.')
+  need(accepted(vm,'AddOrMovePlayerToTeamAsync',p.lobbyPlayer,{TeamID=teamId}),'The game rejected this team move.')
  else
   if teamRow.isSpectator then return dofile(dir..'host_spectators.lua').move(c,p,row,true)end
   local ps=p.state;need(S.live(ps) and S.live(p.controller),'The player is no longer available.')
@@ -245,6 +245,13 @@ local function execute(c,state,action,target,value,reason,id)
   need(ok and accepted~=false,'The game did not accept returning to the custom lobby.')
   return requested('Return to lobby requested.')
  elseif action=='select'then return dofile(dir..'host_selection.lua').begin(c,id,target,value,reason)
+ elseif action=='shuffle'then
+  need(S.kind(c)=='lobby'and S.layout(c).isFreeForAll==false,'Team shuffling requires a team-based custom lobby.')
+  need(target==''and value==''and reason=='','Unexpected shuffle fields.')
+  local vm=S.config(c)
+  need(S.has(vm,'RandomizeTeamsAsync'),'Native team shuffling is unavailable.')
+  need(accepted(vm,'RandomizeTeamsAsync'),'The game rejected shuffling teams.')
+  return requested('Native team shuffle requested. Checking the roster.')
  elseif action=='bots'then
   need(reason==''or reason=='balance:on'or reason=='balance:off'or reason=='fill:balance:on'or reason=='fill:balance:off','Invalid bot auto-balance setting.')
   local fill=reason:sub(1,5)=='fill:'
@@ -262,7 +269,7 @@ local function execute(c,state,action,target,value,reason,id)
     need(value=='','Unexpected lobby connection identity.')
     local vm=S.config(c);local spec=S.get(vm,'Spectators')
     need(S.live(spec)and S.has(vm,'AddOrMovePlayerToTeamAsync'),'The native Spectators group is unavailable.')
-    local ok,accepted=S.call(vm,'AddOrMovePlayerToTeamAsync',objects[target].lobbyPlayer,spec)
+    local ok,accepted=S.call(vm,'AddOrMovePlayerToTeamAsync',objects[target].lobbyPlayer,{TeamID=S.team(spec)})
     need(ok and accepted~=false,'The game rejected moving the player to Spectators.')
     return requested('Move requested: '..row.name..' to Spectators. Checking the roster.')
    end

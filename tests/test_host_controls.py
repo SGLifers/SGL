@@ -44,7 +44,9 @@ class HostControlTests(unittest.TestCase):
           hostLP=object('LobbyPlayer /Fixture.Host',{PlayerVM=object('PlayerVM /Fixture.Host',{UserName='Host'})})
           alpha.Players=array({remoteLP});bravo.Players=array({hostLP})
           lobbyVM=object('Lobby /Fixture.Lobby',{Teams=array({alpha,bravo}),Spectators=spectator,LocalLobbyPlayer=hostLP,LobbyLeader=hostLP,LobbyConfig=cfg,
-            KickPlayer=function(self,p)lastKick=p;record('lobbyKick')end,AddOrMovePlayerToTeamAsync=function(self,p,t)lastMove=p;lastTeam=t;record('lobbyTeam')end})
+            KickPlayer=function(self,p)lastKick=p;record('lobbyKick')end,
+            RandomizeTeamsAsync=function(self,...)assert(select('#',...)==0,'Native shuffle takes no parameters');record('shuffle')end,
+            AddOrMovePlayerToTeamAsync=function(self,p,t)assert(type(t)=='table'and type(t.TeamID)=='number'and t.GetAddress==nil,'Expected GF1047TeamId struct');lastMove=p;lastTeam=t;record('lobbyTeam')end})
           botList={object('Bot /Fixture.Bot1')}
           spawning=object('Spawner /Fixture.Spawner',{SpawnedBotList=array(botList),bEnableAI=true,
             IsA=function(self,path)return path=='/Script/AIFramework1047.AIF1047BotSpawningComponent'end,
@@ -426,11 +428,28 @@ class HostControlTests(unittest.TestCase):
 
     def test_team_shuffle_capability_and_one_move_without_replay(self):
         self.team_shuffle_lobby()
-        self.assertEqual(self.snapshot()['teamShuffleProtocol'],1)
+        self.assertEqual(self.snapshot()['teamShuffleProtocol'],2)
         body=self.body('team','LobbyPlayer /Fixture.Remote','1','SGL-SHUFFLE')
         self.assertEqual(self.run_action('team',body=body)['status'],'requested')
         self.assertEqual(self.run_action('team',body=body)['status'],'requested')
         self.assertEqual(self.lua.globals().calls.lobbyTeam,1)
+        self.assertEqual(self.lua.globals().lastTeam.TeamID,1)
+
+    def test_native_team_shuffle_uses_one_parameterless_call_and_no_moves(self):
+        self.team_shuffle_lobby()
+        body=self.body('shuffle')
+        self.assertEqual(self.run_action('shuffle',body=body)['status'],'requested')
+        self.assertEqual(self.run_action('shuffle',body=body)['status'],'requested')
+        self.assertEqual(self.lua.globals().calls.shuffle,1)
+        self.assertIsNone(self.lua.globals().calls.lobbyTeam)
+
+    def test_native_team_shuffle_rejects_ffa_active_match_and_payloads(self):
+        self.assertEqual(self.run_action('shuffle')['status'],'rejected')
+        self.team_shuffle_lobby()
+        self.assertEqual(self.run_action('shuffle',value='1',nonce='b'*32)['status'],'rejected')
+        self.lua.execute('config.GameConfig.GameModeInfo.GameOptions.bIsFreeForAll=true')
+        self.assertEqual(self.run_action('shuffle',nonce='c'*32)['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.shuffle)
 
     def test_team_shuffle_never_returns_a_new_spectator_to_play(self):
         self.team_shuffle_lobby()

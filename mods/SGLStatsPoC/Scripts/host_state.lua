@@ -283,7 +283,7 @@ function M.read(c,options)
  end
  local vm,cfg=M.config(c);local policy=M.get(cfg,'JoinPolicy');if type(policy)=='number'and policy>=1 and policy<=3 then result.visibility=policy end
  if kind=='lobby'then
-  if type(layout.isFreeForAll)=='boolean'and M.has(vm,'AddOrMovePlayerToTeamAsync')then result.teamShuffleProtocol=1 end
+  if type(layout.isFreeForAll)=='boolean'and M.has(vm,'RandomizeTeamsAsync')then result.teamShuffleProtocol=2;if layout.isFreeForAll==false then result.actions[#result.actions+1]='shuffle'end end
   local widgets=M.widgets(c)
   if M.live(widgets.play) and M.has(widgets.play,'RequestStartGame')then result.actions[#result.actions+1]='start' end
   if M.live(widgets.play) and M.has(widgets.play,'OpenLobbySetupScene')then result.actions[#result.actions+1]='visibility'end
