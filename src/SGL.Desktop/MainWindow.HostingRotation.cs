@@ -60,8 +60,8 @@ public partial class MainWindow
         // Automatic mode always draws another matchup; manual Next uses the displayed spin.
         if(automatic || hostingResult==null)
         {
-            hostingResult=hostingSpinner.Spin(CurrentHostingRotation);
-            HostingSpinMode.Text=hostingResult.Gamemode;HostingSpinMap.Text=hostingResult.Map;
+            hostingResult=hostingSpinner.Spin(CurrentHostingRotation,snapshot?.Modes.Select(m=>m.Name)??[]);
+            HostingSpinMode.Text=hostingResult.SelectionName;HostingSpinMap.Text=hostingResult.Map;
             CopyHostingModeButton.IsEnabled=CopyHostingMapButton.IsEnabled=true;
         }
         var result=hostingResult!;
@@ -69,7 +69,7 @@ public partial class MainWindow
         if(maps.Length>1)throw new InvalidOperationException("More than one installed map has this name. Rename the map or choose an unambiguous rotation entry.");
         rotationSkipCurrentStats=hostControlState.Phase=="lobby" && !automatic || hostControlState.Phase=="match" && !hostControlState.Postgame && !automatic;
         rotationCaptureAfter=automatic?rotationObservedAt:rotationCurrentMatch==HostContextKey(hostControlState)?rotationCurrentSince:hostControlClock();
-        hostingRotationRun=new(hostControlState,result,maps.SingleOrDefault()?.Id??"",hostControlClock(),HostingRotation.NativeModeSelector(result.Gamemode,snapshot?.Modes.Select(m=>m.Name)??[]));
+        hostingRotationRun=new(hostControlState,result,maps.SingleOrDefault()?.Id??"",hostControlClock(),result.ModeSelector(snapshot?.Modes.Select(m=>m.Name)??[]));
         rotationObservedMatch="";rotationPostgameSeen=false;
         RefreshHostControlButtons();
     }

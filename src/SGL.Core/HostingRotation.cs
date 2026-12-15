@@ -60,9 +60,22 @@ public sealed class HostingRotation
         string name=CopyModeName(mode);
         return BaseModes.All.SingleOrDefault(b=>b.Name.Equals(name,StringComparison.OrdinalIgnoreCase))?.Variant??mode;
     }
+    public static IReadOnlyList<BaseMode> FactionModes(string mode)
+    {
+        string[] ids=mode.Equals("SWAT",StringComparison.OrdinalIgnoreCase) || mode.Equals("Team SWAT",StringComparison.OrdinalIgnoreCase)
+            ? ["swat","team-swat-meridian","team-swat-sabrask"]
+            : mode.Equals("Shotty Snipers Team",StringComparison.OrdinalIgnoreCase) || mode.Equals("Team Shotty Snipers",StringComparison.OrdinalIgnoreCase)
+                ? ["team-shotty-snipers-aeros","team-shotty-snipers-meridian","team-shotty-snipers-sabrask"] : [];
+        return Array.AsReadOnly(ids.Select(BaseModes.Find).ToArray());
+    }
 }
 
-public sealed record HostingSpin(string Gamemode, string Map);
+public sealed record HostingSpin(string Gamemode, string Map)
+{
+    public BaseMode? Submode {get;init;}
+    public string SelectionName=>Submode?.Name??Gamemode;
+    public string ModeSelector(IEnumerable<string> installedNames)=>Submode?.Variant??HostingRotation.NativeModeSelector(Gamemode,installedNames);
+}
 public sealed class HostingSpinner(Func<int, int>? choose = null)
 {
     readonly Queue<string> recentModes = [];
@@ -74,7 +87,7 @@ public sealed class HostingSpinner(Func<int, int>? choose = null)
         return index >= 0 && index < count ? index : throw new InvalidOperationException("Invalid random selection.");
     }
     public void Reset() { recentModes.Clear(); mapTurns.Clear(); turn = 0; }
-    public HostingSpin Spin(HostingRotation rotation)
+    public HostingSpin Spin(HostingRotation rotation,IEnumerable<string>? installedNames=null)
     {
         rotation.Validate();
         string[] modes = rotation.Gamemodes.Where(m => rotation.MapsFor(m).Length > 0).ToArray();
@@ -95,6 +108,9 @@ public sealed class HostingSpinner(Func<int, int>? choose = null)
             eligibleMaps = maps.Where(m => mapTurns.GetValueOrDefault(m, int.MinValue) == oldest).ToArray();
         }
         string map = eligibleMaps[Pick(eligibleMaps.Length)]; mapTurns[map] = turn;
-        return new(mode, map);
+        // Draw the family once, then a faction. History and map assignments
+        // continue to use the parent, so three children do not add weight.
+        IReadOnlyList<BaseMode> submodes=(installedNames??[]).Contains(mode,StringComparer.OrdinalIgnoreCase)?[]:HostingRotation.FactionModes(mode);
+        return new(mode,map){Submode=submodes.Count>0?submodes[Pick(submodes.Count)]:null};
     }
 }

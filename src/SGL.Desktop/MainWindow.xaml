@@ -135,7 +135,7 @@
                                 <TextBox x:Name="HostingPresetName" MaxLength="120" Margin="0,6,0,6" ToolTip="Name for a copy of the selected preset"/>
                                 <WrapPanel><Button Content="Copy selected preset" Click="CopyHostingPreset"/><Button Content="Delete selected preset" Click="DeleteHostingPreset"/><Button Content="Restore built-in preset" Click="RestoreHostingPreset"/></WrapPanel>
                                 <TextBlock Text="Gamemodes · one per line" FontSize="18" Margin="0,16,0,6"/>
-                                <TextBox x:Name="HostingModesInput" AcceptsReturn="True" Height="150" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+                                <TextBox x:Name="HostingModesInput" AcceptsReturn="True" Height="150" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" ToolTip="SWAT and Shotty Snipers Team each count once, then choose Aeros, Meridian or Sabrask equally. Use an exact faction variant name to keep it fixed."/>
                                 <WrapPanel Margin="0,8,0,0"><Button Content="Save gamemodes" Click="SaveHostingModes"/><Button Content="Add installed gamemodes" Click="AddInstalledHostingModes"/></WrapPanel>
                                 <TextBlock Text="Map lists" FontSize="18" Margin="0,16,0,6"/>
                                 <ComboBox x:Name="HostingMapLists" SelectionChanged="HostingMapListSelected"/>

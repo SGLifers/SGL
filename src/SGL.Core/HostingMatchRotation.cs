@@ -19,7 +19,7 @@ public sealed class HostingMatchRotation
         if(!state.RotationSupported || state.Phase is not ("match" or "lobby") || state.Code.Length==0 || state.RuntimeSession.Length==0)
             throw new InvalidOperationException("Wait for your hosted lobby and the updated collector.");
         HostingRotation.Name(choice.Gamemode);HostingRotation.Name(choice.Map);
-        Choice=choice;MapFileId=mapFileId;ModeSelector=HostingRotation.Name(modeSelector??choice.Gamemode);Began=now;instance=state.Instance;runtime=state.RuntimeSession;code=state.Code;
+        Choice=choice;MapFileId=mapFileId;ModeSelector=HostingRotation.Name(modeSelector??choice.ModeSelector([]));Began=now;instance=state.Instance;runtime=state.RuntimeSession;code=state.Code;
         Stage=state.Phase=="lobby"?"lobby":state.Postgame?"postgame":"ending";
     }
     public void Stop(string message="Rotation stopped."){Stage="stopped";Message=message;awaiting=false;}
@@ -33,7 +33,7 @@ public sealed class HostingMatchRotation
         // Selection and start already required an observed lobby. A fresh live
         // match may legitimately reuse the previous world's full object names.
         if(Stage=="launching" && state.Phase=="match" && !state.Postgame)
-        {Stage="done";Message="Next match started: "+Choice.Gamemode+" · "+Choice.Map;return null;}
+        {Stage="done";Message="Next match started: "+Choice.SelectionName+" · "+Choice.Map;return null;}
         if(Stage=="ending")return Send("end","Ending the current match…");
         if(Stage is "postgame" or "returning")
         {
@@ -51,7 +51,7 @@ public sealed class HostingMatchRotation
             if(state.Phase!="lobby"){Stop("The lobby changed before selection. Rotation stopped.");return null;}
             lobbyAt??=now;
             if(!captureReady || now-lobbyAt<TimeSpan.FromSeconds(1)){Message="Waiting for the lobby and scoreboard…";return null;}
-            return Send("select","Applying "+Choice.Gamemode+" · "+Choice.Map+"…");
+            return Send("select","Applying "+Choice.SelectionName+" · "+Choice.Map+"…");
         }
         if(Stage=="applying")
         {

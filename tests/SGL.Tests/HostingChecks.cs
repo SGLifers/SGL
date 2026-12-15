@@ -23,6 +23,26 @@ static class HostingChecks
         Reject(invalid.Validate, "Dangling rotation assignment accepted");
         check(HostingRotation.CopyModeName("Team Deathmatch") == "Team Deathmatch (1 Round)" && HostingRotation.CopyModeName("Takedown") == "Takedown (OG)", "Game menu copy names changed");
         var spinner = new HostingSpinner(n => 0);
+        int factionTurn=0;
+        var factionSpinner=new HostingSpinner(n=>n==3?factionTurn++%3:0);
+        foreach(string family in new[]{"SWAT","Swat","Team SWAT","Shotty Snipers Team","Team Shotty Snipers"})
+        {
+            var grouped=new HostingRotation{Gamemodes=[family,"Custom A"],MapLists=new(){["Maps"]=["Map A"]},Assignments=new(){[family]=["Maps"],["Custom A"]=["Maps"]}};
+            factionSpinner.Reset();factionTurn=0;var picks=new List<HostingSpin>();
+            for(int i=0;i<18;i++)picks.Add(factionSpinner.Spin(grouped));
+            check(picks.Count(p=>p.Gamemode==family)==9 && picks.Count(p=>p.Gamemode=="Custom A")==9,"Faction children increased parent selection weight");
+            var variants=HostingRotation.FactionModes(family);
+            check(variants.Count==3,"Faction group must have exactly three native variants");
+            foreach(var variant in variants)
+            {
+                var chosen=picks.Where(p=>p.Submode==variant).ToArray();
+                check(chosen.Length==3,"Faction draw does not give each child one of three equal slots");
+                check(chosen.All(p=>p.SelectionName==variant.Name && p.ModeSelector([])==variant.Variant),"Selected faction was lost before native selection");
+            }
+            var custom=factionSpinner.Spin(new HostingRotation{Gamemodes=[family],MapLists=grouped.MapLists,Assignments=new(){[family]=["Maps"]}},[family]);
+            check(custom.Submode==null && custom.ModeSelector([family])==family,"Faction grouping replaced explicitly installed custom rules");
+        }
+        check(HostingRotation.FactionModes("Team SWAT (Aeros)").Count==0 && HostingRotation.FactionModes("Team Shotty Snipers (Powers)").Count==0,"Explicit faction choices were randomized");
         var recent = new Queue<string>(); var lastMaps = new Dictionary<string, int>();
         var original = presets["Original"];
         for (int turn = 1; turn <= 200; turn++)

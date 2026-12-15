@@ -26,6 +26,6 @@ public sealed class HostingLobbyCreation(HostControlState origin,HostingSpin cho
         Message=selection.Message;
         if(selection.Status=="rejected"){Finished=true;return;}
         if(selection.Status=="verified" && state.Phase=="lobby" && state.Code.Length==6 && lobbyName==DefaultName)
-        {Created=Finished=true;Message="SplitgateLifers created · "+Choice.Gamemode+" · "+Choice.Map+". Choose Open Lobby to announce it.";}
+        {Created=Finished=true;Message="SplitgateLifers created · "+Choice.SelectionName+" · "+Choice.Map+". Choose Open Lobby to announce it.";}
     }
 }

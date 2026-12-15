@@ -37,10 +37,10 @@ static class HostingDesktopChecks
         var game=new StatisticsGameSession(123,time,"fixture",StatisticsScoreboard.VerifiedGameBuild);
         HostControlState State(string phase,string match="first",bool ended=false)=>new(phase,"fixture-instance",phase=="match"?match:"","ABC123",1,0,[],[],["select","start","end","return"],"")
             {RuntimeSession="fixture-runtime",RotationSupported=true,Experience=ended?"Experience.Name.PostGame":"Experience.Name.Primary"};
-        var sent=new List<string>();string selection=new('a',32);
+        var sent=new List<string>();var selectors=new List<string>();string selection=new('a',32);
         Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>time));Set(w,"hostControlGame",game);
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
-            ((g,s,a,t,v,r,c)=>{sent.Add(a);return Task.FromResult(new HostControlResult("requested","Requested"){RequestId=selection});}));
+            ((g,s,a,t,v,r,c)=>{sent.Add(a);if(a=="select")selectors.Add(t);return Task.FromResult(new HostControlResult("requested","Requested"){RequestId=selection});}));
         Control<CheckBox>(w,"HostingCollectStats").IsChecked=false;
         Call(w,"ApplyHostControls",State("lobby"));
         Set(w,"hostingResult",new HostingSpin("Custom A","Map A"));Call(w,"BeginHostingRotation",false);
@@ -56,6 +56,17 @@ static class HostingDesktopChecks
         await (Task)Call(w,"TickHostingRotation")!;Check(sent.SequenceEqual(new[]{"select","start"}),"Verified lobby selection did not start exactly once");
         Call(w,"ApplyHostControls",State("match","next"));await (Task)Call(w,"TickHostingRotation")!;
         Check(typeof(MainWindow).GetField("hostingRotationRun",Flags)!.GetValue(w)==null,"Launched rotation stayed active");
+        // A displayed faction is frozen for the transition, not rerolled or
+        // resolved back to the family's default Aeros alias.
+        Control<CheckBox>(w,"HostingAutoRotate").IsChecked=false;
+        Call(w,"ApplyHostControls",State("lobby"));
+        var faction=BaseModes.Find("team-swat-meridian");
+        Set(w,"hostingResult",new HostingSpin("SWAT","Map A"){Submode=faction});
+        Call(w,"BeginHostingRotation",false);await (Task)Call(w,"TickHostingRotation")!;
+        time=time.AddSeconds(2);await (Task)Call(w,"TickHostingRotation")!;
+        Check(selectors.Last()==faction.Variant,"Manual next lost the selected faction's exact native variant");
+        Check(Get<HostingMatchRotation>(w,"hostingRotationRun").Choice.SelectionName==faction.Name,"Faction display name was lost during rotation");
+        Call(w,"HostingCancelRotation",w,new RoutedEventArgs());
         // Observe a live match, then naturally completed postgame; require its local scoreboard.
         sent.Clear();Control<CheckBox>(w,"HostingAutoRotate").IsChecked=true;
         Call(w,"ApplyHostControls",State("match","automatic"));await (Task)Call(w,"TickHostingRotation")!;

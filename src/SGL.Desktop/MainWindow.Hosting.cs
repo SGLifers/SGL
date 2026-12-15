@@ -205,7 +205,7 @@ public partial class MainWindow
         HostingAssignedMode.ItemsSource = rotation.Gamemodes; HostingAssignedMode.SelectedIndex = 0;
         HostingAssignedLists.ItemsSource = rotation.MapLists.Keys.ToArray();
         renderingHosting = false; LoadHostingMapList(); LoadHostingLinks();
-        HostingSpinMode.Text = hostingResult?.Gamemode ?? "Ready to spin"; HostingSpinMap.Text = hostingResult?.Map ?? "—";
+        HostingSpinMode.Text = hostingResult?.SelectionName ?? "Ready to spin"; HostingSpinMap.Text = hostingResult?.Map ?? "—";
         CopyHostingModeButton.IsEnabled = CopyHostingMapButton.IsEnabled = hostingResult != null;
     }
     void SaveHostingRotation(string message)
@@ -236,13 +236,13 @@ public partial class MainWindow
     Task SpinHosting()
     {
         if (hostingLobbyBusy || hostingRotationRun!=null) return Task.CompletedTask;
-        try { hostingResult = hostingSpinner.Spin(CurrentHostingRotation); HostingSpinMode.Text = hostingResult.Gamemode; HostingSpinMap.Text = hostingResult.Map; CopyHostingModeButton.IsEnabled = CopyHostingMapButton.IsEnabled = true; HostingSpinStatus.Text = "Using " + string.Join(" + ", CurrentHostingRotation.Assignments[hostingResult.Gamemode]) + ". Spin again for another matchup.";
+        try { hostingResult = hostingSpinner.Spin(CurrentHostingRotation,snapshot?.Modes.Select(m=>m.Name)??[]); HostingSpinMode.Text = hostingResult.SelectionName; HostingSpinMap.Text = hostingResult.Map; CopyHostingModeButton.IsEnabled = CopyHostingMapButton.IsEnabled = true; HostingSpinStatus.Text = "Using " + string.Join(" + ", CurrentHostingRotation.Assignments[hostingResult.Gamemode]) + ". Spin again for another matchup.";
 
         }
         catch (Exception error) { HostingSpinStatus.Text = error.Message; }
         return Task.CompletedTask;
     }
-    void CopyHostingMode(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(HostingRotation.CopyModeName(hostingResult.Gamemode)); });
+    void CopyHostingMode(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(HostingRotation.CopyModeName(hostingResult.SelectionName)); });
     void CopyHostingMap(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(hostingResult.Map); });
     void CopyHostingPreset(object sender, RoutedEventArgs e) => HostingEdit(() =>
     {
