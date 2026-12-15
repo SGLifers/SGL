@@ -11,6 +11,11 @@ static class HostingMatchRotationChecks
         var match=State("match");var post=State("match",ended:true);var lobby=State("lobby");
         check(HostingRotation.NativeModeSelector("Team Deathmatch",[])==BaseModes.Find("tdm").Variant,"Built-in spinner mode did not use an exact native variant");
         check(HostingRotation.NativeModeSelector("Swat",[])==BaseModes.Find("swat").Variant,"Legacy spinner SWAT did not resolve to its documented base");
+        check(HostingRotation.NativeModeSelector("Domination",[])==BaseModes.Find("domination-1-round").Variant,"Spinner Domination must select the exact one-round base rather than saved Domination variants");
+        check(HostingRotation.CopyModeName("Domination")=="Domination (1 Round)","Copied Domination name must identify the same base as native rotation");
+        check(HostingRotation.NativeModeSelector("Domination",["Domination"])=="Domination","An explicitly installed custom Domination must retain its rules");
+        foreach(var mode in HostingRotation.Defaults()["Original"].Gamemodes)
+            check(HostingRotation.NativeModeSelector(mode,[]).StartsWith("PortalWarsGameVariant:",StringComparison.Ordinal),"Default spinner mode fell through to saved-mode selection: "+mode);
         check(HostingRotation.NativeModeSelector("Team Deathmatch",["Team Deathmatch"])=="Team Deathmatch","Installed custom rules were replaced by a base variant");
         var run=new HostingMatchRotation(match,new("Mode","Map"),"",now);
         check(run.Next(match,now,true)=="end","Manual next did not end its active match");

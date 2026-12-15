@@ -42,7 +42,7 @@ public sealed class HostingRotation
             if (!Gamemodes.Contains(link.Key) || link.Value == null || link.Value.Any(k => !MapLists.ContainsKey(k))) throw new InvalidDataException("Rotation links reference missing modes or map lists.");
     }
     public string[] MapsFor(string mode) => Assignments.GetValueOrDefault(mode, []).SelectMany(list => MapLists.GetValueOrDefault(list, [])).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-    public static string CopyModeName(string mode) => mode switch { "Team Deathmatch" => "Team Deathmatch (1 Round)", "Takedown" => "Takedown (OG)", _ => mode };
+    public static string CopyModeName(string mode) => mode switch { "Team Deathmatch" => "Team Deathmatch (1 Round)", "Domination" => "Domination (1 Round)", "Takedown" => "Takedown (OG)", _ => mode };
     public static string NativeModeSelector(string mode,IEnumerable<string> installedNames)
     {
         if(installedNames.Contains(mode,StringComparer.OrdinalIgnoreCase))return mode;
