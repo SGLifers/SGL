@@ -22,18 +22,23 @@ Lobby name and code are also read automatically from your current custom lobby. 
 
 The preview automatically closes your existing Discord announcement after confirming that you left the lobby or lost ownership. It also handles changing lobbies or a confirmed game exit. Temporary missing memory data does not count as leaving. Keep SGL running and signed in; see [automatic announcement closure](host-controls.md#automatic-announcement-closure-preview) for confirmation and retry behavior.
 
+## Create a lobby (preview)
+
+Open **Play → Custom Games** in Splitgate, sign in to Discord in SGL, then choose **Create lobby** at the top of Hosting. SGL creates **SplitgateLifers** with a fresh map/gamemode draw from the selected rotation, confirms the native lobby, posts its Discord announcement and enables stats. The button and its options disappear while a lobby is open, including when you join someone else's lobby.
+
+Check **Start match automatically** beside Create lobby to start after the announcement is confirmed and stats collection is ready. This choice is saved between SGL sessions; it is off until selected. If creation, announcement or stats preparation fails, SGL shows the error and does not automatically start. An existing game lobby is kept if its announcement fails; use **Open Lobby** to retry the announcement after checking Discord. Creation requires collector `1.8.0-lobby-create` or newer.
+
 ## Game controls (preview)
 
 The Hosting tab includes **Game controls**, using SGL's bundled bridge. A separate SGA installation is not needed. SGL installs the bridge automatically when Splitgate is closed; restart the game after a collector update. Controls become available only for your own hosted lobby and supported game build.
 
-- **Create lobby** (preview): from Splitgate's **Play → Custom Games** menu, create **SplitgateLifers** with a fresh map/gamemode draw from the selected rotation. SGL fills and submits the native setup form and confirms the resulting configuration. It does not start the match or announce it to Discord. Requires collector `1.8.0-lobby-create` or newer.
 - **Start match**, **Restart match** and **End match** call the game's native host controls. Restart/end require confirmation and stop the current stats collection before the action; interrupted matches do not become completed results. When collection was enabled, SGL arms a new session at the log tail before sending the action so a fast restart's next-match boundary is not missed. If rearming fails, the game request is not sent.
 - **Public / Private** changes visibility from the custom lobby. Close any in-game lobby-settings screen first. Visibility is read back from the game rather than assumed to have changed.
 - **Set bots / Disable bots** controls the live bot controller where the mode supports it. The input is the target bot count; the displayed count comes from the game.
 - Select a player to **Move to team**, **Kick** or **Ban**. Team choices use the actual native teams. Spectator moves are supported in the custom lobby; moving a player between teams during a match respawns them.
 - **Ban list** supports unbanning. Bans are local to this PC and enforced while SGL runs. Ban is unavailable until an unambiguous stable account identity has been established from server login records; display names alone never create a ban. Kick/ban cannot target the local host or bots.
 
-Requests are tied to the current lobby/match and exact selected player. SGL does not automatically repeat an uncertain action: refresh the roster/status before deciding whether to try again. Discord **Open Lobby / Close Lobby** still manage announcements separately from the game's match controls.
+Requests are tied to the current lobby/match and exact selected player. SGL does not automatically repeat an uncertain action: refresh the roster/status before deciding whether to try again. Discord **Open Lobby / Close Lobby** manage announcements for an existing game lobby. **Create lobby** combines native creation with announcement and stats setup.
 
 This preview has synthetic native-action, transport and desktop checks. Live start/restart/end, moderation and team changes still require controlled validation; availability does not mean every mode's native behavior has been verified.
 
@@ -41,7 +46,7 @@ This preview has synthetic native-action, transport and desktop checks. Live sta
 
 SGL connects to the deployed [SGL Discord Bot](https://github.com/SGLifers/SGL-Discord-Bot). Hosts sign in with Discord and must have one of the configured host roles. Announcements target the configured community server and channel. No bot token or AWS credential is stored in the desktop application.
 
-After connection, sign in with Discord and create a custom lobby in Splitgate. SGL reads its name and six-character code automatically; the displayed values can be selected and copied but are not editable. Choose **Open Lobby** to post the announcement to Discord. Detection and changing tabs never create a message. Detected match details update the existing announcement automatically. The code accepts letters or digits and is normalized to uppercase. Names are limited to 80 characters on one line. The bot verifies the SGL session, server membership and configured host role/allowlist before posting to the operator-selected channel.
+After connection, sign in with Discord. **Create lobby** in the preview posts the announcement as part of creation. For a lobby created in Splitgate, choose **Open Lobby** to announce it. SGL reads its name and six-character code automatically; the displayed values can be selected and copied but are not editable. Detection and changing tabs never create a message. Detected match details update the existing announcement automatically. The code accepts letters or digits and is normalized to uppercase. Names are limited to 80 characters on one line. The bot verifies the SGL session, server membership and configured host role/allowlist before posting to the operator-selected channel.
 
 Choose **Close Lobby** when you finish hosting. The bot edits the original announcement to say the lobby is closed, preserving its name and code. It does not create a second Discord post. These buttons manage announcements; they do not create or close the lobby in Splitgate. Closing remains available during the new-announcement cooldown and does not consume the daily opening limit. The name and code are locked while the lobby is open. Map and gamemode are detected automatically; Update details retries the current detected values. All fields are locked during a request. Close the lobby before changing its name/code or reopening it.
 
@@ -49,7 +54,7 @@ After restarting SGL or signing in, SGL checks the cloud for your most recent op
 
 The Collect stats preference is cached locally, without credentials, and restored only for the matching cloud announcement. Current game labels are never inferred from the previous Discord card. A remembered checked collection preference resumes subsequent-match collection on reconnect; an explicit opt-out remains off. Signing out or switching accounts cancels client work but does not close messages already received by the service.
 
-Open/Close remain explicit button actions; reading game details cannot create a lobby announcement. Updates target only the already-open announcement identity. An uncertain open delivery requires channel review and cannot be blindly retried outside the service's nonce window.
+Opening is requested through **Create lobby** or **Open Lobby**; reading game details alone cannot create an announcement. Updates target only the already-open announcement identity. An uncertain open delivery requires channel review and cannot be blindly retried outside the service's nonce window.
 
 ## Statistics collection
 

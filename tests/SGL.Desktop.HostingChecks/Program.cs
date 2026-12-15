@@ -567,6 +567,11 @@ static class HostingDesktopChecks
         render.Measure(new Size(1000, 700)); render.Arrange(new Rect(0, 0, 1000, 700)); render.UpdateLayout();
         Check(code.ActualWidth == 160 && lobbyName.ActualWidth > 350 && lobbyName.ActualWidth + code.ActualWidth < 850, "Lobby inputs exceed narrow workspace or the code box stretches");
         Check(Math.Abs(detectedMode.TranslatePoint(new Point(0,0),render).Y-detectedMap.TranslatePoint(new Point(0,0),render).Y)<1 && detectedMode.ActualWidth>200 && detectedMap.ActualWidth>200,"Detected mode/map must share a row at narrow width");
+        var createControls=Control<WrapPanel>(w,"HostingCreateControls");var oldCreateVisibility=createControls.Visibility;createControls.Visibility=Visibility.Visible;render.UpdateLayout();
+        var createButton=Control<Button>(w,"HostCreateLobbyButton");var autoStart=Control<CheckBox>(w,"HostingStartAfterCreate");
+        var createPosition=createButton.TranslatePoint(new Point(0,0),render);var optionPosition=autoStart.TranslatePoint(new Point(0,0),render);
+        Check(createPosition.Y<lobbyName.TranslatePoint(new Point(0,0),render).Y&&optionPosition.X>createPosition.X+createButton.ActualWidth&&optionPosition.X+autoStart.ActualWidth<1000,"Top-level create controls overflow or appear below lobby details at narrow width");
+        createControls.Visibility=oldCreateVisibility;render.UpdateLayout();
         render.Child = null; w.Content = rootElement;
         Set(w,"hostingOpenCode","RECO12");Set(w,"hostingAnnouncementId",new string('e',32));
         collectStats.IsChecked=false;Call(w,"SaveHostingRecovery");
@@ -574,6 +579,7 @@ static class HostingDesktopChecks
         http.CurrentAnnouncement=new string('e',32);
         http.Recovery=new JsonObject{["status"]="open",["code"]="RECO12",["announcementId"]=http.CurrentAnnouncement,["lobbyName"]="Restored lobby",["gamemode"]="Custom A",["map"]="Map B"};
         var restored=new MainWindow(["--data",data,"--cloud-save",cloud,"--no-update","--no-mod-refresh","--no-host-reconnect"]);
+        Check(Control<CheckBox>(restored,"HostingStartAfterCreate").IsChecked==true,"Saved automatic-start preference did not survive restart");
         Check(File.ReadAllText(existingScoreboardStatus)=="retained collector runtime status","Startup repair replaced existing collector status");
         Set(restored,"hostingTransport",http);Set(restored,"hostingEndpointOverride","https://bot.example/");
         int beforeReconnect=http.Calls.Count;
@@ -632,22 +638,76 @@ static class HostingDesktopChecks
     {
         var menu=new HostControlState("menu","creation-instance","","",0,null,[],[],["create"],""){RuntimeSession="creation-runtime",CreationSupported=true};
         Set(w,"hostControlGame",new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild));
-        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory"){Controls=menu});
-        Check(Control<Button>(w,"HostCreateLobbyButton").IsEnabled,"Verified menu did not enable creation");
-        var response=new TaskCompletionSource<HostControlResult>();string mode="",map="";int sends=0,posts=http.Calls.Count;
+        string actor=Get<string>(w,"hostingActor");
+        void Menu(){Call(w,"StopStatistics");Set(w,"hostingOpenCode","");Set(w,"hostingAnnouncementId",null);Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory"){Controls=menu});}
+        var button=Control<Button>(w,"HostCreateLobbyButton");var options=Control<CheckBox>(w,"HostingStartAfterCreate");
+        Check(((FrameworkElement)button.Parent).Name=="HostingCreateControls","Create lobby remained inside game controls");
+        Menu();Check(button.IsEnabled && Control<WrapPanel>(w,"HostingCreateControls").Visibility==Visibility.Visible,"Verified menu did not enable top-level creation");
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory"){Membership=new("member","OTHER1","")});
+        Check(Control<WrapPanel>(w,"HostingCreateControls").Visibility==Visibility.Collapsed&&!button.IsEnabled,"Create was offered while joined to another host's lobby");
+        Menu();Set(w,"hostingOpenCode","OLD123");Call(w,"RefreshHostingLobbyButtons");
+        Check(Control<WrapPanel>(w,"HostingCreateControls").Visibility==Visibility.Collapsed,"Create was offered with an existing Discord lobby");Menu();
+        Set(w,"hostingActor",null);Call(w,"RefreshHostingLobbyButtons");Check(!button.IsEnabled,"Create allowed an unannounced lobby while signed out");Set(w,"hostingActor",actor);Call(w,"RefreshHostingLobbyButtons");
+        Check(options.IsChecked==false,"Automatic match start must be an opt-in choice");
+        options.IsChecked=true;Call(w,"HostingStartAfterCreateChanged",options,new RoutedEventArgs());
+        Check((bool?)SGL.Core.Json.Read(File.ReadAllText(Path.Combine(Get<string>(w,"dataRoot"),"settings.json")))["hostingStartAfterCreate"]==true,"Auto-start preference was not saved");
+        foreach(bool autoStart in new[]{false,true})
+        {
+            Menu();options.IsChecked=autoStart;Control<CheckBox>(w,"HostingCollectStats").IsChecked=false;
+            var response=new TaskCompletionSource<HostControlResult>();string mode="",map="",request=new(autoStart?'d':'c',32);int sends=0,starts=0,posts=http.Calls.Count;bool armed=false;
+            Set(w,"hostControlStatsArm",(Func<string,string,CancellationToken,Task>)((a,c,t)=>{Check(a==actor&&c=="NEW123","Stats armed for the wrong created lobby");armed=true;return Task.CompletedTask;}));
+            Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+                ((g,state,action,target,value,reason,cancel)=>{
+                    if(action=="start"){Check(armed&&http.Calls.Count==posts+1&&Get<string>(w,"hostingOpenCode")=="NEW123","Match started before announcement and stats readiness");starts++;return Task.FromResult(new HostControlResult("requested","Starting"){RequestId=new('e',32)});}
+                    Check(action=="create"&&target.Length>0&&value.Length>0,"Creation omitted its rotation matchup");sends++;mode=target;map=value;return response.Task;}));
+            var pending=(Task)Call(w,"CreateHostingLobby")!;
+            Check(!button.IsEnabled&&!options.IsEnabled&&!Control<Button>(w,"HostingSpinButton").IsEnabled&&!Control<ComboBox>(w,"HostingPreset").IsEnabled,"Pending creation allowed conflicting inputs");
+            await (Task)Call(w,"CreateHostingLobby")!;Check(sends==1,"Creation click was duplicated");
+            response.SetResult(new("requested","Creating"){RequestId=request});await pending;
+            Check(Get<HostingLobbyCreation?>(w,"hostingCreation")!=null && http.Calls.Count==posts,"Sending a create request was mistaken for a confirmed lobby");
+            var lobby=menu with{Phase="lobby",Code="NEW123",Actions=["start","select"],Selection=new(request,"verified","Created")};
+            Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","NEW123",HostingLobbyCreation.DefaultName){Controls=lobby});
+            Check(Control<WrapPanel>(w,"HostingCreateControls").Visibility==Visibility.Collapsed,"Create controls remained visible in an open game lobby");
+            Call(w,"TickHostingCreation");await Get<Task>(w,"hostingCreationCompletion");Call(w,"TickHostingCreation");
+            Check(Get<HostingLobbyCreation?>(w,"hostingCreation")==null,"Created lobby finalization did not finish");
+            Check(Control<TextBlock>(w,"HostingSpinMap").Text==map&&mode.Length>0,"Displayed matchup did not reflect the creation request");
+            Check(http.Calls.Count==posts+1&&(string?)http.Calls[^1]["action"]=="open"&&sends==1,"Created lobby was not announced exactly once");
+            Check(armed&&Control<CheckBox>(w,"HostingCollectStats").IsChecked==true&&Get<bool>(w,"statisticsWanted"),"Created lobby did not enable statistics by default");
+            Check(starts==(autoStart?1:0),"Auto-start choice was ignored or start was duplicated");
+        }
+        // Network failure preserves the game lobby but cannot start it.
+        Menu();options.IsChecked=true;http.FailOnce=HttpStatusCode.ServiceUnavailable;int failedStarts=0;
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
-            ((g,s,a,t,v,r,c)=>{Check(a=="create"&&t.Length>0&&v.Length>0,"Creation omitted its rotation matchup");sends++;mode=t;map=v;return response.Task;}));
-        var pending=(Task)Call(w,"CreateHostingLobby")!;
-        Check(!Control<Button>(w,"HostCreateLobbyButton").IsEnabled&&!Control<Button>(w,"HostingSpinButton").IsEnabled&&!Control<ComboBox>(w,"HostingPreset").IsEnabled,"Pending creation allowed conflicting inputs");
-        await (Task)Call(w,"CreateHostingLobby")!;Check(sends==1,"Creation click was duplicated");
-        string request=new('c',32);response.SetResult(new("requested","Creating"){RequestId=request});await pending;
-        Check(Get<HostingLobbyCreation?>(w,"hostingCreation")!=null,"Sending a request was mistaken for a confirmed lobby");
-        var lobby=menu with{Phase="lobby",Code="NEW123",Actions=["start","select"],Selection=new(request,"verified","Created")};
-        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","NEW123",HostingLobbyCreation.DefaultName){Controls=lobby});Call(w,"TickHostingCreation");
-        Check(Get<HostingLobbyCreation?>(w,"hostingCreation")==null&&Control<TextBlock>(w,"HostControlStatus").Text.Contains("SplitgateLifers created"),"Confirmed native creation did not finish");
-        Check(Control<TextBlock>(w,"HostingSpinMap").Text==map&&mode.Length>0,"Displayed matchup did not reflect the creation request");
-        Check(http.Calls.Count==posts&&sends==1,"Creating a game lobby announced it or started a match");
-        Set(w,"hostControlTransport",null);
+            ((g,s,a,t,v,r,c)=>{if(a=="start")failedStarts++;return Task.FromResult(new HostControlResult("requested","Creating"){RequestId=new('f',32)});}));
+        await (Task)Call(w,"CreateHostingLobby")!;
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","BAD123",HostingLobbyCreation.DefaultName){Controls=menu with{Phase="lobby",Code="BAD123",Actions=["start"],Selection=new(new('f',32),"verified","Created")}});
+        Call(w,"TickHostingCreation");await Get<Task>(w,"hostingCreationCompletion");
+        Check(failedStarts==0&&Control<TextBlock>(w,"HostingCreateStatus").Text.Contains("not confirmed"),"Failed Discord announcement still started a match");
+        // Stats readiness failure likewise blocks automatic start.
+        Menu();Set(w,"hostControlStatsArm",(Func<string,string,CancellationToken,Task>)((a,c,t)=>Task.FromException(new InvalidOperationException("Stats not ready"))));
+        await (Task)Call(w,"CreateHostingLobby")!;
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","BAD123",HostingLobbyCreation.DefaultName){Controls=menu with{Phase="lobby",Code="BAD123",Actions=["start"],Selection=new(new('f',32),"verified","Created")}});
+        Call(w,"TickHostingCreation");await Get<Task>(w,"hostingCreationCompletion");
+        Check(failedStarts==0&&Control<TextBlock>(w,"HostingCreateStatus").Text.Contains("Stats not ready"),"Unready statistics still allowed automatic start");
+        // A slow Discord response cannot duplicate the post or start a different lobby.
+        foreach(bool changed in new[]{false,true})
+        {
+            Menu();int posts=http.Calls.Count,starts=0;bool armed=false;
+            Set(w,"hostControlStatsArm",(Func<string,string,CancellationToken,Task>)((a,c,t)=>{armed=true;return Task.CompletedTask;}));
+            Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+                ((g,s,a,t,v,r,c)=>{if(a=="start"){Check(armed,"Slow announcement started before stats");starts++;}return Task.FromResult(new HostControlResult("requested","Requested"){RequestId=new('f',32)});}));
+            await (Task)Call(w,"CreateHostingLobby")!;
+            http.Hold=new TaskCompletionSource<HttpResponseMessage>();
+            Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","SLOW12",HostingLobbyCreation.DefaultName){Controls=menu with{Phase="lobby",Code="SLOW12",Actions=["start"],Selection=new(new('f',32),"verified","Created")}});
+            Call(w,"TickHostingCreation");var completion=Get<Task>(w,"hostingCreationCompletion");
+            Call(w,"TickHostingCreation");await (Task)Call(w,"CreateHostingLobby")!;
+            Check(http.Calls.Count==posts+1&&starts==0&&!completion.IsCompleted,"Pending announcement was duplicated or started the game early");
+            if(changed)Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","OTHER1","Other lobby"){Controls=menu with{Phase="lobby",Code="OTHER1",Actions=["start"]}});
+            http.Hold.SetResult(new(HttpStatusCode.OK){Content=new StringContent(new JsonObject{["status"]="sent",["lobbyStatus"]="open",["messageId"]="123456789012345678",["announcementId"]=(string?)http.Calls[^1]["requestId"]}.ToJsonString())});
+            await completion;http.Hold=null;
+            Check(starts==(changed?0:1)&&http.Calls.Count==posts+1,"Delayed announcement started a changed lobby or repeated a request");
+        }
+        Menu();options.IsChecked=false;Set(w,"hostControlStatsArm",null);Set(w,"hostControlTransport",null);
     }
     sealed class FakeHosting : HttpMessageHandler
     {

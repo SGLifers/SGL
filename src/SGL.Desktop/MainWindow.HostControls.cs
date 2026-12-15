@@ -106,8 +106,8 @@ public partial class MainWindow
     void RefreshHostControlButtons()
     {
         if(!hostingReady || HostTeamTables==null || HostBanList==null || HostStartMatchButton==null)return;
-        bool ready=!hostControlBusy && hostingRotationRun==null && hostingCreation==null && hostControlGame!=null && (hostControlState.Phase is "lobby" or "match");
-        HostCreateLobbyButton.IsEnabled=!hostControlBusy && hostingRotationRun==null && hostingCreation==null && hostControlGame!=null && hostControlState.Phase=="menu" && hostControlState.CreationSupported && hostControlState.Allows("create");
+        bool ready=!hostingCreationCompleting && !hostControlBusy && hostingRotationRun==null && hostingCreation==null && hostControlGame!=null && (hostControlState.Phase is "lobby" or "match");
+        RefreshHostingCreationControls();
         HostStartMatchButton.IsEnabled=ready && hostControlState.Allows("start");
         HostRestartMatchButton.IsEnabled=ready && hostControlState.Allows("restart");
         HostEndMatchButton.IsEnabled=ready && hostControlState.Allows("end");

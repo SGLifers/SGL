@@ -15,7 +15,7 @@ public partial class MainWindow
     void RefreshRotationButtons()
     {
         if(!hostingReady || HostingNextMatchButton==null)return;
-        bool busy=hostingRotationRun!=null || hostingCreation!=null;
+        bool busy=hostingRotationRun!=null || hostingCreation!=null || hostingCreationCompleting;
         HostingAutoRotate.IsEnabled=hostControlState.RotationSupported || busy || HostingAutoRotate.IsChecked==true;
         HostingNextMatchButton.IsEnabled=!busy && !hostControlBusy && hostControlGame!=null && hostControlState.RotationSupported && hostControlState.Code.Length>0
             && (hostControlState.Phase=="lobby" && hostControlState.Allows("select") || hostControlState.Phase=="match" && (hostControlState.Postgame?hostControlState.Allows("return"):hostControlState.Allows("end")));
@@ -56,7 +56,7 @@ public partial class MainWindow
     }
     void BeginHostingRotation(bool automatic)
     {
-        if(hostingRotationRun!=null || hostingCreation!=null || hostControlBusy)return;
+        if(hostingRotationRun!=null || hostingCreation!=null || hostingCreationCompleting || hostControlBusy)return;
         // Automatic mode always draws another matchup; manual Next uses the displayed spin.
         if(automatic || hostingResult==null)
         {
@@ -75,7 +75,7 @@ public partial class MainWindow
     }
     async Task TickHostingRotation()
     {
-        if(rotationTickBusy || statisticsClosed || hostControlBusy)return;
+        if(rotationTickBusy || statisticsClosed || hostingCreationCompleting || hostControlBusy)return;
         rotationTickBusy=true;
         try
         {
