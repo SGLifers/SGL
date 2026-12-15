@@ -14,8 +14,19 @@ static class HostingMatchRotationChecks
         check(HostingRotation.NativeModeSelector("Domination",[])==BaseModes.Find("domination-1-round").Variant,"Spinner Domination must select the exact one-round base rather than saved Domination variants");
         check(HostingRotation.CopyModeName("Domination")=="Domination (1 Round)","Copied Domination name must identify the same base as native rotation");
         check(HostingRotation.NativeModeSelector("Domination",["Domination"])=="Domination","An explicitly installed custom Domination must retain its rules");
-        foreach(var mode in HostingRotation.Defaults()["Original"].Gamemodes)
-            check(HostingRotation.NativeModeSelector(mode,[]).StartsWith("PortalWarsGameVariant:",StringComparison.Ordinal),"Default spinner mode fell through to saved-mode selection: "+mode);
+        foreach(var (alias,basisId) in new[]{("Shotty Snipers Team","team-shotty-snipers-aeros"),("Classic Takedown","takedown-classic"),
+            ("SWAT","swat"),("FFA OITC","ffa-one-in-the-chamber-goliath"),("FFA One in the Chamber","ffa-one-in-the-chamber-goliath")})
+        {
+            var basis=BaseModes.Find(basisId);
+            foreach(string spelling in new[]{alias,alias.ToLowerInvariant(),alias.ToUpperInvariant()})
+            {
+                check(HostingRotation.NativeModeSelector(spelling,[])==basis.Variant,"Spinner alias mapped to the wrong native preset: "+spelling);
+                check(HostingRotation.CopyModeName(spelling)==basis.Name,"Copy name disagrees with native preset: "+spelling);
+            }
+        }
+        check(HostingRotation.NativeModeSelector("One in the Chamber",[])==BaseModes.Find("one-in-the-chamber").Variant,"FFA Goliath change affected team One in the Chamber");
+        foreach(var preset in HostingRotation.Defaults())foreach(var mode in preset.Value.Gamemodes)
+            check(HostingRotation.NativeModeSelector(mode,[]).StartsWith("PortalWarsGameVariant:",StringComparison.Ordinal),"Default spinner mode fell through to saved-mode selection: "+preset.Key+" / "+mode);
         check(HostingRotation.NativeModeSelector("Team Deathmatch",["Team Deathmatch"])=="Team Deathmatch","Installed custom rules were replaced by a base variant");
         var run=new HostingMatchRotation(match,new("Mode","Map"),"",now);
         check(run.Next(match,now,true)=="end","Manual next did not end its active match");

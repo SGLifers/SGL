@@ -42,11 +42,22 @@ public sealed class HostingRotation
             if (!Gamemodes.Contains(link.Key) || link.Value == null || link.Value.Any(k => !MapLists.ContainsKey(k))) throw new InvalidDataException("Rotation links reference missing modes or map lists.");
     }
     public string[] MapsFor(string mode) => Assignments.GetValueOrDefault(mode, []).SelectMany(list => MapLists.GetValueOrDefault(list, [])).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-    public static string CopyModeName(string mode) => mode switch { "Team Deathmatch" => "Team Deathmatch (1 Round)", "Domination" => "Domination (1 Round)", "Takedown" => "Takedown (OG)", _ => mode };
+    static readonly Dictionary<string,string> NativeNames=new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Team Deathmatch"]="Team Deathmatch (1 Round)",
+        ["Domination"]="Domination (1 Round)",
+        ["Takedown"]="Takedown (OG)",
+        ["Classic Takedown"]="Takedown Classic",
+        ["Shotty Snipers Team"]="Team Shotty Snipers (Aeros)",
+        ["SWAT"]="Team SWAT (Aeros)",
+        ["FFA OITC"]="FFA One in the Chamber (Goliath)",
+        ["FFA One in the Chamber"]="FFA One in the Chamber (Goliath)"
+    };
+    public static string CopyModeName(string mode) => NativeNames.GetValueOrDefault(mode,mode);
     public static string NativeModeSelector(string mode,IEnumerable<string> installedNames)
     {
         if(installedNames.Contains(mode,StringComparer.OrdinalIgnoreCase))return mode;
-        string name=mode switch {"FFA OITC"=>"FFA One in the Chamber","Swat"=>"Team SWAT (Aeros)",_=>CopyModeName(mode)};
+        string name=CopyModeName(mode);
         return BaseModes.All.SingleOrDefault(b=>b.Name.Equals(name,StringComparison.OrdinalIgnoreCase))?.Variant??mode;
     }
 }
