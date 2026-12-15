@@ -28,7 +28,7 @@ public partial class MainWindow
 
     async Task RefreshHostingGameDetails()
     {
-        if (hostingGameBusy || statisticsClosed || modStore==null || Arg("--no-mod-refresh")!=null || DateTime.UtcNow<hostingGameReadAfter) return;
+        if (hostingGameBusy || hostControlBusy || statisticsClosed || modStore==null || Arg("--no-mod-refresh")!=null || DateTime.UtcNow<hostingGameReadAfter) return;
         hostingGameReadAfter=DateTime.UtcNow.AddSeconds(3);
         hostingGameBusy=true;
         string root=modStore.Root;

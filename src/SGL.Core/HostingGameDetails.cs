@@ -17,6 +17,7 @@ public sealed record HostingGameDetails(string Mode, string Map, string Source, 
 public sealed class HostingGameReader(string? output = null)
 {
     readonly string directory = Path.GetFullPath(output ?? ScoreboardFileCapture.DefaultDirectory);
+    readonly SemaphoreSlim serial=new(1,1);
 
     public static HostingGameDetails Parse(JsonObject data)
     {
@@ -73,6 +74,12 @@ public sealed class HostingGameReader(string? output = null)
     }
 
     public async Task<HostingGameDetails> ReadAsync(StatisticsGameSession game, CancellationToken cancel = default, HostingReadKind kind=HostingReadKind.Snapshot)
+    {
+        await serial.WaitAsync(cancel);
+        try {return await ReadCoreAsync(game,cancel,kind);}
+        finally {serial.Release();}
+    }
+    async Task<HostingGameDetails> ReadCoreAsync(StatisticsGameSession game,CancellationToken cancel,HostingReadKind kind)
     {
         if (!game.ExecutableSha256.Equals(StatisticsScoreboard.VerifiedGameBuild, StringComparison.OrdinalIgnoreCase)) return HostingGameDetails.Unknown;
         string statusPath = Path.Combine(directory, "status.json");

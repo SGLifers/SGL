@@ -270,6 +270,10 @@ local function execute(c,state,action,target,value,reason,id)
    return dofile(dir..'host_spectators.lua').move(c,objects[target],row,true)
   end
   if action=='team'then
+   if reason=='SGL-SHUFFLE'then
+    need(S.kind(c)=='lobby'and S.layout(c).isFreeForAll==false,'Team shuffling requires a team-based custom lobby.')
+    need(not row.isSpectator and not row.isBot,'That player is no longer an active human. Team shuffle stopped.')
+   end
    local number=tonumber(value);local group
    for _,t in ipairs(teams)do if t.id==number then group=t end end
    need(group and number%1==0,'The selected team is not available.')

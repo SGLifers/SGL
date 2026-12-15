@@ -17,6 +17,7 @@ public partial class MainWindow
         if(!hostingReady || HostingNextMatchButton==null)return;
         bool busy=hostingRotationRun!=null || hostingCreation!=null || hostingCreationCompleting;
         HostingAutoRotate.IsEnabled=hostControlState.RotationSupported || busy || HostingAutoRotate.IsChecked==true;
+        HostingShuffleTeams.IsEnabled=!hostControlBusy && !busy;
         HostingNextMatchButton.IsEnabled=!busy && !hostControlBusy && hostControlGame!=null && hostControlState.RotationSupported && hostControlState.Code.Length>0
             && (hostControlState.Phase=="lobby" && hostControlState.Allows("select") || hostControlState.Phase=="match" && (hostControlState.Postgame?hostControlState.Allows("return"):hostControlState.Allows("end")));
         HostingCancelRotationButton.IsEnabled=hostingRotationRun!=null || hostingCreation==null && HostingAutoRotate.IsChecked==true;
@@ -25,6 +26,7 @@ public partial class MainWindow
     }
     void StopHostingRotation(string message,bool automaticOff=false)
     {
+        if(hostingRotationRun!=null)hostControlCancel?.Cancel();
         hostingRotationRun?.Stop(message);hostingRotationRun=null;
         rotationObservedMatch=rotationObservedContext="";rotationPostgameSeen=false;
         if(automaticOff && HostingAutoRotate!=null)HostingAutoRotate.IsChecked=false;

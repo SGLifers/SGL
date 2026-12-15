@@ -84,6 +84,24 @@ static class HostingGameChecks
             check(File.ReadAllText(Path.Combine(output,"hosting-request.txt")).StartsWith("membership ") && File.ReadAllText(scoreboardCommand)=="capture untouched","Membership read crossed into the scoreboard transport");
             File.Delete(Path.Combine(output,"hosting-request.txt"));
 
+            // Shuffle verification and a timer read share one request file.
+            // Both requests must complete without overwriting the other's nonce.
+            using(var queueTimeout=new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+            {
+                string channel=Path.Combine(output,"hosting-request.txt");
+                var first=reader.ReadAsync(game,queueTimeout.Token);
+                while(!File.Exists(channel))await Task.Delay(10,queueTimeout.Token);
+                string firstRequest=await File.ReadAllTextAsync(channel,queueTimeout.Token);
+                var second=reader.ReadAsync(game,queueTimeout.Token);
+                await Task.Delay(30,queueTimeout.Token);
+                check(File.ReadAllText(channel)==firstRequest&&!second.IsCompleted,"Concurrent Hosting read replaced an in-flight shuffle observation");
+                await Respond(false);var firstValue=await first;
+                while(File.ReadAllText(channel)==firstRequest)await Task.Delay(10,queueTimeout.Token);
+                await Respond(false);var secondValue=await second;
+                check(firstValue.Map=="Abyss"&&secondValue.Map=="Abyss","Serialized Hosting reads lost a correlated response");
+                File.Delete(channel);
+            }
+
             bool running=false;
             ModStore Store(string name,Action<int>? fault=null)
             {

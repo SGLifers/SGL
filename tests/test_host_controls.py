@@ -421,6 +421,32 @@ class HostControlTests(unittest.TestCase):
         snapshot=self.snapshot();self.assertEqual(len(snapshot['players']),2)
         self.assertEqual({p['teamId'] for p in snapshot['players']},{255})
 
+    def team_shuffle_lobby(self):
+        self.lua.execute("lobbyContext();config.GameConfig=object('GameConfig /Fixture.Game',{GameModeInfo=object('ModeInfo /Fixture.ModeInfo',{GameOptions=object('ModeOptions /Fixture.ModeOptions',{bIsFreeForAll=false})})})")
+
+    def test_team_shuffle_capability_and_one_move_without_replay(self):
+        self.team_shuffle_lobby()
+        self.assertEqual(self.snapshot()['teamShuffleProtocol'],1)
+        body=self.body('team','LobbyPlayer /Fixture.Remote','1','SGL-SHUFFLE')
+        self.assertEqual(self.run_action('team',body=body)['status'],'requested')
+        self.assertEqual(self.run_action('team',body=body)['status'],'requested')
+        self.assertEqual(self.lua.globals().calls.lobbyTeam,1)
+
+    def test_team_shuffle_never_returns_a_new_spectator_to_play(self):
+        self.team_shuffle_lobby()
+        body=self.body('team','LobbyPlayer /Fixture.Remote','1','SGL-SHUFFLE')
+        self.lua.execute('alpha.Players=array({});spectator.Players=array({remoteLP})')
+        self.assertEqual(self.run_action('team',body=body)['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.lobbyTeam)
+
+    def test_team_shuffle_rejects_ffa_or_active_game(self):
+        self.assertEqual(self.run_action('team','PlayerState /Fixture.Remote','1','SGL-SHUFFLE')['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.teamRep)
+        self.team_shuffle_lobby()
+        self.lua.execute('config.GameConfig.GameModeInfo.GameOptions.bIsFreeForAll=true')
+        self.assertEqual(self.run_action('team','LobbyPlayer /Fixture.Remote','1','SGL-SHUFFLE',nonce='b'*32)['status'],'rejected')
+        self.assertIsNone(self.lua.globals().calls.lobbyTeam)
+
     def test_unknown_mode_with_conflicting_membership_is_still_rejected(self):
         self.lua.execute("lobbyContext();lobbyVM.FFATeam=object('Team /Fixture.FFA',{TeamID={TeamID=255},Players=array({remoteLP,hostLP})})")
         with self.assertRaises(Exception):self.snapshot()

@@ -131,6 +131,7 @@
                             <Button x:Name="HostingCancelRotationButton" Content="Cancel rotation" Click="HostingCancelRotation" IsEnabled="False"/>
                         </WrapPanel>
                         <CheckBox x:Name="HostingAutoRotate" Content="Automatically rotate after matches" Click="HostingAutoRotateChanged" Margin="0,10,0,4" ToolTip="Use this SpinGate preset after completed matches while SGL remains open. Waits for collected scoreboards. Enabled by default; your choice is saved."/>
+                        <CheckBox x:Name="HostingShuffleTeams" Content="Shuffle teams between matches" Click="HostingShuffleTeamsChanged" Margin="0,4,0,4" ToolTip="Randomize active human players into evenly sized teams before starts requested in SGL. Spectators stay spectating; free-for-all is skipped. Enabled by default; your choice is saved."/>
                         <TextBlock x:Name="HostingRotationStatus" Text="Next match applies the SpinGate selection to your game." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,4,0,8"/>
                         <TextBlock x:Name="HostingSpinStatus" Text="Choose Spin to get started." Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,8,0,18"/>
                         <Expander Header="Configure rotation" Foreground="#B9B7D6" IsExpanded="False">

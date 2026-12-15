@@ -398,6 +398,8 @@ static class HostingDesktopChecks
         Directory.CreateDirectory(cloud); File.WriteAllText(Path.Combine(cloud, "CloudSaveManifest.json"), "{\"Files\":[]}");
         var w = new MainWindow(["--data", data, "--cloud-save", cloud, "--no-update", "--no-mod-refresh"]);
         Check(Control<CheckBox>(w,"HostingAutoRotate").IsChecked==true,"Automatic rotation is not on by default");
+        Check(Control<CheckBox>(w,"HostingShuffleTeams").IsChecked==true,"Team shuffling is not on by default");
+        Control<CheckBox>(w,"HostingShuffleTeams").IsChecked=false;
         string scoreboardOutput=Path.Combine(data,"ScoreboardPoC");
         Check(Directory.Exists(scoreboardOutput),"Startup did not prepare a fresh scoreboard output folder");
         string existingScoreboardStatus=Path.Combine(scoreboardOutput,"status.json");
@@ -552,6 +554,7 @@ static class HostingDesktopChecks
         await CheckAutomaticKicks(w);
         await CheckAutomaticLobbyClosure(w,http);
         await CheckLobbyCreation(w,http);
+        await CheckTeamShuffling(w);
         CheckEventReadPolicy(w);
         CheckTeamTables(w);
         Call(w, "RenderHostingRotation");
@@ -580,6 +583,7 @@ static class HostingDesktopChecks
         http.Recovery=new JsonObject{["status"]="open",["code"]="RECO12",["announcementId"]=http.CurrentAnnouncement,["lobbyName"]="Restored lobby",["gamemode"]="Custom A",["map"]="Map B"};
         var restored=new MainWindow(["--data",data,"--cloud-save",cloud,"--no-update","--no-mod-refresh","--no-host-reconnect"]);
         Check(Control<CheckBox>(restored,"HostingStartAfterCreate").IsChecked==true,"Saved automatic-start preference did not survive restart");
+        Check(Control<CheckBox>(restored,"HostingShuffleTeams").IsChecked==false,"Team shuffle opt-out did not survive restart");
         Check(File.ReadAllText(existingScoreboardStatus)=="retained collector runtime status","Startup repair replaced existing collector status");
         Set(restored,"hostingTransport",http);Set(restored,"hostingEndpointOverride","https://bot.example/");
         int beforeReconnect=http.Calls.Count;
@@ -708,6 +712,54 @@ static class HostingDesktopChecks
             Check(starts==(changed?0:1)&&http.Calls.Count==posts+1,"Delayed announcement started a changed lobby or repeated a request");
         }
         Menu();options.IsChecked=false;Set(w,"hostControlStatsArm",null);Set(w,"hostControlTransport",null);
+    }
+    static async Task CheckTeamShuffling(MainWindow w)
+    {
+        var option=Control<CheckBox>(w,"HostingShuffleTeams");option.IsChecked=true;
+        var game=new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild);Set(w,"hostControlGame",game);
+        var lobby=new HostControlState("lobby","shuffle-instance","","SHUF12",1,0,
+            [new("host","Host",0,false,true,false),new("a","A",0,false,false,false),new("b","B",0,false,false,false),new("c","C",0,false,false,false),new("s","Spectator",255,false,false,true)],
+            [new(0,"Alpha",false),new(1,"Bravo",false),new(255,"Spectators",true)],["start","team","select"],"")
+            {RuntimeSession="shuffle-runtime",IsFreeForAll=false,TeamShuffleSupported=true,RotationSupported=true};
+        void Apply(HostControlState s)=>Call(w,"ApplyHostingGameDetails",new HostingGameDetails("TDM","Map","memory",s.Code,"Test"){Controls=s});
+        Set(w,"hostShuffleDraw",(Func<int,int>)(_=>0));
+        foreach(string scenario in new[]{"verified","optout","ffa","rejected","changed","joined","settling","cancelled"})
+        {
+            option.IsChecked=scenario!="optout";var native=lobby with{IsFreeForAll=scenario=="ffa"};Apply(native);
+            int starts=0,reads=0,moves=0;var actions=new List<string>();var previous=native;
+            Set(w,"hostShuffleRead",(Func<StatisticsGameSession,CancellationToken,Task<HostingGameDetails>>)((g,c)=>{
+                reads++;var s=scenario=="changed"?native with{Code="OTHER1"}:scenario=="joined"?native with{Players=native.Players.Append(new("new","New",1,false,false,false)).ToArray()}:scenario=="settling"&&reads==1?previous:native;
+                return Task.FromResult(new HostingGameDetails("TDM","Map","memory",s.Code,"Test"){Controls=s});}));
+            Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)((g,s,a,t,v,r,c)=>{
+                actions.Add(a);Check(!option.IsEnabled,"Shuffle preference changed during native writes");
+                if(a=="start") {starts++;if(scenario is "verified" or "settling")Check(reads>0&&native.Players.Count(p=>p.TeamId==0)==2&&native.Players.Count(p=>p.TeamId==1)==2,"Match started before shuffle verification");}
+                else {Check(a=="team"&&t!="s"&&r=="SGL-SHUFFLE","Shuffle moved spectators or omitted its dispatch guard");moves++;
+                    if(scenario=="rejected")return Task.FromResult(new HostControlResult("unconfirmed","No confirmation"));
+                    if(scenario=="cancelled")Get<CancellationTokenSource>(w,"hostControlCancel").Cancel();
+                    native=native with{Players=native.Players.Select(p=>p.Id==t?p with{TeamId=int.Parse(v)}:p).ToArray()};}
+                return Task.FromResult(new HostControlResult("requested","Requested"));}));
+            var response=await (Task<HostControlResult?>)Call(w,"RunHostControl","start","","","")!;
+            bool blocked=scenario is "rejected" or "changed" or "joined" or "cancelled";
+            Check(starts==(blocked?0:1),"Unsafe or missing start after shuffle: "+scenario);
+            Check(moves==(scenario is "optout" or "ffa"?0:scenario is "rejected" or "cancelled"?1:2),"Shuffle moves were repeated or skipped: "+scenario);
+            Check(!blocked||response is null or {Status:"rejected"},"Shuffle failure was reported as a successful start");
+            Check(reads==(scenario is "optout" or "ffa" or "rejected" or "cancelled"?0:scenario=="settling"?2:1),"Unexpected verification reads: "+scenario);
+        }
+        // Automatic Next uses the same verified shuffle before its start.
+        option.IsChecked=true;Control<CheckBox>(w,"HostingCollectStats").IsChecked=false;
+        var rotationState=lobby;Apply(rotationState);int rotationMoves=0,rotationStarts=0;
+        Set(w,"hostShuffleRead",(Func<StatisticsGameSession,CancellationToken,Task<HostingGameDetails>>)((g,c)=>Task.FromResult(new HostingGameDetails("TDM","Map","memory",rotationState.Code,"Test"){Controls=rotationState})));
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)((g,s,a,t,v,r,c)=>{
+            if(a=="team"){rotationMoves++;rotationState=rotationState with{Players=rotationState.Players.Select(p=>p.Id==t?p with{TeamId=int.Parse(v)}:p).ToArray()};}
+            if(a=="start"){rotationStarts++;Check(rotationMoves==2,"Rotation started before team shuffling");}
+            return Task.FromResult(new HostControlResult("requested","Requested"){RequestId=new('a',32)});}));
+        var now=DateTimeOffset.UtcNow;Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>now));
+        Set(w,"hostingResult",new HostingSpin("Custom A","Map A"));Call(w,"BeginHostingRotation",false);
+        await (Task)Call(w,"TickHostingRotation")!;now=now.AddSeconds(2);await (Task)Call(w,"TickHostingRotation")!;
+        rotationState=rotationState with{Selection=new(new('a',32),"verified","Selected")};Apply(rotationState);await (Task)Call(w,"TickHostingRotation")!;
+        Check(rotationStarts==1&&rotationMoves==2,"Next match did not shuffle and start once");Call(w,"HostingCancelRotation",w,new RoutedEventArgs());
+        option.IsChecked=false;Call(w,"HostingShuffleTeamsChanged",option,new RoutedEventArgs());
+        Set(w,"hostShuffleRead",null);Set(w,"hostShuffleDraw",null);Set(w,"hostControlTransport",null);Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
     }
     sealed class FakeHosting : HttpMessageHandler
     {

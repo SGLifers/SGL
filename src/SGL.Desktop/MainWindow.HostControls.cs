@@ -198,6 +198,13 @@ public partial class MainWindow
         try
         {
             _=state.Command(Guid.NewGuid().ToString("N"),DateTimeOffset.UtcNow.ToUnixTimeSeconds()+10,action,target,value,reason);
+            if(action=="start")
+            {
+                try {await ShuffleHostingTeams(game,state,cancel.Token);}
+                catch(OperationCanceledException)when(!cancel.IsCancellationRequested)
+                {throw new InvalidOperationException("Team shuffle timed out. No match was started; check the roster before trying again. No moves were retried.");}
+                if(statisticsClosed || HostContextKey(hostControlState)!=HostContextKey(state))return null;
+            }
             if(action is "end" or "restart")
             {
                 hostAutoKick.Suppress(state);
