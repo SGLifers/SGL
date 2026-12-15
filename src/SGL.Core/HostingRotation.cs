@@ -3,11 +3,14 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace SGL.Core;
 
+public sealed record HostingMapReference(string Name,string FileId);
+
 public sealed class HostingRotation
 {
     public List<string> Gamemodes { get; set; } = [];
     public Dictionary<string, List<string>> MapLists { get; set; } = [];
     public Dictionary<string, List<string>> Assignments { get; set; } = [];
+    public Dictionary<string,HostingMapReference> MapReferences {get;set;}=[];
     static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
     public HostingRotation Copy() => JsonSerializer.Deserialize<HostingRotation>(JsonSerializer.Serialize(this, Options), Options)!;
     public static Dictionary<string, HostingRotation> Defaults() => Read(Modes.Resource("hosting-rotations.json"));
@@ -29,7 +32,7 @@ public sealed class HostingRotation
     public static List<string> Lines(string text) => text.Split('\n').Select(s => s.Trim()).Where(s => s.Length > 0).Select(Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     public void Validate()
     {
-        if (Gamemodes == null || MapLists == null || Assignments == null || Gamemodes.Count is < 1 or > 100 || MapLists.Count is < 1 or > 100 || Assignments.Count > 100) throw new InvalidDataException("Invalid rotation pools.");
+        if (Gamemodes == null || MapLists == null || Assignments == null || MapReferences==null || Gamemodes.Count is < 1 or > 100 || MapLists.Count is < 1 or > 100 || Assignments.Count > 100 || MapReferences.Count>5000) throw new InvalidDataException("Invalid rotation pools.");
         foreach (var name in Gamemodes) Name(name);
         if (Gamemodes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Gamemodes.Count) throw new InvalidDataException("Duplicate gamemodes.");
         foreach (var list in MapLists)
@@ -40,6 +43,50 @@ public sealed class HostingRotation
         }
         foreach (var link in Assignments)
             if (!Gamemodes.Contains(link.Key) || link.Value == null || link.Value.Any(k => !MapLists.ContainsKey(k))) throw new InvalidDataException("Rotation links reference missing modes or map lists.");
+        if(MapReferences.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=MapReferences.Count)throw new InvalidDataException("Duplicate custom map bindings.");
+        foreach(var map in MapReferences){Name(map.Key);if(map.Value==null||!Maps.ValidId(map.Value.FileId))throw new InvalidDataException("Invalid custom map identity.");Name(map.Value.Name);}
+    }
+    public void AddContent(IEnumerable<string> selectedModes,IEnumerable<SavedMap> selectedMaps,string mapList)
+    {
+        string list=Name(mapList);var modes=selectedModes.Select(Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();var maps=selectedMaps.ToArray();
+        if(modes.Length==0&&maps.Length==0)throw new InvalidOperationException("Select at least one gamemode or map.");
+        if(maps.Length==0&&!MapLists.ContainsKey(list))throw new InvalidOperationException("Choose an existing map list, or select maps for a new list.");
+        if(modes.Length==0&&!Assignments.Values.Any(links=>links.Contains(list)))throw new InvalidOperationException("Select gamemodes for this map list, or choose an existing linked list.");
+        if(maps.Length>0)
+        {
+            var entries=new List<string>();
+            foreach(var map in maps.DistinctBy(m=>m.Id,StringComparer.OrdinalIgnoreCase))
+            {
+                if(!Maps.ValidId(map.Id))throw new InvalidDataException("Invalid installed map identity.");
+                string name=Name(map.Name);
+                string? entry=MapReferences.FirstOrDefault(p=>p.Value.FileId.Equals(map.Id,StringComparison.OrdinalIgnoreCase)).Key;
+                if(entry==null)
+                {
+                    entry=MapLists.Values.SelectMany(v=>v).FirstOrDefault(n=>n.Equals(name,StringComparison.OrdinalIgnoreCase))??name;int suffix=0;
+                    var used=MapLists.Values.SelectMany(v=>v).Concat(MapReferences.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if(!MapReferences.Keys.Contains(entry,StringComparer.OrdinalIgnoreCase))used.Remove(entry);
+                    while(used.Contains(entry)) {string tail=++suffix==1?" (custom)":" (custom "+suffix+")";entry=name[..Math.Min(name.Length,120-tail.Length)]+tail;}
+                    MapReferences[entry]=new(name,map.Id);
+                }
+                entries.Add(entry);
+            }
+            MapLists[list]=MapLists.GetValueOrDefault(list,[]).Concat(entries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        foreach(string mode in modes)
+        {
+            string entry=Gamemodes.FirstOrDefault(m=>m.Equals(mode,StringComparison.OrdinalIgnoreCase))??mode;
+            if(!Gamemodes.Contains(entry))Gamemodes.Add(entry);
+            Assignments[entry]=Assignments.GetValueOrDefault(entry,[]).Append(list).Distinct(StringComparer.Ordinal).ToList();
+        }
+        Validate();
+    }
+    public HostingMapReference MapSelection(string name,IEnumerable<SavedMap> installedMaps)
+    {
+        var pinned=MapReferences.SingleOrDefault(p=>p.Key.Equals(name,StringComparison.OrdinalIgnoreCase)).Value;
+        var matches=installedMaps.Where(m=>pinned!=null?m.Id.Equals(pinned.FileId,StringComparison.OrdinalIgnoreCase):m.Name.Equals(name,StringComparison.OrdinalIgnoreCase)).ToArray();
+        if(matches.Length>1)throw new InvalidOperationException("More than one installed map matches this rotation entry. Choose it in Add custom content to save its exact identity.");
+        if(pinned!=null&&matches.Length==0)throw new InvalidOperationException("The installed custom map is missing: "+name+". Reinstall it or choose a different rotation entry.");
+        return new(matches.SingleOrDefault()?.Name??name,matches.SingleOrDefault()?.Id??"");
     }
     public string[] MapsFor(string mode) => Assignments.GetValueOrDefault(mode, []).SelectMany(list => MapLists.GetValueOrDefault(list, [])).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     static readonly Dictionary<string,string> NativeNames=new(StringComparer.OrdinalIgnoreCase)

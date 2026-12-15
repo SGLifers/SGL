@@ -12,6 +12,10 @@ Select a preset and choose **Spin**. Only gamemodes with assigned maps participa
 
 Expand **Configure rotation** to copy/delete presets, restore a built-in preset, edit gamemodes and map lists, and link each mode to one or more lists. Unlinked modes do not participate. You can add installed gamemode names or use installed map names as a list; assign compatible links explicitly. Saved changes reset rotation history. Settings persist in `%LOCALAPPDATA%/SGL/Hosting/rotations.json`, with the previous file kept as `rotations.json.previous`. Browser-saved SpinGate presets are not imported automatically.
 
+Choose **Add custom content…** below the rotation preset to search and select installed custom gamemodes and maps. The mode picker also includes modes already in the rotation, so you can pair a custom map with an existing mode. Enter a map-list name or choose an existing list, then **Add to rotation**. Selected maps are appended; selected modes are linked to that list. A new list needs both a mode and maps. Choose compatible combinations; SGL does not infer the rules of a custom map.
+
+Custom maps retain their installed file identities. Same-named maps get separate rotation labels; the game still receives the actual map name and exact identity. A missing selected map stops creation/rotation instead of selecting another map with the same name. Custom gamemodes retain their saved rules and exact in-game names. Install content through Maps/Gamemodes before adding it to SpinGate; changing a rotation does not install game files. See [custom rotation content](host-rotation.md#custom-content-picker).
+
 ## Gamemode and Map
 
 Gamemode and Map are read-only game-derived labels. The local collector reads the current authoritative world's variant name and loaded map, including verified custom-map titles and the selected Arena Royale zone. Memory is the only source for Hosting labels and announcement details. If it is unavailable or cannot be verified, labels stay unknown; game logs are not a fallback. Unknown map titles stay unknown; the custom-map base world and Arena Royale parent world are never advertised as the actual arena.

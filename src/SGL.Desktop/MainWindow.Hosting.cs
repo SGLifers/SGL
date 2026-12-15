@@ -248,7 +248,7 @@ public partial class MainWindow
         return Task.CompletedTask;
     }
     void CopyHostingMode(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(HostingRotation.CopyModeName(hostingResult.SelectionName)); });
-    void CopyHostingMap(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(hostingResult.Map); });
+    void CopyHostingMap(object sender, RoutedEventArgs e) => Run(() => { if (hostingResult != null) Clipboard.SetText(CurrentHostingRotation.MapSelection(hostingResult.Map,snapshot?.Maps??[]).Name); });
     void CopyHostingPreset(object sender, RoutedEventArgs e) => HostingEdit(() =>
     {
         string name = HostingRotation.Name(HostingPresetName.Text);

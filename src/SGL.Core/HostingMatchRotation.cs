@@ -6,6 +6,7 @@ public sealed class HostingMatchRotation
     public HostingSpin Choice { get; }
     public string MapFileId { get; }
     public string ModeSelector { get; }
+    public string MapSelector {get;}
     public DateTimeOffset Began { get; }
     public string Stage { get; private set; }
     public string Message { get; private set; }="Preparing next match…";
@@ -14,12 +15,12 @@ public sealed class HostingMatchRotation
     DateTimeOffset? postgameAt,lobbyAt;
     string selectionId="";
     bool awaiting;
-    public HostingMatchRotation(HostControlState state,HostingSpin choice,string mapFileId,DateTimeOffset now,string? modeSelector=null)
+    public HostingMatchRotation(HostControlState state,HostingSpin choice,string mapFileId,DateTimeOffset now,string? modeSelector=null,string? mapSelector=null)
     {
         if(!state.RotationSupported || state.Phase is not ("match" or "lobby") || state.Code.Length==0 || state.RuntimeSession.Length==0)
             throw new InvalidOperationException("Wait for your hosted lobby and the updated collector.");
         HostingRotation.Name(choice.Gamemode);HostingRotation.Name(choice.Map);
-        Choice=choice;MapFileId=mapFileId;ModeSelector=HostingRotation.Name(modeSelector??choice.ModeSelector([]));Began=now;instance=state.Instance;runtime=state.RuntimeSession;code=state.Code;
+        Choice=choice;MapFileId=mapFileId;ModeSelector=HostingRotation.Name(modeSelector??choice.ModeSelector([]));MapSelector=HostingRotation.Name(mapSelector??choice.Map);Began=now;instance=state.Instance;runtime=state.RuntimeSession;code=state.Code;
         Stage=state.Phase=="lobby"?"lobby":state.Postgame?"postgame":"ending";
     }
     public void Stop(string message="Rotation stopped."){Stage="stopped";Message=message;awaiting=false;}

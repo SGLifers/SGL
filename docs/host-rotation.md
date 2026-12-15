@@ -8,6 +8,12 @@ Choose a rotation preset and click **Spin** to preview the next map and gamemode
 
 Installed custom maps are selected by their file identity and the game's native UGC map view model, preserving P2P map streaming. Built-in modes use the exact variant identities in the base-mode catalog. Installed custom modes use their exact in-game names so their saved rules are retained. Duplicate or unavailable native selections stop rotation with a message. A missing map never results in starting the old map with a new mode. Use unambiguous names in Configure rotation; keep the desired maps installed before playing.
 
+## Custom content picker
+
+In Hosting, choose **Add custom content…** below the SpinGate preset. Search and check installed custom gamemodes and maps. Existing rotation modes are also available, so selecting King of the Hill and an installed map can link that map to KOTH. Select an existing map list to append to it, or enter a new name for the selected content. **Add to rotation** saves the pool and links together; cancel leaves the preset unchanged. Modes can be added without new maps by selecting an existing list. Maps can be added without selecting modes when the destination list is already linked.
+
+Map names that collide receive separate labels such as `Portaltown (custom)`. The saved reference retains the actual name and installed GUID/catalog identity, and both lobby creation and Next match use those native values. Missing or ambiguous content stops selection without starting an old map. Saved custom modes keep their existing rules; duplicate saved-mode names require renaming in Gamemodes first. Old rotation files and manually entered content remain supported. The picker reads the local installed catalog; it does not download or install content. Rotation edits stop the current automation and reset draw history, as with other Configure rotation edits. Re-enable automatic rotation when ready.
+
 ## Automatic rotation
 
 **Automatically rotate after matches** is enabled by default and draws another matchup from the selected preset after each completed match. Your explicit checkbox choice is saved; keep SGL open to rotate. SGL must observe the active match and its final postgame phase before automatically advancing. Opening SGL at an existing postgame screen does not trigger an unattended rotation.

@@ -21,6 +21,7 @@ await HostingEventChecks.Run(Check);
 await HostControlChecks.Run(Check);
 HostingMatchRotationChecks.Run(Check);
 HostingTeamShuffleChecks.Run(Check);
+HostingCustomContentChecks.Run(Check);
 HostingAutoKickChecks.Run(Check);
 HostingRosterChecks.Run(Check);
 var searchableFields = Configuration.Fields.ToArray();

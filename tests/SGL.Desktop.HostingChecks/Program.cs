@@ -555,6 +555,7 @@ static class HostingDesktopChecks
         await CheckAutomaticLobbyClosure(w,http);
         await CheckLobbyCreation(w,http);
         await CheckTeamShuffling(w);
+        await CheckCustomContentPicker(w);
         CheckEventReadPolicy(w);
         CheckTeamTables(w);
         Call(w, "RenderHostingRotation");
@@ -760,6 +761,52 @@ static class HostingDesktopChecks
         Check(rotationStarts==1&&rotationMoves==2,"Next match did not shuffle and start once");Call(w,"HostingCancelRotation",w,new RoutedEventArgs());
         option.IsChecked=false;Call(w,"HostingShuffleTeamsChanged",option,new RoutedEventArgs());
         Set(w,"hostShuffleRead",null);Set(w,"hostShuffleDraw",null);Set(w,"hostControlTransport",null);Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
+    }
+    static async Task CheckCustomContentPicker(MainWindow w)
+    {
+        var map=new SavedMap("ncs-test-portaltown","Portaltown","Author","","hash");
+        var installed=new GameSnapshot("fixture",new JsonObject(),[new("mode-id","Sticky Fists KOTH",new JsonObject(),"","hash")]){Maps=[map,map with{Id="ncs-test-portaltown-2",Author="Other"}]};
+        var rotation=HostingRotation.Defaults()["Original"].Copy();var dialog=new HostingContentWindow(rotation,installed);
+        var root=(FrameworkElement)dialog.Content;dialog.Content=null;
+        var border=new Border{Child=root};border.Measure(new Size(700,500));border.Arrange(new Rect(0,0,700,500));border.UpdateLayout();
+        static IEnumerable<T> Find<T>(DependencyObject root) where T:DependencyObject
+        {
+            if(root is T match)yield return match;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)foreach(var child in Find<T>(VisualTreeHelper.GetChild(root,i)))yield return child;
+        }
+        Check(Find<CheckBox>(border).Count(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Portaltown")==2,"Picker merged same-named maps");
+        var mode=Find<CheckBox>(border).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Sticky Fists KOTH");mode.IsChecked=true;
+        var chosenMap=Find<CheckBox>(border).First(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Portaltown");chosenMap.IsChecked=true;
+        Check(dialog.SelectedModes.SequenceEqual(new[]{"Sticky Fists KOTH"})&&dialog.SelectedMaps.Single().Id==map.Id,"Picker did not retain exact selected content");
+        var search=Find<TextBox>(border).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Search Installed custom maps");
+        search.Text="no match";border.UpdateLayout();await Dispatcher.Yield(DispatcherPriority.Background);
+        Check(dialog.SelectedMaps.Single().Id==map.Id,"Filtering cleared a selected map");
+        search.Clear();border.UpdateLayout();await Dispatcher.Yield(DispatcherPriority.Background);
+        Check(Find<CheckBox>(border).First(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Portaltown").IsChecked==true,"Search lost its checked map when restored");
+        var lists=Find<ComboBox>(border).Single();lists.SelectedItem="Arena maps";Check(dialog.MapList=="Arena maps","Existing map-list selector was unusable");
+        var listName=Find<TextBox>(border).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Map list name");listName.Text="Event maps";Check(dialog.MapList=="Event maps","New map-list name was not editable with the app theme");
+        rotation.AddContent(dialog.SelectedModes,dialog.SelectedMaps,dialog.MapList);
+        Check(rotation.Assignments["Sticky Fists KOTH"].Contains("Event maps")&&rotation.MapSelection("Portaltown",installed.Maps).FileId==map.Id,"Picker selection did not create a playable custom rotation");
+        var add=Find<Button>(border).Single(b=>(string?)b.Content=="Add to rotation");Check(add.TranslatePoint(new Point(0,0),border).Y+add.ActualHeight<=500,"Picker action clipped at its minimum height");
+        border.Child=null;dialog.Content=root;dialog.Close();
+        Check(Control<Button>(w,"HostingAddContentButton")!=null,"Custom content picker is not accessible from SpinGate");
+        var pools=Get<Dictionary<string,HostingRotation>>(w,"hostingRotations");string preset=(string)Control<ComboBox>(w,"HostingPreset").SelectedItem;
+        var previous=pools[preset];var previousSnapshot=Get<GameSnapshot?>(w,"snapshot");
+        var custom=new HostingRotation{Gamemodes=["Sticky Fists KOTH"],MapLists=new(){["Placeholder"]=["Academy"]},Assignments=[]};
+        custom.AddContent(["Sticky Fists KOTH"],installed.Maps,"Custom maps");pools[preset]=custom;Set(w,"snapshot",installed);
+        var game=new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild);Set(w,"hostControlGame",game);
+        var menu=new HostControlState("menu","custom-instance","","",0,null,[],[],["create"],""){RuntimeSession="custom-runtime",CreationSupported=true};
+        Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory"){Controls=menu});int creates=0,selects=0;
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)((g,s,a,t,v,r,c)=>{
+            Check(t=="Sticky Fists KOTH"&&v=="Portaltown"&&installed.Maps.Any(m=>m.Id==r),"Custom selection lost the saved mode, real map name or exact map identity");
+            if(a=="create")creates++;else {Check(a=="select"&&r==installed.Maps[1].Id,"Next match used a display alias or wrong same-named custom map");selects++;}
+            return Task.FromResult(new HostControlResult("requested","Requested"){RequestId=new('a',32)});}));
+        await (Task)Call(w,"CreateHostingLobby")!;Check(creates==1,"Custom content did not reach native lobby creation");Set(w,"hostingCreation",null);
+        var lobby=menu with{Phase="lobby",Code="CUST12",Actions=["select","start"],RotationSupported=true};Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","CUST12","Custom"){Controls=lobby});
+        Set(w,"hostingResult",new HostingSpin("Sticky Fists KOTH",custom.MapLists["Custom maps"][1]));
+        var now=DateTimeOffset.UtcNow;Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>now));Call(w,"BeginHostingRotation",false);
+        await (Task)Call(w,"TickHostingRotation")!;now=now.AddSeconds(2);await (Task)Call(w,"TickHostingRotation")!;Check(selects==1,"Custom content did not reach native rotation");
+        Call(w,"HostingCancelRotation",w,new RoutedEventArgs());pools[preset]=previous;Set(w,"snapshot",previousSnapshot);Set(w,"hostControlTransport",null);Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
     }
     sealed class FakeHosting : HttpMessageHandler
     {

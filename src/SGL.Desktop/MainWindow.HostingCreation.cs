@@ -35,8 +35,7 @@ public partial class MainWindow
         try
         {
             var choice=hostingSpinner.Spin(CurrentHostingRotation,snapshot?.Modes.Select(m=>m.Name)??[]);
-            var maps=snapshot?.Maps.Where(m=>m.Name.Equals(choice.Map,StringComparison.OrdinalIgnoreCase)).ToArray()??[];
-            if(maps.Length>1)throw new InvalidOperationException("More than one installed map has this name. Choose an unambiguous rotation entry.");
+            var map=CurrentHostingRotation.MapSelection(choice.Map,snapshot?.Maps??[]);
             string mode=choice.ModeSelector(snapshot?.Modes.Select(m=>m.Name)??[]);
             ResetStatisticsChoice();
             hostingStartCreatedMatch=HostingStartAfterCreate.IsChecked==true;hostingCreationActor=hostingActor;
@@ -44,7 +43,7 @@ public partial class MainWindow
             CopyHostingModeButton.IsEnabled=CopyHostingMapButton.IsEnabled=true;
             var creation=new HostingLobbyCreation(hostControlState,choice,hostControlClock());hostingCreation=creation;
             HostControlStatus.Text=creation.Message;SetHostingCreationStatus(creation.Message);RefreshHostControlButtons();RefreshHostingLobbyButtons();
-            var result=await RunHostControl("create",mode,choice.Map,maps.SingleOrDefault()?.Id??"");
+            var result=await RunHostControl("create",mode,map.Name,map.FileId);
             creation.Acknowledge(result);TickHostingCreation();
         }
         catch(Exception error){hostingCreation=null;HostControlStatus.Text=error.Message;SetHostingCreationStatus(error.Message);RefreshHostControlButtons();RefreshHostingLobbyButtons();}

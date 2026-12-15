@@ -18,6 +18,7 @@ public partial class MainWindow
         bool busy=hostingRotationRun!=null || hostingCreation!=null || hostingCreationCompleting;
         HostingAutoRotate.IsEnabled=hostControlState.RotationSupported || busy || HostingAutoRotate.IsChecked==true;
         HostingShuffleTeams.IsEnabled=!hostControlBusy && !busy;
+        HostingAddContentButton.IsEnabled=!hostControlBusy && !busy;
         HostingNextMatchButton.IsEnabled=!busy && !hostControlBusy && hostControlGame!=null && hostControlState.RotationSupported && hostControlState.Code.Length>0
             && (hostControlState.Phase=="lobby" && hostControlState.Allows("select") || hostControlState.Phase=="match" && (hostControlState.Postgame?hostControlState.Allows("return"):hostControlState.Allows("end")));
         HostingCancelRotationButton.IsEnabled=hostingRotationRun!=null || hostingCreation==null && HostingAutoRotate.IsChecked==true;
@@ -67,11 +68,10 @@ public partial class MainWindow
             CopyHostingModeButton.IsEnabled=CopyHostingMapButton.IsEnabled=true;
         }
         var result=hostingResult!;
-        var maps=snapshot?.Maps.Where(m=>m.Name.Equals(result.Map,StringComparison.OrdinalIgnoreCase)).ToArray()??[];
-        if(maps.Length>1)throw new InvalidOperationException("More than one installed map has this name. Rename the map or choose an unambiguous rotation entry.");
+        var map=CurrentHostingRotation.MapSelection(result.Map,snapshot?.Maps??[]);
         rotationSkipCurrentStats=hostControlState.Phase=="lobby" && !automatic || hostControlState.Phase=="match" && !hostControlState.Postgame && !automatic;
         rotationCaptureAfter=automatic?rotationObservedAt:rotationCurrentMatch==HostContextKey(hostControlState)?rotationCurrentSince:hostControlClock();
-        hostingRotationRun=new(hostControlState,result,maps.SingleOrDefault()?.Id??"",hostControlClock(),result.ModeSelector(snapshot?.Modes.Select(m=>m.Name)??[]));
+        hostingRotationRun=new(hostControlState,result,map.FileId,hostControlClock(),result.ModeSelector(snapshot?.Modes.Select(m=>m.Name)??[]),map.Name);
         rotationObservedMatch="";rotationPostgameSeen=false;
         RefreshHostControlButtons();
     }
@@ -108,7 +108,7 @@ public partial class MainWindow
             HostingRotationStatus.Text=run.Message;
             if(action!=null)
             {
-                var response=await RunHostControl(action,action=="select"?run.ModeSelector:"",action=="select"?run.Choice.Map:"",action=="select"?run.MapFileId:"");
+                var response=await RunHostControl(action,action=="select"?run.ModeSelector:"",action=="select"?run.MapSelector:"",action=="select"?run.MapFileId:"");
                 if(!ReferenceEquals(hostingRotationRun,run))return;
                 run.Acknowledge(action,response??new("unconfirmed","The game context changed. Rotation stopped; no action was retried."));
                 HostingRotationStatus.Text=run.Message;

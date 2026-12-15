@@ -121,6 +121,7 @@
                         <TextBlock Text="SpinGate" FontSize="22" Margin="0,0,0,10"/>
                         <TextBlock Text="Rotation preset" Margin="0,0,0,5"/>
                         <ComboBox x:Name="HostingPreset" SelectionChanged="HostingPresetChanged"/>
+                        <Button x:Name="HostingAddContentButton" Content="Add custom content…" Click="AddHostingContent" HorizontalAlignment="Left" Margin="0,8,0,0" ToolTip="Choose installed maps and gamemodes and link them to this rotation."/>
                         <Grid Margin="0,18,0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,12,0"><TextBlock Text="GAMEMODE" Foreground="#B9B7D6"/><TextBlock x:Name="HostingSpinMode" Text="Ready to spin" FontSize="26" Foreground="{StaticResource Gold}" TextWrapping="Wrap" Margin="0,6,0,8"/><Button x:Name="CopyHostingModeButton" Content="Copy gamemode" Click="CopyHostingMode" HorizontalAlignment="Left" IsEnabled="False"/></StackPanel>
                             <StackPanel Grid.Column="1"><TextBlock Text="MAP" Foreground="#B9B7D6"/><TextBlock x:Name="HostingSpinMap" Text="—" FontSize="26" Foreground="{StaticResource Gold}" TextWrapping="Wrap" Margin="0,6,0,8"/><Button x:Name="CopyHostingMapButton" Content="Copy map" Click="CopyHostingMap" HorizontalAlignment="Left" IsEnabled="False"/></StackPanel>
