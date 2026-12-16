@@ -479,11 +479,6 @@ public partial class MainWindow : Window
             throw new IOException("This mode changed outside SGL after you opened it. Reopen it, or duplicate your edited mode before saving.");
         if (Modes.GameRunning())
             throw new InvalidOperationException("Close Splitgate before saving to the game. You can keep editing while it runs.");
-        string outside = string.Join(", ", Configuration.Rules(payload!).SelectMany(rule => GamemodeUi.Fields(payload!, rule)
-            .Where(f => f["ui"]?["min"] != null && Configuration.Value(payload!, f, rule.Id) is JsonNode v && double.TryParse(Text(v), CultureInfo.InvariantCulture, out var n) && (n < (double)f["ui"]!["min"]! || n > (double)f["ui"]!["max"]!))
-            .Select(f => rule.Name + ": " + (string)f["ui"]!["label"]!)));
-        if (outside.Length > 0 && !Confirm("Outside documented in-game slider range: " + outside + ". The game may clamp or ignore these values. Save anyway?"))
-            return;
         if (history == null)
             throw new IOException("History is unavailable. Refresh and resolve the history error before saving.");
         history.Capture(snapshot, "Checkpoint before SGL save");
