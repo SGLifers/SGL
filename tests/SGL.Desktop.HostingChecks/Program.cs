@@ -56,6 +56,34 @@ static class HostingDesktopChecks
         await (Task)Call(w,"TickHostingRotation")!;Check(sent.SequenceEqual(new[]{"select","start"}),"Verified lobby selection did not start exactly once");
         Call(w,"ApplyHostControls",State("match","next"));await (Task)Call(w,"TickHostingRotation")!;
         Check(typeof(MainWindow).GetField("hostingRotationRun",Flags)!.GetValue(w)==null,"Launched rotation stayed active");
+        var startAfterRotation=Control<CheckBox>(w,"HostingStartAfterRotation");
+        startAfterRotation.IsChecked=false;
+        foreach(bool automatic in new[]{false,true})
+        {
+            sent.Clear();
+            Control<CheckBox>(w,"HostingAutoRotate").IsChecked=automatic;
+            Set(w,"hostingResult",new HostingSpin("Custom A","Map A"));
+            if(automatic)
+            {
+                Call(w,"ApplyHostControls",State("match","pause"));await (Task)Call(w,"TickHostingRotation")!;
+                Call(w,"ApplyHostControls",State("match","pause",true));await (Task)Call(w,"TickHostingRotation")!;
+                time=time.AddSeconds(9);await (Task)Call(w,"TickHostingRotation")!;
+            }
+            Call(w,"ApplyHostControls",State("lobby"));
+            if(!automatic)Call(w,"HostingNextMatch",w,new RoutedEventArgs());
+            await (Task)Call(w,"TickHostingRotation")!;
+            time=time.AddSeconds(2);await (Task)Call(w,"TickHostingRotation")!;
+            Check(!startAfterRotation.IsEnabled && !Control<Button>(w,"HostStartMatchButton").IsEnabled,"Start controls allowed changes during selection");
+            Call(w,"ApplyHostControls",State("lobby") with {Selection=new(selection,"verified","")});
+            await (Task)Call(w,"TickHostingRotation")!;
+            time=time.AddMinutes(2);await (Task)Call(w,"TickHostingRotation")!;
+            Check(sent.SequenceEqual(automatic?new[]{"return","select"}:new[]{"select"}) && selectors.Last()=="Custom A","Rotation did not wait in the lobby after applying the preview");
+            Check(startAfterRotation.IsEnabled && Control<Button>(w,"HostStartMatchButton").IsEnabled && Control<CheckBox>(w,"HostingAutoRotate").IsChecked==automatic,"Manual start unavailable or rotation choice lost");
+            Check(typeof(MainWindow).GetField("hostingResult",Flags)!.GetValue(w)==null,"Applied preview was not consumed");
+            Call(w,"HostStartMatch",w,new RoutedEventArgs());
+            Check(sent.Last()=="start" && sent.Count(a=>a=="start")==1,"Explicit start did not launch the prepared match once");
+        }
+        startAfterRotation.IsChecked=true;
         // A displayed faction is frozen for the transition, not rerolled or
         // resolved back to the family's default Aeros alias.
         Control<CheckBox>(w,"HostingAutoRotate").IsChecked=false;
@@ -401,6 +429,7 @@ static class HostingDesktopChecks
         Directory.CreateDirectory(cloud); File.WriteAllText(Path.Combine(cloud, "CloudSaveManifest.json"), "{\"Files\":[]}");
         var w = new MainWindow(["--data", data, "--cloud-save", cloud, "--no-update", "--no-mod-refresh"]);
         Check(Control<CheckBox>(w,"HostingAutoRotate").IsChecked==true,"Automatic rotation is not on by default");
+        Check(Control<CheckBox>(w,"HostingStartAfterRotation").IsChecked==true,"Start after rotation is not on by default");
         Check(Control<CheckBox>(w,"HostingShuffleTeams").IsChecked==true,"Team shuffling is not on by default");
         Control<CheckBox>(w,"HostingShuffleTeams").IsChecked=false;
         string scoreboardOutput=Path.Combine(data,"ScoreboardPoC");
@@ -590,10 +619,13 @@ static class HostingDesktopChecks
         render.Child = null; w.Content = rootElement;
         Set(w,"hostingOpenCode","RECO12");Set(w,"hostingAnnouncementId",new string('e',32));
         collectStats.IsChecked=false;Call(w,"SaveHostingRecovery");
+        var rotationStart=Control<CheckBox>(w,"HostingStartAfterRotation");
+        rotationStart.IsChecked=false;Call(w,"HostingStartAfterRotationChanged",rotationStart,new RoutedEventArgs());
         w.Close();
         http.CurrentAnnouncement=new string('e',32);
         http.Recovery=new JsonObject{["status"]="open",["code"]="RECO12",["announcementId"]=http.CurrentAnnouncement,["lobbyName"]="Restored lobby",["gamemode"]="Custom A",["map"]="Map B"};
         var restored=new MainWindow(["--data",data,"--cloud-save",cloud,"--no-update","--no-mod-refresh","--no-host-reconnect"]);
+        Check(Control<CheckBox>(restored,"HostingStartAfterRotation").IsChecked==false,"Manual rotation start did not survive restart");
         Check(Control<CheckBox>(restored,"HostingStartAfterCreate").IsChecked==true,"Saved automatic-start preference did not survive restart");
         Check(Control<CheckBox>(restored,"HostingShuffleTeams").IsChecked==false,"Team shuffle opt-out did not survive restart");
         Check(File.ReadAllText(existingScoreboardStatus)=="retained collector runtime status","Startup repair replaced existing collector status");

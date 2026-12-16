@@ -18,6 +18,7 @@ public partial class MainWindow
         bool busy=hostingRotationRun!=null || hostingCreation!=null || hostingCreationCompleting;
         HostingClearDrawButton.IsEnabled = !busy;
         HostingAutoRotate.IsEnabled = hostingCreation == null && !hostingCreationCompleting;
+        HostingStartAfterRotation.IsEnabled=!busy;
         HostingShuffleTeams.IsEnabled=!hostControlBusy && !busy;
         HostingAddContentButton.IsEnabled = HostingNewPresetButton.IsEnabled = HostingAdvanced.IsEnabled = CanEditRotation;
         HostingNextMatchButton.IsEnabled=!busy && !hostControlBusy && hostControlGame!=null && hostControlState.RotationSupported && hostControlState.Code.Length>0
@@ -35,6 +36,17 @@ public partial class MainWindow
         if(HostingRotationStatus!=null)HostingRotationStatus.Text=message;
         RefreshHostControlButtons();
     }
+    void HostingStartAfterRotationChanged(object sender,RoutedEventArgs e)
+    {
+        if(!hostingReady)return;
+        try
+        {
+            var prefs=Preferences();
+            prefs["hostingStartAfterRotation"]=HostingStartAfterRotation.IsChecked==true;
+            SGL.Core.Json.Atomic(Path.Combine(dataRoot,"settings.json"),prefs.ToJsonString());
+        }
+        catch(Exception error){HostingRotationStatus.Text="Match start preference could not be saved: "+error.Message;}
+    }
     void HostingAutoRotateChanged(object sender,RoutedEventArgs e)
     {
         try {var prefs=Preferences();prefs["hostingAutoRotate"]=HostingAutoRotate.IsChecked==true;SGL.Core.Json.Atomic(Path.Combine(dataRoot,"settings.json"),prefs.ToJsonString());}
@@ -49,8 +61,13 @@ public partial class MainWindow
     async void HostingNextMatch(object sender,RoutedEventArgs e)
     {
         if(!HostingNextMatchButton.IsEnabled)return;
-        if(hostControlState.Phase=="match" && !hostControlState.Postgame
-            && MessageBox.Show(this,"End this match and start the next rotation selection for everyone? The interrupted match will not count as completed stats.","Next match",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(hostControlState.Phase=="match" && !hostControlState.Postgame)
+        {
+            string prompt=HostingStartAfterRotation.IsChecked==true
+                ?"End this match and start the next match for everyone?"
+                :"End this match and set the next map and gamemode? Everyone will wait in the lobby.";
+            if(MessageBox.Show(this,prompt+" The interrupted match will not count as completed stats.","Next match",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        }
         try
         {
             BeginHostingRotation(false);
@@ -67,7 +84,8 @@ public partial class MainWindow
         var map=CurrentHostingRotation.MapSelection(result.Map,snapshot?.Maps??[]);
         rotationSkipCurrentStats=hostControlState.Phase=="lobby" && !automatic || hostControlState.Phase=="match" && !hostControlState.Postgame && !automatic;
         rotationCaptureAfter=automatic?rotationObservedAt:rotationCurrentMatch==HostContextKey(hostControlState)?rotationCurrentSince:hostControlClock();
-        hostingRotationRun=new(hostControlState,result,map.FileId,hostControlClock(),result.ModeSelector(snapshot?.Modes.Select(m=>m.Name)??[]),map.Name);
+        hostingRotationRun=new(hostControlState,result,map.FileId,hostControlClock(),result.ModeSelector(snapshot?.Modes.Select(m=>m.Name)??[]),map.Name,
+            startAfterSelection:HostingStartAfterRotation.IsChecked==true);
         rotationObservedMatch="";rotationPostgameSeen=false;
         RefreshHostControlButtons();
     }

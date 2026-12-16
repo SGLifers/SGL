@@ -14,12 +14,14 @@ public sealed class HostingMatchRotation
     readonly string instance,runtime,code;
     DateTimeOffset? postgameAt,lobbyAt;
     string selectionId="";
+    readonly bool startAfterSelection;
     bool awaiting;
-    public HostingMatchRotation(HostControlState state,HostingSpin choice,string mapFileId,DateTimeOffset now,string? modeSelector=null,string? mapSelector=null)
+    public HostingMatchRotation(HostControlState state,HostingSpin choice,string mapFileId,DateTimeOffset now,string? modeSelector=null,string? mapSelector=null,bool startAfterSelection=true)
     {
         if(!state.RotationSupported || state.Phase is not ("match" or "lobby") || state.Code.Length==0 || state.RuntimeSession.Length==0)
             throw new InvalidOperationException("Wait for your hosted lobby and the updated collector.");
         HostingRotation.Name(choice.Gamemode);HostingRotation.Name(choice.Map);
+        this.startAfterSelection=startAfterSelection;
         Choice=choice;MapFileId=mapFileId;ModeSelector=HostingRotation.Name(modeSelector??choice.ModeSelector([]));MapSelector=HostingRotation.Name(mapSelector??choice.Map);Began=now;instance=state.Instance;runtime=state.RuntimeSession;code=state.Code;
         Stage=state.Phase=="lobby"?"lobby":state.Postgame?"postgame":"ending";
     }
@@ -59,7 +61,12 @@ public sealed class HostingMatchRotation
             if(state.Phase!="lobby"){Stop("The lobby changed while selecting the next match.");return null;}
             if(state.Selection is not {} result || result.Id!=selectionId)return null;
             if(result.Status=="rejected"){Stop(result.Message);return null;}
-            if(result.Status=="verified")return Send("start","Starting the next match…");
+            if(result.Status=="verified")
+            {
+                if(startAfterSelection)return Send("start","Starting the next match…");
+                Stage="done";
+                Message=$"Applied {Choice.SelectionName} · {Choice.Map}. Choose Start match when ready.";
+            }
         }
         return null;
     }

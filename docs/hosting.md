@@ -11,7 +11,9 @@ The preview puts **Current match** and **Rotation** together. Start, restart or 
 
 Choose **Original**, **Quick Play** or your own preset. **Edit rotation** opens the [rotation editor](host-rotation.md#rotation-editor). **+ New** starts a blank preset. Editing works offline. The game bridge applies the selection when you host.
 
-**Spin** previews a matchup without changing Splitgate. **Re-spin** replaces that preview. **Clear draw** returns to random selection. **Create lobby**, **Next match** and automatic rotation consume the displayed draw once, or draw if none is queued. **Start match** starts the current in-game configuration. Use the copy icons beside a preview to copy either name.
+**Spin** previews a matchup without changing Splitgate. **Re-spin** replaces that preview. **Clear draw** returns to random selection. **Create lobby**, **Next match** and automatic rotation consume the displayed draw once, or draw if none is queued. Use the copy icons beside a preview to copy either name.
+
+Turn off **Start next match automatically** to have **Next match** and automatic rotation set the map and gamemode and wait in the lobby. Choose **Start match** to play the current selection. This option defaults to on and is saved separately from the start option for new lobbies.
 
 Only modes linked to maps participate. A mode avoids its most recent half-pool of draws. Maps share a cooldown across overlapping lists. If every map is cooling down, SGL uses the oldest eligible map. A single-item list always works.
 

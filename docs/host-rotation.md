@@ -4,7 +4,9 @@ The Hosting page can apply a matchup directly to your custom lobby and start it.
 
 ## Next match
 
-Choose a rotation preset and click **Spin** to preview the next map and gamemode, then **Next match** to apply them. If there is no displayed result, Next match spins first. From an active match, SGL asks before ending it; that interrupted match is excluded from completed-match statistics. From postgame it waits for the completed scoreboard when collection is running, then returns to the lobby. The next map and mode must both be confirmed in the native lobby configuration before SGL starts the match.
+Choose a rotation preset and click **Spin** to preview the next map and gamemode, then **Next match** to apply them. If there is no displayed result, Next match spins first. From an active match, SGL asks before ending it; that interrupted match is excluded from completed-match statistics. From postgame it waits for the completed scoreboard when collection is running, then returns to the lobby. SGL waits for Splitgate to confirm both selections.
+
+**Start next match automatically** is on by default. Turn it off to stay in the lobby after **Next match** or automatic rotation applies the map and gamemode. Choose **Start match** when everyone is ready. SGL remembers this choice separately from the automatic start option beside **Create lobby**.
 
 Installed custom maps are selected by their file identity and the game's native UGC map view model, preserving P2P map streaming. Built-in modes use the exact variant identities in the base-mode catalog. Installed custom modes use their exact in-game names so their saved rules are retained. Duplicate or unavailable native selections stop rotation with a message. A missing map never results in starting the old map with a new mode. Keep the desired maps installed before playing.
 

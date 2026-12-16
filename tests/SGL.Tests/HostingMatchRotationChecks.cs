@@ -47,6 +47,15 @@ static class HostingMatchRotationChecks
         run.Acknowledge("start",new("requested",""));
         check(run.Next(lobby,now.AddSeconds(22),true)==null,"Start request was repeated");
         run.Next(State("match","game"),now.AddSeconds(24),true);check(run.Stage=="done","A new match reusing its native object names was not observed");
+        var setup=new HostingMatchRotation(lobby,new("Mode","Map"),"",now,startAfterSelection:false);
+        setup.Next(lobby,now,true);
+        check(setup.Next(lobby,now.AddSeconds(2),true)=="select","Manual start skipped selection");
+        setup.Acknowledge("select",new("requested",""){RequestId=id});
+        check(setup.Next(lobby with {Selection=new(new('b',32),"verified","")},now.AddSeconds(3),true)==null && !setup.Finished,"Old selection was marked ready");
+        check(setup.Next(lobby with {Selection=new(id,"pending","")},now.AddSeconds(4),true)==null && !setup.Finished,"Pending selection was marked ready");
+        var ready=lobby with {Selection=new(id,"verified","")};
+        check(setup.Next(ready,now.AddSeconds(5),true)==null && setup.Stage=="done" && setup.Message.Contains("Start match"),"Manual start did not finish at verified selection");
+        check(setup.Next(ready,now.AddMinutes(2),true)==null && setup.Stage=="done","Waiting in lobby started or timed out the prepared match");
         foreach(var action in new[]{"end","return","select","start"})
         {
             var failed=new HostingMatchRotation(lobby,new("Mode","Map"),"",now);

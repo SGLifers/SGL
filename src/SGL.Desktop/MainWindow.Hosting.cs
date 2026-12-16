@@ -48,6 +48,7 @@ public partial class MainWindow
         InitializeStatistics(); InitializeHostControls(); RenderHostingRotation(); RefreshHostingAccount();
         HostingStartAfterCreate.IsChecked=(bool?)Preferences()["hostingStartAfterCreate"]??false;
         HostingShuffleTeams.IsChecked=(bool?)Preferences()["hostingShuffleTeams"]??true;
+        HostingStartAfterRotation.IsChecked=(bool?)Preferences()["hostingStartAfterRotation"]??true;
         HostingAutoRotate.IsChecked=(bool?)Preferences()["hostingAutoRotate"]??true;
         HostingRotationStatus.Text = "";
         if (notice != null) HostingSpinStatus.Text = notice;

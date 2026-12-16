@@ -123,11 +123,12 @@
                                     </Grid>
                                     <WrapPanel>
                                         <Button x:Name="HostingSpinButton" Content="Spin" Click="HostingSpinClick" ToolTip="Preview a random matchup without changing the game"/>
-                                        <Button x:Name="HostingNextMatchButton" Content="Next match" Click="HostingNextMatch" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" ToolTip="Apply this draw in Splitgate and start it. Draw first if no matchup is selected."/>
+                                        <Button x:Name="HostingNextMatchButton" Content="Next match" Click="HostingNextMatch" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" ToolTip="Apply the preview or draw a matchup if none is selected. Turn off automatic start to wait in the lobby."/>
                                         <Button x:Name="HostingClearDrawButton" Visibility="Collapsed" Content="Clear draw" Click="ClearHostingDraw" ToolTip="Discard the preview and return to a random draw"/>
                                         <Button x:Name="HostingCancelRotationButton" Content="Cancel rotation" Click="HostingCancelRotation" IsEnabled="False"/>
                                     </WrapPanel>
                                     <CheckBox x:Name="HostingAutoRotate" Content="Automatically rotate after matches" Click="HostingAutoRotateChanged" Margin="0,10,0,4" ToolTip="Use this preset after completed matches while SGL remains open. Waits for collected scoreboards. Enabled by default; your choice is saved."/>
+                                    <CheckBox x:Name="HostingStartAfterRotation" Content="Start next match automatically" Click="HostingStartAfterRotationChanged" Margin="0,4,0,4" ToolTip="Applies to Next match and automatic rotation. Turn off to stay in the lobby after the map and gamemode are set."/>
                                     <CheckBox x:Name="HostingShuffleTeams" Content="Shuffle teams between matches" Click="HostingShuffleTeamsChanged" Margin="0,4,0,4" ToolTip="Randomize active human players into evenly sized teams before starts requested in SGL. Spectators stay spectating; free-for-all is skipped. Enabled by default; your choice is saved."/>
                                     <TextBlock x:Name="HostingRotationStatus" TextWrapping="Wrap" Foreground="#B9B7D6" Margin="0,4,0,0" Style="{StaticResource HostingNotice}"/>
                                     <TextBlock x:Name="HostingSpinStatus" TextWrapping="Wrap" Foreground="#F3BE4F" Style="{StaticResource HostingNotice}"/>
