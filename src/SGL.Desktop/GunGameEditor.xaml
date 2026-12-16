@@ -1,0 +1,101 @@
+<UserControl x:Class="SGL.Desktop.GunGameEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:SGL.Desktop" Foreground="{StaticResource Ink}">
+    <UserControl.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="6,5"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,0,5,5"/>
+        </Style>
+        <Style x:Key="StageAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Margin" Value="3,0,0,0"/>
+            <Setter Property="Width" Value="25"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <EventSetter Event="Click" Handler="EditRow"/>
+        </Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="5,5,24,5"/>
+            <Setter Property="MaxDropDownHeight" Value="320"/>
+            <Setter Property="ToolTip" Value="{Binding SelectedItem, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="IsSynchronizedWithCurrentItem" Value="False"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,4,6">
+            <TextBlock Text="SGL extra" Foreground="{StaticResource Gold}" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12"/>
+            <TextBlock Text="Weapon progression" FontWeight="SemiBold" FontSize="17"/>
+        </DockPanel>
+        <StackPanel x:Name="Tools" Grid.Row="1">
+            <WrapPanel>
+                <Button x:Name="Add" Content="+ Stage" Background="{StaticResource Gold}" Foreground="#171027" Click="AddStage" ToolTip="Append a new stage"/>
+                <Button x:Name="Shuffle" Content="Shuffle" Click="ShuffleStages" ToolTip="Shuffle complete stages, including the last stage"/>
+                <Button x:Name="All" Content="All guns" Click="Replace" ToolTip="33 guns, then Fubar, BFB and Fists"/>
+                <Button x:Name="Stock" Content="Default" Click="Replace" ToolTip="Restore the 25 original stages"/>
+                <Button x:Name="Copy" Click="CopyStages" ToolTip="Replace the other phase’s sequence with this one"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,2,0,5">
+                <TextBlock x:Name="Summary" Foreground="#B9B7D6" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="13" TextWrapping="Wrap"/>
+                <Button x:Name="Sync" Content="Match stage count" Click="SyncLimit" Margin="0" Padding="6,2" ToolTip="Enable the score limit and set it to the number of stages"/>
+            </WrapPanel>
+        </StackPanel>
+        <TextBlock x:Name="Error" Grid.Row="1" Foreground="#FFB9B9" TextWrapping="Wrap" Visibility="Collapsed"/>
+        <Grid x:Name="Labels" Grid.Row="2" Margin="6,2,21,5" TextElement.Foreground="#B9B7D6" TextElement.FontSize="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="30"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="112"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="#"/><TextBlock Grid.Column="1" Text="Weapon"/><TextBlock Grid.Column="2" Text="Equipment"/>
+        </Grid>
+        <ListBox x:Name="Stages" Grid.Row="3" BorderThickness="0" AutomationProperties.Name="Gun Game stages"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="Padding" Value="5,4"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Row" Padding="{TemplateBinding Padding}" BorderBrush="#302F51" BorderThickness="0,0,0,1">
+                                    <ContentPresenter/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#302C50"/></Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource Gold}"/></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="30"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="112"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Number}" Foreground="{StaticResource Gold}" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Weapons}" SelectedItem="{Binding Weapon, Mode=TwoWay}"
+                                  local:DropDownSearch.Enabled="True" IsTextSearchEnabled="False" AutomationProperties.Name="{Binding WeaponLabel}"/>
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding Items}" SelectedItem="{Binding Equipment, Mode=TwoWay}" AutomationProperties.Name="{Binding EquipmentLabel}"/>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal">
+                            <Button Style="{StaticResource StageAction}" Content="↑" Tag="Up" ToolTip="Move stage up" IsEnabled="{Binding CanMoveUp}"/>
+                            <Button Style="{StaticResource StageAction}" Content="↓" Tag="Down" ToolTip="Move stage down" IsEnabled="{Binding CanMoveDown}"/>
+                            <Button Style="{StaticResource StageAction}" Content="+" Tag="Clone" ToolTip="Duplicate stage" IsEnabled="{Binding CanAdd}"/>
+                            <Button Style="{StaticResource StageAction}" Content="×" Tag="Remove" ToolTip="Remove stage" IsEnabled="{Binding CanRemove}"/>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>

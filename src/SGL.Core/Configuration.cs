@@ -54,7 +54,7 @@ public static class Configuration
             result.Add(pair.Value!["Options"]!.AsObject());
         return result;
     }
-    static HashSet<string> PhaseContextIds(JsonObject payload, string contextId)
+    internal static HashSet<string> PhaseContextIds(JsonObject payload, string contextId)
     {
         var map = payload["Options"]!["OptionMap"]!.AsObject();
         if (!map.ContainsKey(contextId)) throw new InvalidDataException("Unknown rule context.");

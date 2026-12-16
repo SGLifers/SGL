@@ -9,6 +9,7 @@ void Check(bool test, string message) { assertions++; if (!test) throw new Excep
 void Reject(Action action, string message) { bool failed = false; try { action(); } catch { failed = true; } Check(failed, message); }
 BaseModeChecks.Run(Check);
 GamemodeAuditChecks.Run(Check);
+GunGameChecks.Run(Check);
 BatchActionChecks.Run(Check);
 LibraryBrowseChecks.Run(Check);
 InstalledPreviewChecks.Run(Check);

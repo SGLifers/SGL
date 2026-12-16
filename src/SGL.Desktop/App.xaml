@@ -101,7 +101,7 @@
                                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                                         <StackPanel x:Name="SearchPanel" Visibility="Collapsed" Margin="8">
                                             <TextBlock Text="Search base modes" Foreground="#B9B7D6" FontSize="12" Margin="0,0,0,4" />
-                                            <TextBox x:Name="PART_DropDownSearch" Text="{Binding Path=(local:DropDownSearch.Query), RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search base modes" AutomationProperties.Name="Search base modes" />
+                                            <TextBox x:Name="PART_DropDownSearch" Text="{Binding Path=(local:DropDownSearch.Query), RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search choices" AutomationProperties.Name="Search choices" />
                                         </StackPanel>
                                         <Grid Grid.Row="1">
                                             <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter /></ScrollViewer>

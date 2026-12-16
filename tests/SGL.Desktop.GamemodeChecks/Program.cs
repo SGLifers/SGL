@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Xml.Linq;
 using SGL.Core;
@@ -88,7 +89,73 @@ static class GamemodeDesktopChecks
         var input = Children(rows).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "modeBombExplodeTime"); input.Text = "25";
         phases.SelectedIndex = 0;
         Check(Children(rows).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "modeBombExplodeTime").Text == "50", "Editing tiebreaker changed standard phase");
-        Console.WriteLine("Passed desktop gamemode checks: every category/phase of all 88 presets, rendering preserves source values, objective search, per-mode extra markers, out-of-range indicators, and phase edits. Temporary fixtures only.");
+        Check(!categories.Items.Contains("Gun Game"), "Progression visible on Firecracker");
+        Call(w, "NewDocument", "gun-game");
+        var editor = Control<GunGameEditor>(w, "Progression");
+        var list = (ListBox)editor.FindName("Stages");
+        Check((string)categories.SelectedItem == "Gun Game" && list.Items.Count == 25, "Gun Game startup");
+        search.Text = "stage order";
+        var link = Children(rows).OfType<Button>().Single();
+        link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(search.Text == "" && editor.Visibility == Visibility.Visible, "Gun Game search navigation");
+        tabs.SelectedItem = Control<TabItem>(w, "ModesTab");
+        var gun = (JsonObject)typeof(MainWindow).GetField("payload", Flags)!.GetValue(w)!;
+        var rules = Configuration.Rules(gun);
+        var root = (FrameworkElement)w.Content; w.Content = null;
+        var frame = new Border { Child = root, Background = (Brush)new BrushConverter().ConvertFromString("#10152B")! };
+        System.Windows.Documents.TextElement.SetForeground(frame, Brushes.White);
+        System.Windows.Documents.TextElement.SetFontFamily(frame, new FontFamily("Segoe UI"));
+        System.Windows.Documents.TextElement.SetFontSize(frame, 14);
+        void Layout(int width, int height)
+        {
+            frame.Measure(new Size(width, height)); frame.Arrange(new Rect(0, 0, width, height));
+            frame.UpdateLayout(); Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background); frame.UpdateLayout();
+            Check(list.ActualWidth >= 380 && list.ActualHeight >= 60, $"Gun Game list clipped at {width} ({list.ActualWidth} x {list.ActualHeight})");
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(frame);
+            var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
+            Directory.CreateDirectory("artifacts");
+            using var file = File.Create($"artifacts/gun-game-{width}.png"); png.Save(file);
+        }
+        static IEnumerable<DependencyObject> Visuals(DependencyObject parent)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                yield return child;
+                foreach (var nested in Visuals(child)) yield return nested;
+            }
+        }
+        void Click(Button b) { b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); frame.UpdateLayout(); }
+        DependencyObject Row(int i) => list.ItemContainerGenerator.ContainerFromIndex(i);
+        void RowAction(int i, string tag) => Click(Visuals(Row(i)).OfType<Button>().Single(b => (string?)b.Tag == tag));
+        Layout(1350, 900);
+        var picks = Visuals(Row(0)).OfType<ComboBox>().ToArray();
+        Check(picks[0].Items.Count == 36 && picks[1].Items.Count == 6, "Missing stage choices");
+        Check(JsonNode.DeepEquals(GunGame.Read(gun, rules[0].Id), GunGame.Default()), "Rendering stage controls mutated grants");
+        picks[0].SelectedItem = "Cadence"; picks[1].SelectedItem = "Sticky Grenade";
+        RowAction(0, "Clone");
+        Check(list.Items.Count == 26 && GunGame.Limit(gun, rules[0].Id) == 26, "Duplicate did not update score");
+        RowAction(1, "Down");
+        RowAction(0, "Remove");
+        var moved = GunGame.Read(gun, rules[0].Id);
+        Check(GunGame.Name(moved[1]!, false) == "Cadence" && GunGame.Name(moved[1]!, true) == "Sticky Grenade", "Stage edit, duplicate or move lost equipment");
+        Check(JsonNode.DeepEquals(GunGame.Read(gun, rules[1].Id), GunGame.Default()), "Tiebreaker changed");
+        editor.Open(gun, rules[0], () => { }, action => action(), _ => true);
+        Click((Button)editor.FindName("All")); Click((Button)editor.FindName("Copy"));
+        Check(list.Items.Count == 36 && GunGame.Limit(gun, rules[1].Id) == 36, "Preset and copy");
+        Click((Button)editor.FindName("Shuffle"));
+        Check(GunGame.Read(gun, rules[0].Id).Select(k => GunGame.Name(k!, false)).Order().SequenceEqual(GunGame.WeaponNames), "Shuffle changed stage membership");
+        Click((Button)editor.FindName("Stock")); Click((Button)editor.FindName("Add"));
+        Check(list.Items.Count == 26, "Default and append");
+        Layout(1000, 700);
+        Check(list.SelectedIndex == 25, "Append did not select the new stage");
+        phases.SelectedIndex = 1;
+        Check(list.Items.Count == 36, "Phase switch lost copied stages");
+        search.Text = "All guns";
+        Call(w, "Load", Configuration.New("koth"), null);
+        Check(editor.Visibility == Visibility.Collapsed && !categories.Items.Contains("Gun Game") && search.Text == "", "Progression leaked across modes");
+        typeof(MainWindow).GetField("dirty", Flags)!.SetValue(w, false);
+        Console.WriteLine("Passed desktop gamemode checks: all 88 presets, both phases, search, markers, stage editing and narrow layout. Temporary fixtures only.");
         app.Shutdown();
     }
 }

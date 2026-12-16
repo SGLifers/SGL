@@ -15,6 +15,9 @@ public static class SettingSearch
         new[] { (string?)field["label"], (string?)field["id"], (string?)field["property"], (string?)field["help"],
             (string?)field["ui"]?["label"], (string?)field["ui"]?["category"], (string?)field["ui"]?["description"] }
         .Concat(field["choices"]?.AsArray().SelectMany(n => new[] { (string?)n?["label"], (string?)n?["value"] }) ?? []));
+    public static bool GunGameMatches(string query) => MatchesText(query,
+        new[] { "Gun Game", "stage order", "kit progression", "weapon sequence", "equipment", "shuffle", "all guns" }
+        .Concat(GunGame.WeaponNames).Concat(GunGame.EquipmentNames));
     public static bool LoadoutMatches(string query) => MatchesText(query,
         new[] { "Loadouts", "Primary weapon", "Secondary weapon", "Equipment", "Custom starting loadout" }
         .Concat(new[] { "weapons", "equipment" }.SelectMany(kind => Configuration.Catalog[kind]!.AsArray().Select(n => (string?)n?["name"]))));

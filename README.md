@@ -36,7 +36,11 @@ The release targets Windows x64. Windows 10/11 compatibility needs testing on ea
 
 Unknown base variants are captured in history and exportable, but read-only. KOTH has no kill-scoring component in its saved template: its five kill/death/assist scoring controls are shown as unavailable. Existing custom rules may be ignored or clamped by the game. The installed-mode history uses stable FileIds: deleting/recreating a mode outside SGL produces a distinct identity. Startup scans cannot recover edits the game never saved or intermediate changes between scans. The history selector currently displays the latest 1,000 commits; older commits remain in the local repository.
 
-Base modes are alphabetically ordered. Open **Base mode** and type in **Search base modes** to filter by part of a name or multiple words, then select a result and choose **New mode**. The selected base is retained when you close the search without choosing another mode.
+Base modes are alphabetically ordered. Open **Base mode** and type in the search box to filter by part of a name or multiple words, then select a result and choose **New mode**. The selected base is retained when you close the search without choosing another mode.
+
+For Gun Game, open an installed Gun Game mode or select **Gun Game** as the base and choose **New mode**. In the **Gun Game** category, choose each stage’s weapon and equipment. Use the arrows to reorder, **+** to duplicate or **×** to remove a stage. **+ Stage** appends a new stage. **Shuffle** randomizes all stages, including the final one. **Default** restores the original 25 stages and **All guns** builds 33 guns followed by Fubar, BFB and Fists.
+
+The sequence applies to the selected rule phase. Use **Copy to Tiebreaker** or **Copy to Standard** to use it in both. An enabled score limit that equals the previous stage count follows the new count. **Match stage count** enables and synchronizes a disabled or different limit. Set other scoring and promotion rules under **Mode**. Close Splitgate before choosing **Save to game**.
 
 Use the left sidebar for **Hosting**, **Gamemodes**, **Maps**, **Mods** and **Settings**. Maps and Gamemodes use an underlined **Installed / Community / My uploads** selector. **CloudSave folder**, refresh and complete-save backups are under **Settings**. **History** opens inside **Gamemodes → Installed**; **Back to editor** retains your unsaved changes. **Clear selection** is enabled only when more than one item is selected.
 

@@ -176,6 +176,24 @@ public partial class MainWindow : Window
             editorShareId = Guid.NewGuid().ToString("N");
         openedArchiveHash = snapshot?.Modes.SingleOrDefault(m => m.Id == id)?.ArchiveHash;
         ModeName.Text = Configuration.Name(p);
+        if (id != null && BaseModes.All.FirstOrDefault(b => b.Variant == (string?)p["Variant"]) is { } basis)
+            Base.SelectedValue = basis.Id;
+        bool gun = GunGame.Supports(p);
+        if (gun || Categories.Items.Contains("Gun Game"))
+        {
+            var categories = Configuration.Schema["ui"]!["categories"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+            if (gun) categories.Insert(0, "Gun Game");
+            changingSettingsCategory = true;
+            try
+            {
+                Categories.ItemsSource = categories;
+                settingsCategoryBeforeSearch = gun ? "Gun Game" : "Players";
+                Categories.SelectedItem = settingsCategoryBeforeSearch;
+                SettingsSearch.Clear();
+                SettingsScroll.ScrollToTop();
+            }
+            finally { changingSettingsCategory = false; }
+        }
         invalid.Clear();
         dirty = false;
         loading = false;
@@ -189,7 +207,9 @@ public partial class MainWindow : Window
         p["Options"]!["CustomName"] = "New " + BaseModes.Find(basis).Name;
         Base.SelectedValue = basis;
         Load(p);
-        if (!HostingTab.IsSelected) Status.Text = "New mode. Choose a loadout and review the base rules.";
+        if (!HostingTab.IsSelected) Status.Text = GunGame.Supports(p)
+            ? "Edit the stage order in Gun Game and the scoring rules in Mode."
+            : "New mode. Choose a loadout and review the base rules.";
     }
     void NewMode(object s, RoutedEventArgs e)
     {
@@ -252,6 +272,8 @@ public partial class MainWindow : Window
         if (payload == null || Rows == null)
             return;
         Rows.Children.Clear();
+        Progression.Visibility = Visibility.Collapsed;
+        SettingsScroll.Visibility = Visibility.Visible;
         DirtyLabel.Text = invalid.Count > 0 ? "Correct invalid values before saving" : dirty ? "Unsaved changes" : "";
         if (SettingsSearchStatus != null) SettingsSearchStatus.Text = "";
         SaveButton.IsEnabled = Configuration.Supported(payload);
@@ -266,8 +288,15 @@ public partial class MainWindow : Window
         {
             var matches = GamemodeUi.Fields(payload, CurrentRule).Where(f => SettingSearch.Matches(f, query)).ToArray();
             bool loadout = SettingSearch.LoadoutMatches(query);
-            int count = matches.Length + (loadout ? 3 : 0);
+            bool progression = GunGame.Supports(payload) && SettingSearch.GunGameMatches(query);
+            int count = matches.Length + (loadout ? 3 : 0) + (progression ? 1 : 0);
             if (SettingsSearchStatus != null) SettingsSearchStatus.Text = $"{count} matching setting{(count == 1 ? "" : "s")} across all categories";
+            if (progression)
+            {
+                var edit = new Button { Content = "Gun Game · Edit stage order and equipment", HorizontalAlignment = HorizontalAlignment.Left };
+                edit.Click += (_, _) => Categories.SelectedItem = "Gun Game";
+                Rows.Children.Add(edit);
+            }
             foreach (string group in Configuration.Schema["ui"]!["categories"]!.AsArray().Select(n => n!.GetValue<string>()))
             {
                 var fieldsInGroup = matches.Where(f => (string?)f["ui"]?["category"] == group).OrderBy(f => (int?)f["ui"]?["order"] ?? 0).ToArray();
@@ -277,6 +306,13 @@ public partial class MainWindow : Window
                 foreach (var field in fieldsInGroup) RenderField(field);
             }
             if (count == 0) Rows.Children.Add(new TextBlock { Text = "No settings match this search.", Margin = new Thickness(14), TextWrapping = TextWrapping.Wrap });
+            return;
+        }
+        if (category == "Gun Game" && GunGame.Supports(payload))
+        {
+            SettingsScroll.Visibility = Visibility.Collapsed;
+            Progression.Visibility = Visibility.Visible;
+            Progression.Open(payload, CurrentRule, MarkDirty, Run, Confirm);
             return;
         }
         if (category == "Loadouts")
