@@ -8,6 +8,7 @@ int assertions = 0;
 void Check(bool test, string message) { assertions++; if (!test) throw new Exception(message); }
 void Reject(Action action, string message) { bool failed = false; try { action(); } catch { failed = true; } Check(failed, message); }
 BaseModeChecks.Run(Check);
+BaseChangeChecks.Run(Check);
 GamemodeAuditChecks.Run(Check);
 GunGameChecks.Run(Check);
 BatchActionChecks.Run(Check);
@@ -134,6 +135,13 @@ var newOwned = Configuration.New("koth");
 newOwned["Options"]!["CustomName"] = "Recipient mode";
 ownerStore.Apply(ownerStore.Read(), null, newOwned);
 Check((string?)ownerStore.Read().Manifest["Files"]!.AsArray().Last()!["OwnerId"] == "recipient", "Imported map owner incorrectly used");
+var beforeChange = ownerStore.Read();
+var recipient = beforeChange.Modes.Single(m => m.Name=="Recipient mode");
+var migration = BaseModeChange.Preview(recipient.Payload, "tdm");
+var migrationBackup = ownerStore.Apply(beforeChange, recipient.Id, migration.Payload);
+var afterChange = ownerStore.Read();
+Check(afterChange.Modes.Count==beforeChange.Modes.Count && BaseModeChange.Identify(afterChange.Modes.Single(m=>m.Id==recipient.Id).Payload)?.Id=="tdm"
+    && File.Exists(Path.Combine(migrationBackup,"CloudSaveManifest.json")), "Changing base must update in place with backup");
 foreach (string basis in new[] { "koth", "tdm", "swat" })
 {
     var p = Configuration.New(basis);

@@ -35,8 +35,6 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(dataRoot);
         InitializeComponent();
         InitializeLoadoutTools();
-        Base.ItemsSource = BaseModes.All;
-        Base.SelectedValue = "koth";
         loading = true;
         var prefs = Preferences();
         RestorePaneWidths(prefs);
@@ -167,6 +165,7 @@ public partial class MainWindow : Window
         loading = true;
         payload = Configuration.Clone(p);
         opened = Configuration.Clone(p);
+        beforeBaseChange = null;
         selectedId = id;
         var rules = Configuration.Rules(payload);
         ruleContextId = rules[0].Id;
@@ -176,8 +175,9 @@ public partial class MainWindow : Window
             editorShareId = Guid.NewGuid().ToString("N");
         openedArchiveHash = snapshot?.Modes.SingleOrDefault(m => m.Id == id)?.ArchiveHash;
         ModeName.Text = Configuration.Name(p);
-        if (id != null && BaseModes.All.FirstOrDefault(b => b.Variant == (string?)p["Variant"]) is { } basis)
-            Base.SelectedValue = basis.Id;
+        var basis = BaseModeChange.Identify(p);
+        BaseName.Text = basis?.Name ?? "Unknown base";
+        ChangeBaseButton.IsEnabled = basis != null;
         bool gun = GunGame.Supports(p);
         if (gun || Categories.Items.Contains("Gun Game"))
         {
@@ -205,16 +205,39 @@ public partial class MainWindow : Window
     {
         var p = Configuration.New(basis);
         p["Options"]!["CustomName"] = "New " + BaseModes.Find(basis).Name;
-        Base.SelectedValue = basis;
+        Installed.UnselectAll();
         Load(p);
         if (!HostingTab.IsSelected) Status.Text = GunGame.Supports(p)
             ? "Edit the stage order in Gun Game and the scoring rules in Mode."
             : "New mode. Choose a loadout and review the base rules.";
     }
-    void NewMode(object s, RoutedEventArgs e)
+    JsonObject? beforeBaseChange;
+    void NewMode(object s, RoutedEventArgs e) => Run(() =>
     {
-        if (CanLeave() && Base.SelectedItem is BaseMode basis)
+        var picker = new BaseModeWindow { Owner = this };
+        if (picker.ShowDialog() == true && picker.SelectedBase is BaseMode basis && CanLeave())
             NewDocument(basis.Id);
+    });
+    void ChangeBase(object s, RoutedEventArgs e) => Run(() =>
+    {
+        if (payload == null) return;
+        if (invalid.Count != 0) throw new InvalidDataException("Correct invalid values before changing the base mode.");
+        var picker = new BaseModeWindow(payload) { Owner = this };
+        if (picker.ShowDialog() == true && picker.Change is { } change) ApplyBaseChange(change);
+    });
+    void ApplyBaseChange(BaseModeChange change)
+    {
+        var original = beforeBaseChange ?? opened;
+        var expected = openedArchiveHash;
+        var shareId = editorShareId;
+        Load(change.Payload, selectedId);
+        beforeBaseChange = original;
+        opened = Configuration.New(change.Target.Id);
+        openedArchiveHash = expected;
+        editorShareId = shareId;
+        MarkDirty();
+        Render();
+        Status.Text = $"Changed base to {change.Target.Name}. Save to game to apply.";
     }
     void NameChanged(object s, TextChangedEventArgs e)
     {
@@ -353,7 +376,7 @@ public partial class MainWindow : Window
             if (ruleContextId != null && Configuration.IsShared(payload!, f, ruleContextId))
                 notes.Add("Shared across rule phases");
             if (v != null && opened != null && !JsonNode.DeepEquals(v, Configuration.Value(opened, f, ruleContextId)))
-                notes.Add("Changed from opened values");
+                notes.Add(beforeBaseChange == null ? "Changed from opened values" : "Changed from base defaults");
             if (v != null && !boolean && double.TryParse(Text(v), CultureInfo.InvariantCulture, out var n) && f["ui"]?["min"] is JsonNode min && f["ui"]?["max"] is JsonNode max && (n < (double)min || n > (double)max))
                 notes.Add("Outside in-game range · " + min + "–" + max);
             marker.Text = string.Join("  |  ", notes);
@@ -363,7 +386,7 @@ public partial class MainWindow : Window
             if (f["ui"]?["min"] != null)
                 help.Text += $"  In-game: {f["ui"]!["min"]}–{f["ui"]!["max"]}. SGL: {f["min"]}–{f["max"]}.";
             if (opened != null)
-                help.Text += "  Opened: " + Text(Configuration.Value(opened, f, ruleContextId)) + ".";
+                help.Text += (beforeBaseChange == null ? "  Opened: " : "  Base default: ") + Text(Configuration.Value(opened, f, ruleContextId)) + ".";
         }
         reset.Click += (s, e) => Run(() => { if (opened != null) { Configuration.Reset(payload!, opened, f, ruleContextId); invalid.Remove(id); MarkDirty(); Render(); } });
         if (boolean)
@@ -458,7 +481,7 @@ public partial class MainWindow : Window
         if (opened != null && Confirm("Reset all editor changes to the values when this mode was opened?"))
         {
             string? expected = openedArchiveHash;
-            Load(opened, selectedId);
+            Load(beforeBaseChange ?? opened, selectedId);
             openedArchiveHash = expected;
         }
     }

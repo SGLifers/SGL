@@ -21,7 +21,7 @@ public partial class MainWindow
         if (deletingOpenedMode) { dirty = false; invalid.Clear(); }
         history.Capture(store.Read(), $"Deleted {modes.Length} gamemode(s): " + string.Join(", ", modes.Select(m => m.Name)));
         Refresh();
-        if (deletingOpenedMode) NewDocument(((BaseMode)Base.SelectedItem).Id);
+        if (deletingOpenedMode) NewDocument(payload == null ? "koth" : BaseModeChange.Identify(payload)?.Id ?? "koth");
         ShowDeletionResult($"{modes.Length} gamemode(s)", result);
     });
     void DeleteMapClick(object sender, RoutedEventArgs e) => Run(() =>

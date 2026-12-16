@@ -38,6 +38,46 @@ static class GamemodeDesktopChecks
         Check(!editorButtons.Contains("Loadout") && !editorButtons.Contains("Export JSON"), "Removed editor buttons are still present");
         var rows = Control<StackPanel>(w, "Rows"); var categories = Control<ListBox>(w, "Categories"); var phases = Control<ComboBox>(w, "RulePhase");
         var search = Control<TextBox>(w, "SettingsSearch");
+        var picker = new BaseModeWindow();
+        var confirm = (Button)picker.FindName("Apply");
+        var choices = (ListBox)picker.FindName("Choices");
+        Check(!confirm.IsEnabled && choices.Items.Count == 88 && picker.SelectedBase == null, "New mode must require an explicit base");
+        ((TextBox)picker.FindName("Search")).Text = "gun game";
+        choices.SelectedValue = "gun-game";
+        Check(confirm.IsEnabled && picker.SelectedBase?.Id == "gun-game", "Base search failed");
+        ((TextBox)picker.FindName("Search")).Text = "no matching variant";
+        Check(!confirm.IsEnabled && choices.Items.Count == 0, "Stale base remained actionable");
+        picker.Close();
+
+        var sample = Configuration.New("koth");
+        sample["Options"]!["CustomName"] = "Friday night";
+        var standard = Configuration.Rules(sample)[0].Id;
+        Configuration.Set(sample, Configuration.Fields.Single(f=>(string?)f["id"]=="modePointsOnCapture"), "3", standard);
+        Configuration.Set(sample, Configuration.Fields.Single(f=>(string?)f["id"]=="health"), "57", standard);
+        Call(w,"Load",sample,"fixture-id");
+        var changing = new BaseModeWindow(sample);
+        var destinations = (ListBox)changing.FindName("Choices");
+        Check(destinations.Items.Count==87 && !destinations.Items.Contains(BaseModes.Find("koth")), "Current base was offered as destination");
+        ((TextBox)changing.FindName("Search")).Text = "team deathmatch";
+        destinations.SelectedValue = "tdm";
+        Check(changing.Change != null && ((TextBlock)changing.FindName("Kept")).Text.Contains("57")
+            && ((TextBlock)changing.FindName("Resets")).Text.Contains("Points on Capture"), "Missing migration preview");
+        Check(Control<TextBlock>(w,"BaseName").Text==BaseModes.Find("koth").Name,"Preview mutated the editor");
+        var content = (FrameworkElement)changing.Content; changing.Content=null;
+        var previewFrame = new Border { Child=content, Background=changing.Background };
+        System.Windows.Documents.TextElement.SetForeground(previewFrame,Brushes.White);
+        System.Windows.Documents.TextElement.SetFontSize(previewFrame,14);
+        previewFrame.Measure(new Size(850,505)); previewFrame.Arrange(new Rect(0,0,850,505)); previewFrame.UpdateLayout();
+        var previewImage = new RenderTargetBitmap(850,505,96,96,PixelFormats.Pbgra32); previewImage.Render(previewFrame);
+        var pngPreview=new PngBitmapEncoder(); pngPreview.Frames.Add(BitmapFrame.Create(previewImage));
+        Directory.CreateDirectory("artifacts");
+        using(var file=File.Create("artifacts/base-change.png")) pngPreview.Save(file);
+        Call(w,"ApplyBaseChange",changing.Change!);
+        changing.Close();
+        Check(Control<TextBlock>(w,"BaseName").Text==BaseModes.Find("tdm").Name && Control<TextBox>(w,"ModeName").Text=="Friday night"
+            && (string?)typeof(MainWindow).GetField("selectedId", Flags)!.GetValue(w)=="fixture-id","Changing the base lost the saved identity");
+        Check((bool)typeof(MainWindow).GetField("dirty", Flags)!.GetValue(w)!,"Base change should remain unsaved");
+        Check(JsonNode.DeepEquals((JsonObject?)typeof(MainWindow).GetField("beforeBaseChange", Flags)!.GetValue(w),sample),"Reset lost the opened base");
         foreach (var basis in BaseModes.All)
         {
             var payload = Configuration.New(basis.Id); string before = Json.Canonical(payload);
