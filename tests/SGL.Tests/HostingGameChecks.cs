@@ -115,19 +115,8 @@ static class HostingGameChecks
             bool rejected=false;try{await StatisticsSetup.EnsureAsync(store,temp,output,prepareRuntime:Prepare);}catch(InvalidOperationException){rejected=true;}
             check(rejected && prepared==0 && !Directory.Exists(Path.Combine(store.Root,"ue4ss")),"Running-game setup downloaded or installed dependencies");
             running=false;
-            string? backup=await StatisticsSetup.EnsureAsync(store,temp,output,prepareRuntime:Prepare);
-            check(backup!=null && Directory.Exists(backup) && store.RuntimeInstalled && store.LocalScoreboardCurrent(),"Automatic setup did not install runtime and collector together");
-            check(store.Installed().Length==0 && !Directory.Exists(Path.Combine(store.Root,"ue4ss/Mods/BotChatter")),"Automatic setup enabled an unrelated community mod");
-            check(await StatisticsSetup.EnsureAsync(store,temp,output,prepareRuntime:Prepare)==null && prepared==1 && store.Backups().Length==1,"Current setup reinstalled dependencies or created redundant backups");
-            File.Delete(Path.Combine(store.Root,"ue4ss/UE4SS.dll"));
-            await StatisticsSetup.EnsureAsync(store,temp,output,prepareRuntime:Prepare);
-            check(store.StatisticsRuntimeReady && store.LocalScoreboardCurrent() && prepared==2,"Missing owned runtime dependency was not repaired automatically");
-            File.AppendAllText(Path.Combine(store.Root,"ue4ss/Mods/SGLStatsPoC/Scripts/main.lua"),"-- user edit");
-            rejected=false;try{await StatisticsSetup.EnsureAsync(store,temp,output,prepareRuntime:Prepare);}catch(IOException){rejected=true;}
-            check(rejected && File.ReadAllText(Path.Combine(store.Root,"ue4ss/Mods/SGLStatsPoC/Scripts/main.lua")).EndsWith("-- user edit"),"Automatic update overwrote unknown collector edits");
-            var failed=Store("fault",_=>throw new IOException("fixture failure"));
-            rejected=false;try{await StatisticsSetup.EnsureAsync(failed,temp,output,prepareRuntime:Prepare);}catch(IOException){rejected=true;}
-            check(rejected && !File.Exists(Path.Combine(failed.Root,"dwmapi.dll")) && !File.Exists(Path.Combine(failed.Root,"ue4ss/UE4SS.dll")),"Failed automatic setup left a partial runtime");
+            rejected=false;try{await StatisticsSetup.EnsureAsync(store,temp,output,prepareRuntime:Prepare);}catch(InvalidDataException){rejected=true;}
+            check(rejected && prepared==1 && !Directory.Exists(Path.Combine(store.Root,"ue4ss")),"Incomplete runtime was accepted");
         }
         finally {Directory.Delete(temp,true);}
     }

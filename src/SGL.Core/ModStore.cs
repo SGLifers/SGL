@@ -109,17 +109,6 @@ public sealed partial class ModStore
         state["gameHash"]=Hash(Path.Combine(Root,GameInstallation.Executable));
         state["runtimeVersion"]="UE4SS 4.0.0 + Splitgate-Mods 1.1.0 patches";
     }
-    public bool StatisticsRuntimeReady
-    {
-        get
-        {
-            if(!File.Exists(Target("ue4ss/UE4SS.dll")) || !File.Exists(Target("dwmapi.dll"))
-                || !File.Exists(Target("ue4ss/UE4SS-settings.ini")) || !File.Exists(Target("ue4ss/Mods/shared/UEHelpers/UEHelpers.lua"))) return false;
-            var state=State();
-            if(state["runtime"]!.AsObject().Count==0) return true;
-            try { CheckRuntime(state); return true; } catch(IOException) { return false; }
-        }
-    }
     public bool GameIsRunning => running();
     byte[] ScoreboardBuild()
     {
@@ -216,7 +205,7 @@ public sealed partial class ModStore
         incoming.Add("ue4ss/Mods/SGLStatsPoC/Scripts/installed-build.lua", ScoreboardBuild());
         var changes = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
         var observed = new Dictionary<string,string?>(StringComparer.OrdinalIgnoreCase);
-        if (runtime != null) StageRuntime(state, runtime, changes, observed);
+        if (runtime != null) StageStatisticsRuntime(state, runtime, changes, observed);
         else if (state["runtime"]!.AsObject().Count > 0) CheckRuntime(state);
         var receipts = new JsonObject();
         foreach (var file in incoming)
@@ -239,7 +228,7 @@ public sealed partial class ModStore
             : File.Exists(Target(listPath)) ? File.ReadAllText(Target(listPath)) : "";
         changes[listPath] = Encoding.UTF8.GetBytes(SetFlag(list, "SGLStatsPoC", true));
         state["scoreboardPreview"] = new JsonObject { ["version"] = StatisticsScoreboardMod.Version, ["files"] = receipts };
-        return Commit(changes, state, expected, "Install/update local scoreboard collector", observed);
+        return Commit(changes, state, expected, "Install/update local scoreboard collector", observed, runtime == null ? null : LocalScoreboardCurrent);
     }
     public ModConfiguration[] Configurations(string id)
     {
@@ -304,7 +293,7 @@ public sealed partial class ModStore
                 Directory.Delete(parent);
             }
     }
-    string Commit(Dictionary<string, byte[]?> changes, JsonObject state, string expectedState, string action, Dictionary<string, string?>? observed = null)
+    string Commit(Dictionary<string, byte[]?> changes, JsonObject state, string expectedState, string action, Dictionary<string, string?>? observed = null, Func<bool>? verify = null)
     {
         Closed();
         SafeAbsolute(BackupDirectory);
@@ -340,6 +329,7 @@ public sealed partial class ModStore
                 if (Hash(targets[file.Key]) != (before[file.Key] == null ? null : Json.Hash(before[file.Key]!))) throw new IOException("Mod file changed during installation: " + file.Key);
                 Write(targets[file.Key], file.Value); written.Add(file.Key); afterWrite?.Invoke(written.Count);
             }
+            if (verify != null && !verify()) throw new IOException("Stats installation failed verification.");
             journal["status"] = "complete"; Json.Atomic(journalPath, journal.ToJsonString());
             PruneEmptyParents(changes.Where(p => p.Key != "@state" && p.Value == null).Select(p => targets[p.Key]));
             return backup;

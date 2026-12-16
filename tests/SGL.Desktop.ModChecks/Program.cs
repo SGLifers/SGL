@@ -23,7 +23,7 @@ static class DesktopChecks
     static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
     static T Named<T>(MainWindow w, string name) => (T)w.FindName(name);
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
@@ -32,7 +32,7 @@ static class DesktopChecks
             new XAttribute(XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml"),
             new XAttribute(XNamespace.Xmlns + "local", "clr-namespace:SGL.Desktop;assembly=SGL"), source.Elements());
         app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(dictionary.ToString());
-        var task = Run();
+        var task = Run(args);
         var frame = new DispatcherFrame();
         task.ContinueWith(_ => app.Dispatcher.BeginInvoke(() => frame.Continue = false));
         Dispatcher.PushFrame(frame);
@@ -40,8 +40,51 @@ static class DesktopChecks
         app.Shutdown();
         Console.WriteLine("Passed Mods desktop checks: five sections, discovery, offline fallback, future mods, search, configuration editing, toggles, updates, runtime status, navigation isolation and narrow layout. Temporary files and fake HTTP only.");
     }
-    static async Task Run()
+    static async Task CheckStartupRepair(string cache)
     {
+        string root = Directory.CreateTempSubdirectory("SGL-auto-stats-").FullName;
+        string game = Path.Combine(root,"Game"), data = Path.Combine(root,"Data"), cloud = Path.Combine(root,"CloudSave");
+        string localCache = Path.Combine(data, "Mods", "Catalog");
+        Directory.CreateDirectory(game);
+        Directory.CreateDirectory(localCache);
+        Directory.CreateDirectory(cloud);
+        File.WriteAllText(Path.Combine(cloud,"CloudSaveManifest.json"), "{\"Files\":[]}");
+        File.WriteAllText(Path.Combine(game,GameInstallation.Executable),"UI game fixture");
+        foreach (string hash in new[]{ Mods.RuntimeHash, Mods.BootstrapHash })
+        {
+            string name = hash.ToUpperInvariant()+".zip";
+            File.Copy(Path.Combine(cache,name),Path.Combine(localCache,name));
+        }
+        var overlay = Mods.ReadZip(File.ReadAllBytes(Path.Combine(localCache, Mods.BootstrapHash.ToUpperInvariant()+".zip")));
+        string layout = "ue4ss/VTableLayout.ini";
+        string At(string path) => Path.Combine(game,path);
+        Directory.CreateDirectory(At("ue4ss/Mods/shared/UEHelpers"));
+        File.WriteAllBytes(At("ue4ss/MemberVariableLayout.ini"),overlay["ue4ss/MemberVariableLayout.ini"]);
+        File.WriteAllText(At(layout), Encoding.UTF8.GetString(overlay[layout]).Split("\n[UObject]\n")[0]);
+        File.WriteAllText(At("ue4ss/UE4SS.dll"),"legacy");
+        File.WriteAllText(At("ue4ss/UE4SS-settings.ini"),"; user settings");
+        var window = new MainWindow(["--data",data,"--cloud-save",cloud,"--no-update"]);
+        bool running = true;
+        Set(window, "modsTransport", new CatalogHandler(new()) { Offline = true });
+        Set(window, "modGameRunning", (Func<bool>)(()=>running));
+        Call(window,"SetModGame",game);
+        var store=Get<ModStore>(window,"modStore");
+        window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent,window));
+        await Idle(window);
+        Check(Get<bool>(window,"statisticsSetupPending") && store.Backups().Length==0,"Running game did not defer repair");
+        running=false;
+        var deadline=DateTime.UtcNow.AddSeconds(75);
+        while(!store.RuntimeInstalled && !Get<bool>(window,"statisticsSetupError") && DateTime.UtcNow<deadline)
+            await Task.Delay(100);
+        await Idle(window);
+        Check(store.LocalScoreboardCurrent() && store.Backups().Length==1 && !Get<bool>(window,"statisticsSetupPending"),
+            "Automatic repair did not resume after exit: "+Named<TextBlock>(window,"StatisticsSetupStatus").Text);
+        window.Close();
+        Console.WriteLine("Startup deferred stats repair while game was running and automatically completed it after exit without a button click.");
+    }
+    static async Task Run(string[] args)
+    {
+        if (args.Length == 1) await CheckStartupRepair(args[0]);
         string temp = Path.Combine(Path.GetTempPath(), "SGL-mod-ui-" + Guid.NewGuid().ToString("N"));
         string cloud = Path.Combine(temp, "CloudSave"), data = Path.Combine(temp, "Data"), game = Path.Combine(temp, "Game");
         Directory.CreateDirectory(cloud); Directory.CreateDirectory(game);

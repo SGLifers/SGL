@@ -31,3 +31,4 @@ var statsStore=new ModStore(statsRoot,Path.Combine(fixture,"StatsData"),()=>fals
 await StatisticsSetup.EnsureAsync(statsStore,cache,Path.Combine(fixture,"StatsOutput"),prepareRuntime:()=>Task.FromResult(files));
 if (!statsStore.LocalScoreboardCurrent() || statsStore.Installed().Length!=0 || statsStore.Backups().Length!=1) throw new Exception("Real dependency automatic stats installation failed.");
 Console.WriteLine("Automatically installed real runtime dependencies and bundled stats collector in one backed-up fixture transaction, without enabling other mods.");
+await StatisticsRepairChecks.Run(fixture,cache,files);

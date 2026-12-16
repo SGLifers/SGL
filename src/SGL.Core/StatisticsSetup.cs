@@ -14,8 +14,6 @@ public static class StatisticsSetup
         if (!store.StatisticsRuntimeReady)
             runtime = prepareRuntime == null ? await ModRuntime.Prepare(cache, cancel, handler) : await prepareRuntime();
         cancel.ThrowIfCancellationRequested();
-        if(runtime!=null && new[]{"dwmapi.dll","ue4ss/UE4SS.dll","ue4ss/UE4SS-settings.ini","ue4ss/Mods/shared/UEHelpers/UEHelpers.lua"}.Any(p=>!runtime.ContainsKey(p)))
-            throw new InvalidDataException("Prepared stats runtime is missing a required dependency.");
         return store.InstallLocalScoreboard(output, runtime);
     }
 }

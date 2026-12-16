@@ -28,11 +28,11 @@ public partial class MainWindow
             if ((modGameRunning ?? Modes.GameRunning)())
             {
                 statisticsSetupPending=true;statisticsSetupPendingRoot=target.Root;
-                StatisticsSetupStatus.Text="Close Splitgate to finish automatic stats setup. SGL will install it automatically, then you can launch the game.";
+                StatisticsSetupStatus.Text="Close Splitgate and leave SGL open. Stats setup will finish automatically.";
                 return;
             }
-            StatisticsSetupStatus.Text="Preparing the stats collector and compatible runtime…";
-            string? backup=await Task.Run(()=>StatisticsSetup.EnsureAsync(target,ModCache,ScoreboardFileCapture.DefaultDirectory,handler:modsTransport));
+            StatisticsSetupStatus.Text="Checking and repairing stats files automatically…";
+            string? backup=await Task.Run(()=>StatisticsSetup.EnsureAsync(target,ModCache,System.IO.Path.Combine(dataRoot,"ScoreboardPoC"),handler:modsTransport));
             statisticsSetupCheckedRoot=target.Root;statisticsSetupRecheck=DateTime.UtcNow.AddMinutes(5);statisticsSetupPending=statisticsSetupError=false;
             StatisticsSetupStatus.Text=backup==null?"Stats setup is up to date.":"Stats setup is ready. Changes apply on the next game launch. Backup: "+backup;
         }

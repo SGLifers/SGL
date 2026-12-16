@@ -30,7 +30,7 @@ For SGL-managed older installations, matching legacy mod IDs move from `ue4ss/Mo
 
 The combined activation list preserves the existing SGL statistics collector. Repairing/updating that collector subsequently uses the active controlling list, so it remains enabled after Reborn installation. Shared-core updates and mod changes do not modify CloudSave maps or gamemodes. Generated music packs, maps, camera bookmarks, histories and other user files not owned by a release are left alone.
 
-SGL refuses to overwrite an unmanaged runtime or locally changed managed runtime files. Back up that installation and review/migrate it separately. Unrelated files such as `version.dll` are retained. Keep SGL itself outside the game DLL folder.
+Starting with SGL 0.6.9, stats setup checks the UE4SS DLL, proxy, both layout files, signature and shared helper at startup. Leave SGL open and close Splitgate. SGL automatically backs up and repairs recognized legacy installations, verifies the result and keeps existing mod selections and settings. Unknown runtimes or conflicting proxies require review. Settings → Repair stats setup is an optional retry. Unrelated files such as `version.dll` are retained. Keep SGL itself outside the game DLL folder.
 
 ## Backups and recovery
 
