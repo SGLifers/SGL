@@ -5,9 +5,25 @@ import json
 import re
 import unicodedata
 import zipfile
+from pathlib import Path
 
 MAX_MAP = 128_000_000
 MAX_MODE = 1_048_576
+
+
+def _mode_variants():
+    # Lambda ships the same manifest that SGL.Core embeds. Tests use the source file.
+    catalog = Path(__file__).with_name("base-modes.json")
+    if not catalog.is_file():
+        catalog = Path(__file__).resolve().parents[2] / "src/SGL.Core/Data/base-modes.json"
+    bases = json.loads(catalog.read_text(encoding="utf-8-sig"))
+    variants = frozenset(base["variant"] for base in bases)
+    if not variants or not all(re.fullmatch(r"PortalWarsGameVariant:GV_[A-Za-z0-9_]+", v) for v in variants):
+        raise ValueError("Invalid SGL base-mode catalog.")
+    return variants
+
+
+VARIANTS = _mode_variants()
 
 
 def tags(value):
@@ -20,12 +36,6 @@ def tags(value):
         require(0 < len(label.encode("utf-16-le")) // 2 <= 40 and "," not in label and not any(unicodedata.category(c) == "Cc" for c in label), "Use tags of 1–40 characters without commas or control characters.")
         normalized.setdefault(label.casefold(), label)
     return sorted(normalized.values(), key=str.casefold)
-VARIANTS = {
-    "GV_KOTH_Team_Default", "GV_Deathmatch_Team_SWAT_Aeros",
-    "GV_Deathmatch_Team_1round_Default", "GV_DOM_Team_1round_Default",
-    "GV_Deathmatch_Team_1v1", "GV_Deathmatch_Team_BigHeadSnipers",
-    "GV_Splitball_Team_Default",
-}
 
 
 class Problem(Exception):
@@ -62,7 +72,7 @@ def json_bytes(value):
 
 def mode(payload):
     require(isinstance(payload, dict) and set(payload) == {"Version", "Variant", "Options"}, "Invalid gamemode payload.")
-    require(type(payload["Version"]) is int and payload["Version"] == 1 and isinstance(payload["Variant"], str) and payload["Variant"] in {"PortalWarsGameVariant:" + v for v in VARIANTS}, "Unsupported gamemode base.")
+    require(type(payload["Version"]) is int and payload["Version"] == 1 and isinstance(payload["Variant"], str) and payload["Variant"] in VARIANTS, "Unsupported gamemode base.")
     options = payload["Options"]
     require(isinstance(options, dict) and set(options) == {"CustomName", "OptionMap"}, "Invalid gamemode options.")
     text(options["CustomName"], "gamemode name", 80)

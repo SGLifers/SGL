@@ -2,9 +2,9 @@ name: Validate sharing service
 on:
   push:
     branches: [main]
-    paths: ['sharing/**', '.github/workflows/sharing.yml']
+    paths: ['sharing/**', 'src/SGL.Core/Data/base-modes.json', 'src/SGL.Core/Data/Bases/**', '.github/workflows/sharing.yml']
   pull_request:
-    paths: ['sharing/**', '.github/workflows/sharing.yml']
+    paths: ['sharing/**', 'src/SGL.Core/Data/base-modes.json', 'src/SGL.Core/Data/Bases/**', '.github/workflows/sharing.yml']
   workflow_dispatch:
 permissions:
   contents: read

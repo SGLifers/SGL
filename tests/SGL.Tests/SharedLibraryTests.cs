@@ -231,6 +231,20 @@ static class SharedLibraryTests
         state.RecordPublication("service-user", "mode", originalId, modeId, modeRevision, Json.Hash(mode));
         check((string?)new LibraryState(Path.Combine(work, "SharedProfile", "library.json")).Published("service-user", "mode", originalId)?["itemId"] == modeId, "Publication identity did not persist");
         check(state.Published("another-user", "mode", originalId) == null, "Publication ownership crossed user scope");
+
+        var gun = Configuration.New("gun-game");
+        gun["Options"]!["CustomName"] = "Shared Gun Game";
+        foreach (var phase in Configuration.Rules(gun))
+            GunGame.Save(gun, phase.Id, GunGame.AllGuns());
+        var gunId = Guid.NewGuid().ToString("N");
+        var gunRevision = Guid.NewGuid().ToString("N");
+        var gunBytes = Encoding.UTF8.GetBytes(gun.ToJsonString());
+        using var gunClient = new LibraryClient("https://sharing.example.test", "private-session",
+            new LibraryHttp(Descriptor(gunId, "mode", gunRevision, gunBytes), map, gunBytes, check));
+        var gunPackage = await gunClient.Download(gunId, gunRevision);
+        store.InstallShared(store.Read(), gunPackage, state, "service");
+        var restoredGun = store.Read().Modes.Single(m => m.Name == "Shared Gun Game");
+        check(JsonNode.DeepEquals(gun, restoredGun.Payload), "Shared Gun Game download/install changed custom stages or scoring");
     }
     sealed class PreviewHttp(byte[] bytes, Action<bool, string> check, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {

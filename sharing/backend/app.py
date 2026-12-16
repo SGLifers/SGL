@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
-from validation import MAX_MAP, Problem, digest, identity, json_bytes, map_archive, mode, require, tags, text
+from validation import MAX_MAP, VARIANTS, Problem, digest, identity, json_bytes, map_archive, mode, require, tags, text
 
 
 def challenge(verifier):
@@ -332,7 +332,8 @@ class Service:
     def dispatch(self, method, path, query, headers, body, ip="unknown"):
         if path == "/health" and method == "GET":
             config = self.configuration()
-            return {"service": "SGL sharing", "version": "1", "authConfigured": bool(config.get("clientId") and config.get("clientSecret")), "features": ["mapTags", "creatorFilter", "reuseMapRevision", "mapPreviews"]}
+            return {"service": "SGL sharing", "version": "1", "authConfigured": bool(config.get("clientId") and config.get("clientSecret")),
+                    "gamemodeBaseCount": len(VARIANTS), "features": ["mapTags", "creatorFilter", "reuseMapRevision", "mapPreviews"]}
         if path == "/auth/start" and method == "POST": return self.start_auth(body, ip)
         if path == "/auth/poll" and method == "POST": return self.poll_auth(body)
         if path == "/auth/callback" and method == "GET": return self.callback(query)

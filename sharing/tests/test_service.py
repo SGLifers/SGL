@@ -230,13 +230,41 @@ class SharingTests(unittest.TestCase):
         item = self.service.item(published["itemId"])
         self.assertEqual(self.user["id"], item["ownerId"])
 
+    def test_every_desktop_base_can_be_published_and_downloaded(self):
+        data = Path(__file__).resolve().parents[2] / "src/SGL.Core/Data"
+        bases = json.loads((data / "base-modes.json").read_text(encoding="utf-8-sig"))
+        health = self.service.dispatch("GET", "/health", {}, {}, {})
+        self.assertEqual(len({b["variant"] for b in bases}), health["gamemodeBaseCount"])
+        for base in bases:
+            with self.subTest(base=base["id"]):
+                self.repo.rates.clear()  # Each case represents an independent publication.
+                template = data / "Bases" / base["resource"].removeprefix("base.")
+                payload = json.loads(template.read_text(encoding="utf-8-sig"))
+                self.assertEqual(base["variant"], payload["Variant"])
+                payload["Options"]["CustomName"] = "Shared " + base["name"]
+                if base["id"] == "gun-game":
+                    for context in payload["Options"]["OptionMap"].values():
+                        settings = context["Options"]
+                        rules = settings.get("/Script/PortalWarsGunGame.PortalWarsGameOptions_GunGame")
+                        if rules:
+                            rules["Kits"].insert(1, copy.deepcopy(rules["Kits"][0]))
+                            settings["/Script/GameFramework1047.GF1047GameOptions_ScoreLimit"]["ScoreLimit"] = len(rules["Kits"])
+                result = self.service.publish(self.request(content={"payload": payload}), self.user)
+                item = self.service.item(result["itemId"])
+                revision = self.service.revision(item, result["revisionId"])
+                download = self.service.download(item, revision, None)
+                blob = self.repo.blobs[revision["content"]["key"]]
+                self.assertEqual(download["download"]["sha256"], digest(blob))
+                self.assertEqual(payload, json.loads(blob))
+
     def test_mode_version_rejects_boolean_and_unknown_bases(self):
         payload = self.request()["content"]["payload"]
         payload["Version"] = True
         self.assert_problem(400, lambda: mode(payload))
         payload["Version"] = 1
-        payload["Variant"] = "PortalWarsGameVariant:Unknown"
-        self.assert_problem(400, lambda: mode(payload))
+        for variant in ("PortalWarsGameVariant:Unknown", "PortalWarsGameVariant:GV_NotRegistered", "GV_GunGame_FFA_Default"):
+            payload["Variant"] = variant
+            self.assert_problem(400, lambda: mode(payload))
 
     def test_handler_errors_do_not_disclose_credentials(self):
         app._service = self.service

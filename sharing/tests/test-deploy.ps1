@@ -9,6 +9,8 @@ $infra = Join-Path $fixture 'sharing/infra'
 New-Item -ItemType Directory -Force -Path $infra,(Join-Path $fixture 'sharing/backend'),(Join-Path $fixture 'src/SGL.Core/Data') | Out-Null
 Copy-Item -Path (Join-Path $source 'infra/*') -Destination $infra
 Copy-Item -Path (Join-Path $source 'backend/*.py') -Destination (Join-Path $fixture 'sharing/backend')
+$catalog = Join-Path (Split-Path $source -Parent) 'src/SGL.Core/Data/base-modes.json'
+Copy-Item -LiteralPath $catalog -Destination (Join-Path $fixture 'src/SGL.Core/Data')
 $global:SglDeploymentMockCalls = [Collections.Generic.List[object]]::new()
 $global:SglMock = @{ Account='111111111111'; Concurrency=1001; Deployed=$false; Paused=$false; FailControl=$false; InvalidStatus=$false }
 function global:aws {
@@ -53,6 +55,11 @@ try {
     catch { if ($_.Exception.Message -notlike '*validate argument*BudgetEmail*') { throw } }
     if ($global:SglDeploymentMockCalls.Count) { throw 'Invalid email reached AWS.' }
     & $deploy @options -PlanOnly
+    $unpacked = Join-Path $fixture 'unpacked'
+    Expand-Archive -LiteralPath (Join-Path $fixture 'artifacts/sharing-deploy/backend.zip') -DestinationPath $unpacked
+    if ((Get-FileHash -LiteralPath (Join-Path $unpacked 'base-modes.json')).Hash -ne (Get-FileHash -LiteralPath $catalog).Hash) {
+        throw 'Lambda bundle must include the desktop base-mode catalog.'
+    }
     if ($global:SglDeploymentMockCalls.Count -ne 4) { throw 'Plan performed unexpected resource calls.' }
     Assert-NoDeployment
     if (Test-Path -LiteralPath (Join-Path $fixture 'src/SGL.Core/Data/library-service.json')) { throw 'Plan changed app configuration.' }

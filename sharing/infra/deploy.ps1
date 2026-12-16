@@ -33,7 +33,12 @@ if ($existing.BudgetControlFunctionName) {
 $work = Join-Path $root 'artifacts/sharing-deploy'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $archive = Join-Path $work 'backend.zip'
-Compress-Archive -Path (Join-Path $root 'sharing/backend/*.py') -DestinationPath $archive -Force
+$catalog = Join-Path $root 'src/SGL.Core/Data/base-modes.json'
+$variants = @(Get-Content -LiteralPath $catalog -Raw | ConvertFrom-Json | ForEach-Object { $_.variant })
+if (!$variants.Count -or ($variants | Where-Object { $_ -cnotmatch '^PortalWarsGameVariant:GV_[A-Za-z0-9_]+$' })) {
+    throw 'Invalid SGL base-mode catalog.'
+}
+Compress-Archive -Path @((Join-Path $root 'sharing/backend/*.py'), $catalog) -DestinationPath $archive -Force
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 $bucket = "sgl-deploy-$AccountId-$Region"
 $key = "backend/$hash.zip"

@@ -4,6 +4,8 @@ The service stores Discord profiles, item metadata and immutable revisions in Dy
 
 ## Deployment
 
+Gamemode publishing uses the desktop [base catalog](../src/SGL.Core/Data/base-modes.json). The deployment script packages the catalog alongside the Lambda code. Redeploy sharing when adding a new base. The service checks the full variant ID and retains custom options, including Gun Game stages. The public health response reports `gamemodeBaseCount`.
+
 The requested target region is **us-west-2**. The deployment script requires an explicit account ID and named AWS CLI profile, verifies the caller account before writing, and never reads credentials into app configuration. Deployment defaults to shared, unreserved Lambda concurrency, allowing small new-account quotas.
 
 Requirements: AWS CLI v2, PowerShell, deployment permissions for CloudFormation/IAM/Lambda/API Gateway/S3/DynamoDB/Secrets Manager/CloudWatch/SNS/SQS/EventBridge/Budgets, and a monitored email address. Budget controls and an email recipient are required for deployment.
