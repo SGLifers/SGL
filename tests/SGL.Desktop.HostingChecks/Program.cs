@@ -30,6 +30,40 @@ static class HostingDesktopChecks
         var task = Run(); var frame = new DispatcherFrame(); task.ContinueWith(_ => app.Dispatcher.BeginInvoke(() => frame.Continue = false)); Dispatcher.PushFrame(frame); task.GetAwaiter().GetResult(); app.Shutdown();
         Console.WriteLine("Passed Hosting desktop checks: spinner/announcements, native controls, bot balance/persistence, exact player selection, serialized actions, stats shutdown ordering, stale acknowledgements, policy edits and narrow layout. No real game or Discord writes.");
     }
+    static async Task CheckJoinBalance(MainWindow w)
+    {
+        var enabled=Control<CheckBox>(w,"HostBalanceJoins");
+        Check(enabled.IsChecked==true,"Join balance was not enabled by default");
+        var game=new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild);
+        var state=new HostControlState("match","fixture-instance","fixture-match","ABC123",1,0,
+            [new("host","Host",0,false,true,false),new HostPlayer("old","Old",1,false,false,false){ConnectionId="IpConnection_9"}],
+            [new(0,"Alpha",false),new(1,"Bravo",false)],["team"],"")
+            {JoinBalanceSupported=true,RuntimeSession="runtime",IsFreeForAll=false,Experience="Experience.Name.Primary"};
+        var moves=new List<(string,string,string,string)>();
+        Set(w,"hostControlGame",game);
+        Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
+            ((g,s,a,t,v,r,c)=>{moves.Add((a,t,v,r));return Task.FromResult(new HostControlResult("requested","Requested"));}));
+        async Task Observe(HostControlState snapshot)
+        {
+            Call(w,"ApplyHostControls",snapshot);
+            await (Task<bool>)Call(w,"BalanceHostingJoin")!;
+        }
+        await Observe(state);
+        state=state with {Players=[state.Players[0],state.Players[1] with {TeamId=0}]};
+        await Observe(state);
+        Check(moves.Count==0,"Manual move was automatically reversed");
+        Set(w,"hostingMemoryRefreshRequested",false);
+        state=state with {Players=[..state.Players,new HostPlayer("new","New",0,false,false,false){ConnectionId="IpConnection_42"}]};
+        await Observe(state);
+        await Observe(state);
+        Check(moves.Count==1 && moves[0]==("team","new","1","SGL-JOIN:0:IpConnection_42:A"),"Expected one guarded move for the new connection");
+        Check(!Get<bool>(w,"hostingMemoryRefreshRequested") && Get<bool>(w,"hostingRosterRefreshRequested"),"Join balance requested a full scan");
+        enabled.IsChecked=false;Call(w,"HostBalanceJoinsChanged",enabled,new RoutedEventArgs());
+        await Observe(state with {Players=[..state.Players,new HostPlayer("late","Late",0,false,false,false){ConnectionId="IpConnection_88"}]});
+        Check(moves.Count==1,"Opt-out was ignored");
+        Set(w,"hostingRosterRefreshRequested",false);
+        Set(w,"hostControlTransport",null);
+    }
     static async Task CheckHostRotation(MainWindow w)
     {
         Control<CheckBox>(w,"HostingAutoRotate").IsChecked=false;
@@ -581,6 +615,7 @@ static class HostingDesktopChecks
         Check(Control<Button>(w, "HostingSignInButton").Visibility == Visibility.Collapsed, "Sign-in button remained visible for a signed-in host");
         Call(w,"ApplyHostingGameDetails",new HostingGameDetails("Friday SWAT","Stadium","memory","ABC123","Friday games"));
         await CheckHostControls(w);
+        await CheckJoinBalance(w);
         await CheckHostRotation(w);
         await CheckHostingBotSettings(w);
         await CheckBotTeamCorrections(w);
@@ -626,6 +661,7 @@ static class HostingDesktopChecks
         http.CurrentAnnouncement=new string('e',32);
         http.Recovery=new JsonObject{["status"]="open",["code"]="RECO12",["announcementId"]=http.CurrentAnnouncement,["lobbyName"]="Restored lobby",["gamemode"]="Custom A",["map"]="Map B"};
         var restored=new MainWindow(["--data",data,"--cloud-save",cloud,"--no-update","--no-mod-refresh","--no-host-reconnect"]);
+        Check(Control<CheckBox>(restored,"HostBalanceJoins").IsChecked==false,"Saved join balance choice lost");
         Check(Control<CheckBox>(restored,"HostingStartAfterRotation").IsChecked==false,"Manual rotation start did not survive restart");
         Check(Control<CheckBox>(restored,"HostingStartAfterCreate").IsChecked==true,"Saved automatic-start preference did not survive restart");
         Check(Control<CheckBox>(restored,"HostingShuffleTeams").IsChecked==false,"Team shuffle opt-out did not survive restart");

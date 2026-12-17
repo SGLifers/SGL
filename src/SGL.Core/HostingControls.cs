@@ -36,6 +36,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
     public HostSelection? Selection { get; init; }
     public bool RotationSupported { get; init; }
     public bool CreationSupported {get;init;}
+    public bool JoinBalanceSupported {get;init;}
     public bool TeamShuffleSupported {get;init;}
     public bool Postgame => Experience.Contains("postgame",StringComparison.OrdinalIgnoreCase) || Experience.Contains("postmatch",StringComparison.OrdinalIgnoreCase);
     public const string Profile="sgl-host-controls-v1";
@@ -102,7 +103,7 @@ public sealed record HostControlState(string Phase,string Instance,string State,
                 selection=new(id,status,Text((string?)selected["message"]??"",256,true));
             }
             return new(phase,instance,state,code,visibility,bots,players,teams,actions,Text((string?)v["message"]??"",256,true))
-                {TeamShuffleSupported=(int?)v["teamShuffleProtocol"]==2,IsFreeForAll=(bool?)v["isFreeForAll"],ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,FinalKills=kills,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotFillSupported=(int?)v["botFillProtocol"]==1,BotTeamBalanceSupported=(int?)v["botTeamBalanceProtocol"]==1,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,CreationSupported=(int?)v["creationProtocol"]==2,RotationSupported=(int?)v["rotationProtocol"]==1};
+                {JoinBalanceSupported=(int?)v["joinBalanceProtocol"]==1,TeamShuffleSupported=(int?)v["teamShuffleProtocol"]==2,IsFreeForAll=(bool?)v["isFreeForAll"],ModerationSupported=(int?)v["moderationProtocol"]==1,FinalXp=xp,FinalKills=kills,BotCanInitialize=(bool?)v["botCanInitialize"]==true,BotFillSupported=(int?)v["botFillProtocol"]==1,BotTeamBalanceSupported=(int?)v["botTeamBalanceProtocol"]==1,BotSettingsSupported=(int?)v["botSettingsProtocol"]==1 && v["botAutoRebalance"] is JsonValue b && b.TryGetValue<bool>(out _),BotAutoRebalance=(bool?)v["botAutoRebalance"],Experience=Text((string?)v["experience"]??"",160,true),Selection=selection,CreationSupported=(int?)v["creationProtocol"]==2,RotationSupported=(int?)v["rotationProtocol"]==1};
         }
         catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or OverflowException or NullReferenceException or ArgumentException)
         {return Unavailable("Host controls are not ready. Refresh after the game lobby loads.");}
@@ -118,6 +119,15 @@ public sealed record HostControlState(string Phase,string Instance,string State,
         if(action is "kick" or "team" or "spectate")
         {
             var player=Players.SingleOrDefault(p=>p.Id==target)??throw new InvalidDataException("Refresh the player roster before trying again.");
+            if(action=="team" && reason.StartsWith("SGL-JOIN:",StringComparison.Ordinal))
+            {
+                if(!JoinBalanceSupported || IsFreeForAll!=false || player.IsHost || player.IsBot || player.IsSpectator ||
+                    Phase=="match" && (player.ConnectionId.Length==0 || Experience!="Experience.Name.Primary") ||
+                    !int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int destination) ||
+                    !Teams.Any(t=>t.Id==destination && !t.IsSpectator) || destination==player.TeamId ||
+                    new JoinTeamMove(player,destination,reason.EndsWith(":H",StringComparison.Ordinal)).Guard!=reason)
+                    throw new InvalidDataException("That player is no longer eligible for automatic team placement.");
+            }
             if(action=="spectate" && (!player.CanSpectate || player.IsSpectator || player.IsBot))throw new InvalidDataException("Moving this player to Spectators is not available.");
             if(action=="team" && player.IsSpectator && Phase=="match" && !player.CanPlay)throw new InvalidDataException("Return this spectator to play from the custom lobby.");
             if(action=="kick" && (player.IsHost || player.IsBot))throw new InvalidDataException("The local host and bots cannot be kicked with this action.");

@@ -249,6 +249,7 @@ function M.read(c,options)
   code=c.lobby and c.lobby.code or '',actions=json.array(),players=json.array(),teams=json.array(),message=''}
  result.experience=kind=='match'and M.phase(c)or ''
  result.rotationProtocol=1
+ result.joinBalanceProtocol=1
  local selection=rawget(_G,'SGLHostSelection')
  if selection and selection.instance==M.full(c.instance)and c.lobby and (selection.code==c.lobby.code or selection.creating and selection.status=='pending')then
   if selection.status=='pending'and os.time()>selection.expires then selection.status='rejected';selection.message='Lobby selection timed out. No start request was sent.'end

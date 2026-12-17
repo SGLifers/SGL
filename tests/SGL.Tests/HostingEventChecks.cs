@@ -29,8 +29,8 @@ static class HostingEventChecks
                 return false;
             }
             check(await Wait(),"File append notification did not invalidate memory");
-            check(!events.MatchChanged,"A join requested expensive match-label/layout discovery");
-            check(!events.Consume(),"The same file event repeated a memory invalidation");
+            check(!events.MatchChanged && events.Joined,"A join was missed or requested expensive match-label/layout discovery");
+            check(!events.Consume() && !events.Joined,"Join notification did not expire");
             File.AppendAllText(path,stamp+"LogGF1047Experience: Starting experience load (SERVER): ");
             await Task.Delay(100);check(!events.Consume(),"An incomplete log line was treated as an event");
             File.AppendAllText(path,"Default__EXP_PostGame_Generic_C\n");

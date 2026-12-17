@@ -45,7 +45,9 @@ public partial class MainWindow
             await ObserveHostingEvents(game);
             if(game!=null && !HostingNeedsMemoryRead()){await CheckHostingOwnershipOnly(game);return;}
             bool rosterOnly=hostingRosterRefreshRequested && !hostingMemoryRefreshRequested && DateTime.UtcNow>=hostingEventSettleUntil;
-            hostingRosterRefreshRequested=false;
+            // Join notification can precede the native connection and team assignment.
+            // Allow one lightweight follow-up, without polling an idle match.
+            hostingRosterRefreshRequested=rosterOnly && hostingEvents?.Joined==true && HostBalanceJoins.IsChecked==true;
             bool snapshotRequested=hostingMemoryRefreshRequested;
             hostingMemoryRefreshRequested=false;
             HostingGameDetails details=HostingGameDetails.Unknown;
@@ -84,7 +86,7 @@ public partial class MainWindow
         await EnforceHostBans();
         await EnforceHostAutoKick();
         await TickHostingRotation();
-        await ApplyRememberedHostingBots();
+        if(!await BalanceHostingJoin())await ApplyRememberedHostingBots();
         if(hostingOpenCode.Length==0 && details.LobbyCode.Length>0 && !hostingLobbyBusy && !hostingRecovering && hostingActor!=null)
             HostingAnnouncementStatus.Text="Game lobby detected. Choose Open Lobby to announce it.";
         if(hostingOpenCode.Length>0 && hostingAnnouncementId!=null && !hostingLobbyBusy && !hostingRecovering

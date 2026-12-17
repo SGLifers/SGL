@@ -13,6 +13,7 @@ public sealed class HostingGameEvents : IDisposable
     int dirty,reset;
     public bool LostContinuity {get;private set;}
     public bool MatchChanged {get;private set;}
+    public bool Joined {get;private set;}
     public string? Issue {get;private set;}
     static readonly Regex Record=new(@"\A\[\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}:\d{3,6}\]\[\s*\d+\](Log[A-Za-z0-9_]+): (.*)\z",RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(50));
     public HostingGameEvents(string path)
@@ -43,7 +44,7 @@ public sealed class HostingGameEvents : IDisposable
     public bool Consume()
     {
         LostContinuity=false;
-        MatchChanged=false;
+        MatchChanged=Joined=false;
         if(Interlocked.Exchange(ref dirty,0)==0)return false;
         bool changed=Interlocked.Exchange(ref reset,0)!=0;
         try
@@ -57,7 +58,15 @@ public sealed class HostingGameEvents : IDisposable
             file.Position=offset;byte[] bytes=new byte[(int)(file.Length-offset)];file.ReadExactly(bytes);offset+=bytes.Length;
             string text=partial+Encoding.UTF8.GetString(bytes);int start=0;
             for(int i=0;i<text.Length;i++)if(text[i]=='\n')
-            {string line=text[start..i].TrimEnd('\r');if(Relevant(line)){changed=true;MatchChanged|=line.Contains("LogGF1047Experience:",StringComparison.Ordinal)||line.Contains("LogLoad:",StringComparison.Ordinal)||line.Contains("Browse: ",StringComparison.Ordinal)||line.Contains("DestroyNamedNetDriver ",StringComparison.Ordinal);}start=i+1;}
+            {
+                string line=text[start..i].TrimEnd('\r');
+                start=i+1;
+                if(!Relevant(line))continue;
+                changed=true;
+                Joined|=line.Contains("]LogNet: Join succeeded: ",StringComparison.Ordinal);
+                MatchChanged|=line.Contains("LogGF1047Experience:",StringComparison.Ordinal)||line.Contains("LogLoad:",StringComparison.Ordinal)
+                    ||line.Contains("Browse: ",StringComparison.Ordinal)||line.Contains("DestroyNamedNetDriver ",StringComparison.Ordinal);
+            }
             partial=text[start..];if(partial.Length>65536){partial="";changed=true;LostContinuity=MatchChanged=true;}
             return changed;
         }

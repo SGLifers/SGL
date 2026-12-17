@@ -32,6 +32,7 @@ public partial class MainWindow
     void InitializeHostControls()
     {
         RefreshHostBanList();
+        HostBalanceJoins.IsChecked=(bool?)Preferences()["hostBalanceJoins"]??true;
         InitializeHostingBotSettings();
         InitializeHostAutoKick();
         Closed+=(_,_)=>hostControlCancel?.Cancel();
@@ -52,6 +53,7 @@ public partial class MainWindow
         bool changed=HostContextKey(snapshot)!=HostContextKey(hostControlState);
         if(changed){hostVisibilityDirty=false;hostBanAttempts.Clear();}
         hostControlState=snapshot;
+        if(HostBalanceJoins.IsChecked==true)joinBalance.Observe(snapshot,hostControlClock());
         if(hostControlGame!=null)
         {
             try {hostAccountResolver.Refresh(StatisticsLogPath.Text,hostControlGame);}
@@ -198,6 +200,7 @@ public partial class MainWindow
         try
         {
             _=state.Command(Guid.NewGuid().ToString("N"),DateTimeOffset.UtcNow.ToUnixTimeSeconds()+10,action,target,value,reason);
+            if(action is "team" or "spectate")joinBalance.Preserve(state.Players.Single(p=>p.Id==target));
             if(action=="start")
             {
                 try {await ShuffleHostingTeams(game,state,cancel.Token);}
@@ -235,7 +238,9 @@ public partial class MainWindow
         catch(Exception error){if(!statisticsClosed)HostControlStatus.Text=error.Message;return new("rejected",error.Message);}
         finally
         {
-            RequestHostingMemoryRefresh();
+            if(action=="team" && reason.StartsWith("SGL-JOIN:",StringComparison.Ordinal) && state.Phase=="match")
+                hostingRosterRefreshRequested=true;
+            else RequestHostingMemoryRefresh();
             hostControlBusy=false;if(ReferenceEquals(hostControlCancel,cancel))hostControlCancel=null;
             if(resume && !statisticsClosed && actor==hostingActor && code==hostingOpenCode && code.Length>0 && !hostingLobbyBusy && HostingCollectStats.IsChecked==true)
             {

@@ -100,6 +100,7 @@ class HostControlTests(unittest.TestCase):
 
     def module(self,path):
         if path.endswith('host_state.lua'):return self.state
+        if path.endswith('host_layout.lua'):return self.lua.eval("{read=function()return {names={},isFreeForAll=false}end}")
         if path.endswith('json_encode.lua'):return self.encoder
         if path.endswith('host_bot_balance.lua'):return self.lua.eval("{run=function()return true,''end}")
         if path.endswith('hosting.lua'):return self.lua.eval('function(native)return {},ctx end')
@@ -425,6 +426,30 @@ class HostControlTests(unittest.TestCase):
 
     def team_shuffle_lobby(self):
         self.lua.execute("lobbyContext();config.GameConfig=object('GameConfig /Fixture.Game',{GameModeInfo=object('ModeInfo /Fixture.ModeInfo',{GameOptions=object('ModeOptions /Fixture.ModeOptions',{bIsFreeForAll=false})})})")
+
+    def test_join_balance_lobby_rechecks_teams_and_player(self):
+        self.team_shuffle_lobby()
+        self.assertEqual(self.snapshot()['joinBalanceProtocol'],1)
+        def move(n):
+            return self.run_action('team','LobbyPlayer /Fixture.Remote','1','SGL-JOIN:0:lobby:H',nonce=n*32)['status']
+        self.assertEqual(move('a'),'rejected')  # already balanced
+        self.lua.execute("alpha.Players=array({remoteLP,hostLP});bravo.Players=array({})")
+        self.assertEqual(move('b'),'requested')
+        self.assertTrue(self.lua.eval("lastMove==remoteLP and lastTeam.TeamID==1"))
+        self.assertEqual(self.run_action('team','LobbyPlayer /Fixture.Host','1','SGL-JOIN:0:lobby:H',nonce='c'*32)['status'],'rejected')
+        self.lua.execute("alpha.Players=array({hostLP});spectator.Players=array({remoteLP})")
+        self.assertEqual(move('d'),'rejected')
+        self.assertEqual(self.lua.globals().calls.lobbyTeam,1)
+
+    def test_join_balance_match_rechecks_connection_and_live_counts(self):
+        self.lua.execute("hostPS.TeamID.TeamID=0;remotePC.PlayerState=remotePS;connection=object('IpConnection /Engine/Transient.IpConnection_123',{PlayerController=remotePC});remotePC.NetConnection=connection;remotePC.Player=connection")
+        def move(n,guard):
+            return self.run_action('team','PlayerState /Fixture.Remote','1',guard,nonce=n*32)['status']
+        self.assertEqual(move('a','SGL-JOIN:0:IpConnection_123:A'),'rejected')  # fixed bot on Bravo
+        self.assertEqual(move('b','SGL-JOIN:0:IpConnection_999:H'),'rejected')
+        self.assertEqual(move('c','SGL-JOIN:1:IpConnection_123:H'),'rejected')
+        self.assertEqual(move('d','SGL-JOIN:0:IpConnection_123:H'),'requested')
+        self.assertEqual(self.lua.globals().calls.teamRep,1)
 
     def test_team_shuffle_capability_and_one_move_without_replay(self):
         self.team_shuffle_lobby()

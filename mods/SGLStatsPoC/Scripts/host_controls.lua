@@ -201,6 +201,26 @@ local function visibility(c,policy,id)
  end)end)
  return requested('Visibility change requested. The displayed policy updates after the game applies it.')
 end
+-- Recheck the live team counts and exact connection before a join correction.
+-- A manual move or a second arrival may have fixed the imbalance in transit.
+local function validateJoin(c,state,teams,rows,row,destination,reason)
+ local from,connection,count=reason:match('^SGL%-JOIN:(%d+):([%w_]+):([HA])$')
+ need(from and state.isFreeForAll==false and not row.isBot and not row.isHost and not row.isSpectator
+  and row.teamId==tonumber(from),'Team placement changed. Automatic move cancelled.')
+ if S.kind(c)=='match'then
+  need(S.phase(c)=='Experience.Name.Primary'and row.connectionId and row.connectionId==connection,'The active match or connection changed.')
+ else need(S.kind(c)=='lobby'and connection=='lobby','The lobby changed.')end
+ local sizes={}
+ for _,t in ipairs(teams)do if not t.isSpectator and t.id~=255 then sizes[t.id]=0 end end
+ for _,p in ipairs(rows)do
+  if not p.isSpectator and (not p.isBot or count=='A')then
+   need(sizes[p.teamId]~=nil,'Waiting for team assignments.')
+   sizes[p.teamId]=sizes[p.teamId]+1
+  end
+ end
+ need(sizes[destination]and sizes[row.teamId]>=sizes[destination]+2,'The teams no longer need this move.')
+ for _,n in pairs(sizes)do need(n>=sizes[destination],'The smallest team changed.')end
+end
 local function execute(c,state,action,target,value,reason,id)
  local allowed=false;for _,name in ipairs(state.actions)do if name==action then allowed=true end end
  need(allowed,'This action is not available in the current game phase.')
@@ -277,7 +297,8 @@ local function execute(c,state,action,target,value,reason,id)
    return dofile(dir..'host_spectators.lua').move(c,objects[target],row,true)
   end
   if action=='team'then
-   if reason=='SGL-SHUFFLE'then
+   if reason:sub(1,9)=='SGL-JOIN:'then validateJoin(c,state,teams,rows,row,tonumber(value),reason)
+   elseif reason=='SGL-SHUFFLE'then
     need(S.kind(c)=='lobby'and S.layout(c).isFreeForAll==false,'Team shuffling requires a team-based custom lobby.')
     need(not row.isSpectator and not row.isBot,'That player is no longer an active human. Team shuffle stopped.')
    end
