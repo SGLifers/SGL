@@ -92,7 +92,7 @@ static class HostingCustomContentChecks
         var swat = byList.Gamemodes.Single(c=>c.Name=="SWAT");
         swat.Pools.Remove(arena);
         var modified = byList.Build();
-        check(!modified.Gamemodes.Contains("Swat") && legacy.Gamemodes.Contains("Swat") && modified.MapsFor("Takedown").Length==6,
+        check(!modified.Gamemodes.Contains("Swat") && legacy.Gamemodes.Contains("Swat") && modified.MapsFor("Takedown (OG)").Length==6,
             "Removing the last link changed another list or the original preset");
     }
 }

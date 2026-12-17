@@ -10,8 +10,15 @@ static class HostingChecks
         var presets = HostingRotation.Defaults();
         check(presets.Count == 2 && presets.ContainsKey("Original") && presets.ContainsKey("Quick Play"), "SpinGate presets missing");
         check(presets["Original"].Gamemodes.Count == 8 && presets["Quick Play"].Gamemodes.Count == 10, "SpinGate gamemode pools changed");
-        check(presets["Original"].MapsFor("Takedown").All(m => m.StartsWith("Simulation ")), "Takedown uses arena maps");
-        check(presets["Quick Play"].MapsFor("Classic Takedown").Length == 6, "Quick Play Takedown mapping changed");
+        const string og = "Takedown (OG)";
+        foreach (var preset in presets.Values)
+        {
+            check(preset.Gamemodes.Where(m => m.Contains("Takedown")).SequenceEqual([og]) &&
+                preset.MapsFor(og).Length == 6 && preset.MapsFor(og).SequenceEqual(preset.MapLists["Simulation maps"]),
+                "Takedown OG must use the six simulation maps");
+            var selected = new HostingSpinner(n => n == preset.Gamemodes.Count ? preset.Gamemodes.IndexOf(og) : 0).Spin(preset, [og]);
+            check(selected.ModeSelector([og]) == BaseModes.Find("takedown-og").Variant, "A custom Takedown shadowed official OG");
+        }
         check(presets["Original"].MapsFor("Big Head Snipers").Contains("!Jump Party Sick"), "Original extra map list missing");
         var quickPlay = presets["Quick Play"];
         const string goliath = "FFA One in the Chamber (Goliath)";

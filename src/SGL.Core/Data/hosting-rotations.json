@@ -8,7 +8,7 @@
       "King of the Hill",
       "Team Deathmatch",
       "Swat",
-      "Takedown"
+      "Takedown (OG)"
     ],
     "mapLists": {
       "Arena maps": [
@@ -50,6 +50,12 @@
         "!Jump Party Sick"
       ]
     },
+    "modeReferences": {
+      "Takedown (OG)": {
+        "name": "Takedown (OG)",
+        "source": "Official"
+      }
+    },
     "assignments": {
       "Big Head Snipers": [
         "Arena maps",
@@ -76,7 +82,7 @@
       "Swat": [
         "Arena maps"
       ],
-      "Takedown": [
+      "Takedown (OG)": [
         "Simulation maps"
       ]
     }
@@ -92,7 +98,7 @@
       "Shotty Snipers Team",
       "SWAT",
       "Splitball",
-      "Classic Takedown"
+      "Takedown (OG)"
     ],
     "mapLists": {
       "Quick Play maps": [
@@ -128,6 +134,10 @@
       "FFA One in the Chamber (Goliath)": {
         "name": "FFA One in the Chamber (Goliath)",
         "source": "Official"
+      },
+      "Takedown (OG)": {
+        "name": "Takedown (OG)",
+        "source": "Official"
       }
     },
     "assignments": {
@@ -158,7 +168,7 @@
       "Splitball": [
         "Quick Play maps"
       ],
-      "Classic Takedown": [
+      "Takedown (OG)": [
         "Simulation maps"
       ]
     }
