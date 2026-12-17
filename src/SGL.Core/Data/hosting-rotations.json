@@ -87,7 +87,7 @@
       "King of the Hill",
       "Gun Game",
       "Team Fiesta",
-      "One in the Chamber",
+      "FFA One in the Chamber (Goliath)",
       "Domination",
       "Shotty Snipers Team",
       "SWAT",
@@ -124,6 +124,12 @@
         "Simulation Moshpit"
       ]
     },
+    "modeReferences": {
+      "FFA One in the Chamber (Goliath)": {
+        "name": "FFA One in the Chamber (Goliath)",
+        "source": "Official"
+      }
+    },
     "assignments": {
       "Team Deathmatch": [
         "Quick Play maps"
@@ -137,7 +143,7 @@
       "Team Fiesta": [
         "Quick Play maps"
       ],
-      "One in the Chamber": [
+      "FFA One in the Chamber (Goliath)": [
         "Quick Play maps"
       ],
       "Domination": [

@@ -13,6 +13,12 @@ static class HostingChecks
         check(presets["Original"].MapsFor("Takedown").All(m => m.StartsWith("Simulation ")), "Takedown uses arena maps");
         check(presets["Quick Play"].MapsFor("Classic Takedown").Length == 6, "Quick Play Takedown mapping changed");
         check(presets["Original"].MapsFor("Big Head Snipers").Contains("!Jump Party Sick"), "Original extra map list missing");
+        var quickPlay = presets["Quick Play"];
+        const string goliath = "FFA One in the Chamber (Goliath)";
+        check(quickPlay.Gamemodes.Contains(goliath) && !quickPlay.Gamemodes.Contains("One in the Chamber") &&
+            quickPlay.MapsFor(goliath).SequenceEqual(quickPlay.MapLists["Quick Play maps"]), "Quick Play lost FFA Goliath or its map pool");
+        var draw = new HostingSpinner(n => n == quickPlay.Gamemodes.Count ? quickPlay.Gamemodes.IndexOf(goliath) : 0).Spin(quickPlay,[goliath]);
+        check(draw.ModeSelector([goliath]) == BaseModes.Find("ffa-one-in-the-chamber-goliath").Variant, "Quick Play drew a custom mode instead of official FFA Goliath");
         var clone = presets["Original"].Copy(); clone.MapLists["Arena maps"].Clear();
         check(presets["Original"].MapLists["Arena maps"].Count == 18, "Preset copy mutated original");
         check(HostingRotation.Read(HostingRotation.Write(presets))["Original"].Gamemodes.SequenceEqual(presets["Original"].Gamemodes), "Rotation persistence changed modes");
