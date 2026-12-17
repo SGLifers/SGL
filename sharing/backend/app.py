@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
-from validation import MAX_MAP, VARIANTS, Problem, digest, identity, json_bytes, map_archive, mode, require, tags, text
+from validation import app_version, crash_report, MAX_MAP, VARIANTS, Problem, digest, identity, json_bytes, map_archive, mode, require, tags, text
 
 
 def challenge(verifier):
@@ -202,10 +202,18 @@ class Service:
         require(login["status"] != "failed", login.get("failure", "Discord sign-in failed. Start again."), 502)
         if login["status"] != "ready":
             return {"status": "pending"}
+        version = app_version(body["appVersion"]) if "appVersion" in body else None
         login = self.repo.consume_login("LOGIN#" + request_id)
         token = secrets.token_urlsafe(48)
         self.repo.put({"pk": "SESSION#" + digest(token.encode()), "sk": "META", "userId": login["userId"], "expiresAt": self.now() + 30 * 86_400}, absent=True)
-        return {"status": "ready", "token": token, "expiresAt": self.now() + 30 * 86_400, "user": self.public_user(self.repo.get("USER#" + login["userId"]))}
+        actor = self.repo.get("USER#" + login["userId"])
+        if version:
+            try:
+                self.repo.activity(actor, self.stamp(), version, login=True)
+            except Exception:
+                # Never break a one-time sign-in over a diagnostics write.
+                print("SGL sign-in activity unavailable")
+        return {"status": "ready", "token": token, "expiresAt": self.now() + 30 * 86_400, "user": self.public_user(actor)}
 
     def upload(self, body, actor):
         sha, size = body.get("sha256", ""), body.get("size")
@@ -333,10 +341,23 @@ class Service:
         if path == "/health" and method == "GET":
             config = self.configuration()
             return {"service": "SGL sharing", "version": "1", "authConfigured": bool(config.get("clientId") and config.get("clientSecret")),
-                    "gamemodeBaseCount": len(VARIANTS), "features": ["mapTags", "creatorFilter", "reuseMapRevision", "mapPreviews"]}
+                    "gamemodeBaseCount": len(VARIANTS), "features": ["mapTags", "creatorFilter", "reuseMapRevision", "mapPreviews", "clientDiagnostics"]}
         if path == "/auth/start" and method == "POST": return self.start_auth(body, ip)
         if path == "/auth/poll" and method == "POST": return self.poll_auth(body)
         if path == "/auth/callback" and method == "GET": return self.callback(query)
+        if method == "POST" and path in ("/diagnostics/session", "/diagnostics/crash"):
+            actor = self.actor(headers, required=True)
+            if path == "/diagnostics/session":
+                require(set(body) == {"version"}, "Invalid session fields.")
+                version = app_version(body["version"])
+                self.rate("client-session", actor["id"], 100)
+                self.repo.activity(actor, self.stamp(), version)
+            else:
+                report = crash_report(body, self.now())
+                self.rate("client-crash", actor["id"], 30)
+                self.repo.record_crash({**report, "pk": "DIAG#CRASHES", "sk": actor["discordId"] + "#" + report["id"],
+                    "discordId": actor["discordId"], "receivedAt": self.stamp(), "expiresAt": self.now() + 30 * 86400})
+            return {"accepted": True}
         actor = self.actor(headers)
         if path == "/auth/logout" and method == "POST":
             self.actor(headers, required=True)
@@ -427,7 +448,7 @@ def handler(event, context):
     try:
         raw = event.get("body") or "{}"
         if event.get("isBase64Encoded"): raw = base64.b64decode(raw).decode("utf-8")
-        require(len(raw.encode()) <= 1_500_000, "Request body exceeds its limit.", 413)
+        require(len(raw.encode()) <= (8192 if path.startswith("/diagnostics/") else 1_500_000), "Request body exceeds its limit.", 413)
         body = json.loads(raw)
         require(isinstance(body, dict), "Expected a JSON object.")
         share = re.fullmatch(r"/share/([a-f0-9]{32})", path)

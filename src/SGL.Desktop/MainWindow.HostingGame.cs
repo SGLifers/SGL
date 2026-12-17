@@ -37,7 +37,11 @@ public partial class MainWindow
         try
         {
             var game=await Task.Run(()=>statisticsProbe.Read(root));
-            if(game!=null)hostingObservedProcess=game;
+            if(game!=null)
+            {
+                hostingObservedProcess=game;
+                (System.Windows.Application.Current as App)?.Diagnostics?.Observe(game, StatisticsLogPath.Text);
+            }
             await ObserveHostingEvents(game);
             if(game!=null && !HostingNeedsMemoryRead()){await CheckHostingOwnershipOnly(game);return;}
             bool rosterOnly=hostingRosterRefreshRequested && !hostingMemoryRefreshRequested && DateTime.UtcNow>=hostingEventSettleUntil;

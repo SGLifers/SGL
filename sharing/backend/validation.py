@@ -26,6 +26,31 @@ def _mode_variants():
 VARIANTS = _mode_variants()
 
 
+def app_version(value):
+    require(isinstance(value, str) and re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){2}", value), "Invalid app version.")
+    return value
+
+
+def crash_report(body, now):
+    # No arbitrary messages, paths, chat, user identifiers or general-purpose log fields.
+    require(set(body) == {"id", "version", "occurredAt", "source", "code", "log"}, "Invalid report fields.")
+    identity(body["id"])
+    app_version(body["version"])
+    require(type(body["occurredAt"]) is int and now - 7 * 86400 <= body["occurredAt"] <= now + 900, "Invalid report time.")
+    require(isinstance(body["code"], str) and re.fullmatch("[A-F0-9]{8}", body["code"]), "Invalid error code.")
+    lines = body["log"]
+    require(isinstance(lines, list) and 1 <= len(lines) <= 24, "Invalid diagnostic log.")
+    if body["source"] == "splitgate":
+        pattern = (r"exit|fatal|critical|assertion|access-violation|unhandled|gpu-crash|out-of-memory|"
+                   r"(?:LogWindows|LogOutputDevice|LogD3D12RHI|LogRHI|LogMemory|LogCore|LogEngine|LogRenderer|LogStreaming|LogNet|LogLua):(?:Error|Fatal)|"
+                   r"(?:PortalWars2-Win64-Shipping\.exe|UE4SS\.dll|KERNELBASE\.dll|ntdll\.dll|D3D12Core\.dll|dxgi\.dll|nvwgf2umx\.dll)")
+    else:
+        require(body["source"] in ("sgl-fatal", "sgl-startup", "sgl-ui"), "Invalid report source.")
+        pattern = r"(?:type:[A-Za-z_]|at:SGL\.)[A-Za-z0-9_.<>+\x60]{1,150}"
+    require(all(isinstance(line, str) and re.fullmatch(pattern, line) for line in lines), "Invalid diagnostic entry.")
+    return body
+
+
 def tags(value):
     require(isinstance(value, list) and len(value) <= 20, "Use at most 20 tags.")
     normalized = {}

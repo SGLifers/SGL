@@ -745,6 +745,9 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="24">
                         <CheckBox x:Name="AutoUpdate" Content="Automatic updates" Click="UpdatePreference" />
+                        <CheckBox x:Name="SendCrashReports" Content="Automatically send SGL and Splitgate crash reports" Click="CrashReportPreference" Margin="0,10,0,4"
+                                  ToolTip="Sends error codes and selected diagnostic entries while signed in. Excludes raw logs, chat, file paths and dumps. Reports expire after 30 days."/>
+                        <TextBlock Text="Signed-in launches and logins record your Discord account, time and SGL version. Crash reports use the same account." TextWrapping="Wrap" Foreground="#B9B7D6"/>
                         <WrapPanel Margin="0,12,0,12">
                             <Button Content="Check for updates" Click="CheckUpdates" />
                             <Button Content="Setup &amp; Windows Security guide" Click="OpenGuide" />

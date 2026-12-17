@@ -2,6 +2,21 @@
 
 The service stores Discord profiles, item metadata and immutable revisions in DynamoDB, and content-addressed map/mode files in private S3. Bundles reference exact map and mode revisions. HTTP API and Lambda serve metadata, OAuth callbacks and short-lived S3 URLs. No CloudFront, EC2, database server, VPC or NAT gateway is required.
 
+## Private diagnostics
+
+Successful desktop sign-in with an app version updates both login and activity fields. Signed-in launches post to /diagnostics/session. The service uses server UTC and keeps the latest login and launch fields in DIAG#USERS keyed by Discord ID. A blank login means only a cached session was observed. See [client behavior](../docs/diagnostics.md).
+
+POST /diagnostics/crash accepts a bounded, validated report for the authenticated account. A conditional put in DIAG#CRASHES prevents duplicates on retry. Reports use the existing DynamoDB expiration field with a 30-day lifetime. Neither partition is included in public library indexes. There is no API to read these records. Session and crash requests have daily per-account limits of 100 and 30 respectively. The existing sharing budget guard covers the routes.
+
+Operators with access to stack outputs and DynamoDB queries can run the following from the repository root. Both commands accept an optional -DiscordId to limit the query to one account. Treat output as private.
+
+~~~powershell
+./sharing/infra/diagnostics.ps1 -Profile YOUR_PROFILE -View Users | Format-Table
+./sharing/infra/diagnostics.ps1 -Profile YOUR_PROFILE -View Crashes | Format-List
+~~~
+
+Report sources are sgl-fatal (terminating exception), sgl-startup (failed initialization), sgl-ui (handled dispatcher error), and splitgate (fatal log marker or recognized process exit code). Client-reported versions and diagnostic fields are for support only.
+
 ## Deployment
 
 Gamemode publishing uses the desktop [base catalog](../src/SGL.Core/Data/base-modes.json). The deployment script packages the catalog alongside the Lambda code. Redeploy sharing when adding a new base. The service checks the full variant ID and retains custom options, including Gun Game stages. The public health response reports `gamemodeBaseCount`.

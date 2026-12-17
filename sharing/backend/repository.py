@@ -38,6 +38,25 @@ class AwsRepository:
             arguments["ConditionExpression"] = "attribute_not_exists(pk)"
         self.table.put_item(**arguments)
 
+    def activity(self, actor, stamp, version, login=False):
+        key = {"pk": "DIAG#USERS", "sk": actor["discordId"]}
+        values = {":stamp": stamp, ":version": version, ":display": actor["displayName"]}
+        # A delayed login write must not overwrite a newer session on a second device.
+        for prefix in (("lastLogin", "lastSeen") if login else ("lastSeen",)):
+            try:
+                self.table.update_item(Key=key,
+                    UpdateExpression=f"SET {prefix}At = :stamp, {prefix}Version = :version, displayName = :display",
+                    ConditionExpression=f"attribute_not_exists({prefix}At) OR {prefix}At < :stamp",
+                    ExpressionAttributeValues=values)
+            except self.ddb.exceptions.ConditionalCheckFailedException:
+                pass
+
+    def record_crash(self, item):
+        try:
+            self.put(item, absent=True)
+        except self.ddb.exceptions.ConditionalCheckFailedException:
+            pass  # Lost response or retry. Keep the original report and expiry.
+
     def delete(self, pk, sk="META"):
         self.table.delete_item(Key={"pk": pk, "sk": sk})
 

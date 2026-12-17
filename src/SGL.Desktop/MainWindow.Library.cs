@@ -71,6 +71,7 @@ public partial class MainWindow
         LibrarySignInButton.Visibility = user == null ? Visibility.Visible : Visibility.Collapsed;
         LibrarySignOutButton.Visibility = user == null ? Visibility.Collapsed : Visibility.Visible;
         RefreshHostingAccount();
+        _ = (Application.Current as App)?.Diagnostics?.Refresh();
         if (string.IsNullOrWhiteSpace(LibraryRoot))
             LibraryStatus.Text = "Sharing service not configured yet. You can export and install portable packages offline.";
     }
@@ -119,7 +120,7 @@ public partial class MainWindow
             for (int i = 0; i < 300; i++)
             {
                 await Task.Delay(2000, cancel);
-                var result = await client.Send("auth/poll", new JsonObject { ["requestId"] = (string)start["requestId"]!, ["verifier"] = verifier }, cancel);
+                var result = await client.Send("auth/poll", new JsonObject { ["requestId"] = (string)start["requestId"]!, ["verifier"] = verifier, ["appVersion"] = ClientDiagnostics.Version }, cancel);
                 if ((string?)result["status"] != "ready")
                     continue;
                 Session(client.Root.AbsoluteUri).Save(result);

@@ -11,6 +11,7 @@
         <ApplicationIcon>Assets\sgl.ico</ApplicationIcon>
     </PropertyGroup>
     <ItemGroup>
+        <InternalsVisibleTo Include="SGL.Desktop.HostingChecks" />
         <ProjectReference Include="..\SGL.Core\SGL.Core.csproj" />
         <Resource Include="Assets\sgl.ico" />
     </ItemGroup>

@@ -4,6 +4,10 @@ A Windows community app for lobby hosts. Configure gamemodes, install community 
 
 [Download SGL](https://github.com/SGLifers/SGL/releases/latest) · [Illustrated setup guide](https://sglifers.github.io/SGL/)
 
+## Diagnostics
+
+SGL records your Discord account, UTC time and app version when you sign in or launch with a saved session. While signed in, SGL automatically sends short diagnostic reports for SGL errors and detected Splitgate crashes. Turn this off in **Settings → Automatically send SGL and Splitgate crash reports**. [What is sent and how long it is kept](docs/diagnostics.md).
+
 ## Install
 
 1. Download **SGL.zip** from this repository's release page and extract it to a writable folder.

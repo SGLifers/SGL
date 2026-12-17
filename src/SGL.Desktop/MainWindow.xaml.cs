@@ -40,6 +40,9 @@ public partial class MainWindow : Window
         RestorePaneWidths(prefs);
         Folder.Text = Arg("--cloud-save") ?? (string?)prefs["cloudSave"] ?? GameStore.DefaultRoot;
         AutoUpdate.IsChecked = (bool?)prefs["autoUpdate"] ?? true;
+        var diagnostics = (Application.Current as App)?.Diagnostics;
+        SendCrashReports.IsEnabled = diagnostics != null;
+        SendCrashReports.IsChecked = diagnostics?.Enabled == true;
         loading = false;
         InitializeSharing();
         InitializeContentNavigation();

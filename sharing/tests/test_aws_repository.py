@@ -36,6 +36,49 @@ class AwsRepositoryTests(unittest.TestCase):
         self.user = {"pk": "USER#" + "a" * 32, "sk": "META", "id": "a" * 32, "discordId": "111111111", "displayName": "Creator", "avatarUrl": None}
         self.repo.put(self.user)
 
+    def test_private_diagnostics(self):
+        from app import challenge
+        verifier = "a" * 64
+        request = self.service.start_auth({"challenge": challenge(verifier)}, "test")
+        self.service.callback({"state": request["requestId"], "code": "valid"})
+        session = self.service.poll_auth({"requestId": request["requestId"], "verifier": verifier, "appVersion": "0.6.10"})
+        user = session["user"]
+        auth = {"authorization": "Bearer " + session["token"]}
+        account = user["discordId"]
+        post = lambda path, body, headers=auth: self.service.dispatch("POST", "/diagnostics/" + path, {}, headers, body)
+        login = self.repo.get("DIAG#USERS", account)
+        self.assertEqual("0.6.10", login["lastLoginVersion"])
+        self.service.clock = lambda: 1_800_000_010
+        post("session", {"version": "0.6.11"})
+        self.repo.activity(user, login["lastSeenAt"], "0.0.1")
+        seen = self.repo.get("DIAG#USERS", account)
+        self.assertEqual("0.6.11", seen["lastSeenVersion"])
+        self.assertGreater(seen["lastSeenAt"], login["lastLoginAt"])
+        self.assertEqual(login["lastLoginAt"], seen["lastLoginAt"])
+        self.assertEqual(user, self.service.dispatch("GET", "/me", {}, auth, {}))
+        self.assertNotIn("lastLoginAt", user)
+        report = {"id": "a" * 32, "source": "splitgate", "version": "0.6.10", "code": "C0000005",
+                  "occurredAt": 1_800_000_000, "log": ["access-violation", "LogWindows:Error", "UE4SS.dll"]}
+        self.assertTrue(post("crash", report)["accepted"])
+        self.service.clock = lambda: 1_800_000_020
+        post("crash", {**report, "code": "FFFFFFFF"})
+        stored = self.repo.get("DIAG#CRASHES", account + "#" + report["id"])
+        self.assertEqual("C0000005", stored["code"])
+        self.assertEqual(1_800_000_010 + 30*86400, stored["expiresAt"])
+        post("crash", {**report, "id": "b"*32, "source": "sgl-ui",
+                       "log": ["type:System.Exception", "at:SGL.Desktop.MainWindow+<Run>d__1.MoveNext"]})
+        self.assertEqual([], self.service.dispatch("GET", "/items", {}, {}, {})["items"])
+        for invalid in ({"log": ["Bearer private"]}, {"log": ["LogNet:Error chat"]}, {"source": "other"},
+                        {"occurredAt": 0}, {"discordId": "123"}, {"version": "x"}, {"log": ["fatal"]*25}):
+            with self.assertRaises(Problem):
+                post("crash", {**report, **invalid})
+        for path, body in (("session", {"version": "1.2.3"}), ("crash", report)):
+            with self.assertRaises(Problem) as error:
+                post(path, body, {})
+            self.assertEqual(401, error.exception.status)
+        with self.assertRaises(Problem):
+            post("session", {"version": "1.2.3", "discordId": "123"})
+
     def tearDown(self):
         self.aws.stop(); self.environment.stop()
 

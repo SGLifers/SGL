@@ -22,6 +22,7 @@ HostingCreationChecks.Run(Check);
 await HostingEventChecks.Run(Check);
 await HostControlChecks.Run(Check);
 HostingMatchRotationChecks.Run(Check);
+CrashLogChecks.Run(Check);
 HostingTeamShuffleChecks.Run(Check);
 HostingCustomContentChecks.Run(Check);
 HostingAutoKickChecks.Run(Check);
