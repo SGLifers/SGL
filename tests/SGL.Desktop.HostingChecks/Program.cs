@@ -32,8 +32,7 @@ static class HostingDesktopChecks
     }
     static async Task CheckJoinBalance(MainWindow w)
     {
-        var enabled=Control<CheckBox>(w,"HostBalanceJoins");
-        Check(enabled.IsChecked==true,"Join balance was not enabled by default");
+        Check(w.FindName("HostBalanceJoins")==null,"Balancing joins should always be automatic");
         var game=new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild);
         var state=new HostControlState("match","fixture-instance","fixture-match","ABC123",1,0,
             [new("host","Host",0,false,true,false),new HostPlayer("old","Old",1,false,false,false){ConnectionId="IpConnection_9"}],
@@ -56,11 +55,10 @@ static class HostingDesktopChecks
         state=state with {Players=[..state.Players,new HostPlayer("new","New",0,false,false,false){ConnectionId="IpConnection_42"}]};
         await Observe(state);
         await Observe(state);
-        Check(moves.Count==1 && moves[0]==("team","new","1","SGL-JOIN:0:IpConnection_42:A"),"Expected one guarded move for the new connection");
+        Check(moves.Count==1 && moves[0]==("team","new","1","SGL-JOIN:0:IpConnection_42:H"),"Expected one guarded move for the new connection");
         Check(!Get<bool>(w,"hostingMemoryRefreshRequested") && Get<bool>(w,"hostingRosterRefreshRequested"),"Join balance requested a full scan");
-        enabled.IsChecked=false;Call(w,"HostBalanceJoinsChanged",enabled,new RoutedEventArgs());
         await Observe(state with {Players=[..state.Players,new HostPlayer("late","Late",0,false,false,false){ConnectionId="IpConnection_88"}]});
-        Check(moves.Count==1,"Opt-out was ignored");
+        Check(moves.Count==2 && moves[1].Item2=="late","The next join was not balanced automatically");
         Set(w,"hostingRosterRefreshRequested",false);
         Set(w,"hostControlTransport",null);
     }
@@ -151,7 +149,7 @@ static class HostingDesktopChecks
         var state=new HostControlState("match","fixture-instance","fixture-match","ABC123",1,2,
             [new("alice","Alice",0,false,false,false),new("host","Host",1,false,true,false),new("bot","Bot",1,true,false,false)],
             [new(0,"Alpha",false),new(1,"Bravo",false),new(255,"Spectators",true)],
-            ["restart","end","bots","team","kick"],""){BotFillSupported=true,BotTeamBalanceSupported=true,BotSettingsSupported=true};
+            ["restart","end","bots","team","kick"],""){BotFillSupported=true,BotTeamBalanceSupported=true,BotLobbySupported=true,LobbyCapacity=8,BotSettingsSupported=true};
         HostPlayer Player(object row)=>(HostPlayer)row.GetType().GetProperty("Player")!.GetValue(row)!;
         DataGrid Roster(string id)=>Get<List<DataGrid>>(w,"hostRosterTables").Single(g=>g.Items.Cast<object>().Any(row=>Player(row).Id==id));
         void Select(string id){var grid=Roster(id);grid.SelectedItem=grid.Items.Cast<object>().Single(row=>Player(row).Id==id);}
@@ -169,12 +167,9 @@ static class HostingDesktopChecks
         Call(w,"ApplyHostControls",state);Select("host");
         Check(!Control<Button>(w,"HostKickPlayerButton").IsEnabled,"Local host could be kicked");
         Select("bot");Check(!Control<Button>(w,"HostKickPlayerButton").IsEnabled,"Bot was offered a human kick");
-        var botTarget=Control<TextBox>(w,"HostBotTarget");botTarget.Text="65";
-        Check(!Control<Button>(w,"HostBotsApplyButton").IsEnabled,"Oversized bot target was enabled");botTarget.Text="4";
-        Check(Control<Button>(w,"HostBotsApplyButton").IsEnabled,"Valid bot target was disabled");
+        Check(w.FindName("HostBotTarget")==null && w.FindName("HostBotAutoBalance")==null,"Obsolete bot settings were still visible");
         Call(w,"ApplyHostControls",state with {BotCount=0,BotCanInitialize=true});
-        Check(Control<Button>(w,"HostBotsApplyButton").IsEnabled && !Control<Button>(w,"HostBotsOffButton").IsEnabled
-            && Control<TextBlock>(w,"HostBotCount").Text.Contains("Fill with bots to enable"),"Initially disabled bots cannot be enabled, or a nonexistent spawner can be disabled");
+        Check(Control<CheckBox>(w,"HostBotsEnabled").IsEnabled,"Initially disabled bots cannot be enabled");
         Call(w,"ApplyHostControls",state);
         string? sentTarget=null;int sends=0;
         var response=new TaskCompletionSource<HostControlResult>();
@@ -312,19 +307,19 @@ static class HostingDesktopChecks
     {
         var game=new StatisticsGameSession(123,DateTimeOffset.UtcNow,"fixture",StatisticsScoreboard.VerifiedGameBuild);
         HostControlState State(string name)=>new("match","bot-instance",name,"ABC123",1,0,[new("host","Host",0,false,true,false)],[],["bots"],"")
-            {RuntimeSession="bot-runtime",BotCanInitialize=true,BotSettingsSupported=true,BotFillSupported=true,BotTeamBalanceSupported=true,BotAutoRebalance=false,Experience="Experience.Name.Primary"};
+            {RuntimeSession="bot-runtime",BotCanInitialize=true,BotSettingsSupported=true,BotFillSupported=true,BotTeamBalanceSupported=true,BotLobbySupported=true,LobbyCapacity=8,BotAutoRebalance=false,Experience="Experience.Name.Primary"};
         var sent=new List<(string Count,string Balance)>();
         Set(w,"hostControlGame",game);
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
             ((g,s,a,t,v,r,c)=>{Check(a=="bots","Bot policy sent an unrelated action");sent.Add((v,r));return Task.FromResult(new HostControlResult("verified","Applied"));}));
-        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
+        Set(w,"rememberedHostingBots",null);
         Call(w,"ApplyHostControls",State("first"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(sent.Count==0,"A gamemode's own bot settings were overridden without a saved choice");
-        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(5,true),true)!;
-        Check(sent.SequenceEqual(new[]{("5","fill:balance:on")}),"Total player target/balance did not use the native transport");
+        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;
+        Check(sent.SequenceEqual(new[]{("1","fill:lobby")}),"Bot toggle did not use the native lobby size");
         Set(w,"rememberedHostingBots",null);Call(w,"InitializeHostingBotSettings");
-        Check(Get<HostingBotSettings>(w,"rememberedHostingBots")==new HostingBotSettings(5,true),"Bot settings were not persisted/reloaded");
-        Check(Control<TextBox>(w,"HostBotTarget").Text=="5" && Control<CheckBox>(w,"HostBotAutoBalance").IsChecked==true,"Saved bot settings were not restored to the controls");
+        Check(Get<HostingBotSettings>(w,"rememberedHostingBots")==new HostingBotSettings(true),"Bot settings were not persisted/reloaded");
+        Check(Control<CheckBox>(w,"HostBotsEnabled").IsChecked==true,"Saved bot setting was not restored");
         await (Task)Call(w,"ApplyRememberedHostingBots")!;Check(sent.Count==1,"Manual bot choice was immediately applied a second time");
         Call(w,"ApplyHostControls",State("second") with {Experience="Experience.Name.PreGame"});await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(sent.Count==1,"Saved bot settings were consumed by the temporary pregame spawner");
@@ -338,49 +333,51 @@ static class HostingDesktopChecks
         Call(w,"ApplyHostControls",State("lobby") with {Phase="lobby",State="",Actions=["start","select"]});await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Call(w,"ApplyHostControls",State("second"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(sent.Count==3,"Reused match object names prevented restoring bot settings after a lobby return");
-        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(0,false),true)!;
+        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(false),true)!;
         Call(w,"ApplyHostControls",State("fourth"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
-        Check(sent.Count==5 && sent[^1]==("0","fill:balance:off"),"Disabling bots did not carry into the next match");
-        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
+        Check(sent.Count==5 && sent[^1]==("0","fill:lobby"),"Disabling bots did not carry into the next match");
+        Call(w,"ApplyHostControls",State("lobby") with {Phase="lobby",State="",Actions=["start","select"]});
+        var toggle=Control<CheckBox>(w,"HostBotsEnabled");
+        toggle.IsChecked=true;Call(w,"HostBotsChanged",toggle,new RoutedEventArgs());
+        Check(sent.Count==5 && Get<HostingBotSettings>(w,"rememberedHostingBots").Enabled,"Lobby choice should be saved without touching the temporary spawner");
         Call(w,"ApplyHostControls",State("fifth"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
-        Check(sent.Count==5 && Get<HostingBotSettings?>(w,"rememberedHostingBots")==null,"Use mode defaults did not clear the saved override");
-        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(5,true),true)!;
+        Check(sent.Count==6 && sent[^1]==("1","fill:lobby"),"Saved lobby choice was not applied");
         int roundRequests=sent.Count;
         var roundState=Get<HostControlState>(w,"hostControlState");
         Call(w,"ApplyHostControls",roundState with {Experience="Experience.Name.Intermission"});await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(sent.Count==roundRequests,"Bots spawned during intermission");
         Call(w,"ApplyHostControls",roundState);await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(sent.Count==roundRequests+1,"A new round reused the previous round's bot application");
-        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
-        Call(w,"SaveHostingBotSettings",new HostingBotSettings(4,true));
+        Set(w,"rememberedHostingBots",null);
+        Call(w,"SaveHostingBotSettings",new HostingBotSettings(true));
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
             ((g,s,a,t,v,r,c)=>{sent.Add((v,r));return Task.FromResult(new HostControlResult("unconfirmed","Unknown outcome"));}));
         int uncertainBefore=sent.Count;
         Call(w,"ApplyHostControls",State("sixth"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
         await (Task)Call(w,"ApplyRememberedHostingBots")!;Check(sent.Count==uncertainBefore+1,"An uncertain automatic bot change was retried");
-        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
+        Set(w,"rememberedHostingBots",null);
         var pending=new TaskCompletionSource<HostControlResult>();
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
             ((g,s,a,t,v,r,c)=>pending.Task));
-        var stale=(Task)Call(w,"ApplyHostingBots",new HostingBotSettings(7,true),true)!;
+        var stale=(Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;
         Call(w,"ApplyHostControls",State("seventh"));pending.SetResult(new("verified","Old result"));await stale;
         Check(Get<HostingBotSettings?>(w,"rememberedHostingBots")==null,"A stale match response persisted bot settings");
         int warmupSends=0;
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
             ((g,s,a,t,v,r,c)=>{warmupSends++;return Task.FromResult(new HostControlResult("verified","Applied"));}));
         Call(w,"ApplyHostControls",State("warmup") with {Experience="Experience.Name.PreGame"});
-        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(3,true),true)!;
+        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;
         Call(w,"ApplyHostControls",State("warmup"));await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(warmupSends==2,"Applying bots manually during pregame prevented restoration to the gameplay spawner");
-        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
+        Set(w,"rememberedHostingBots",null);
         sent.Clear();
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
             ((g,s,a,t,v,r,c)=>{sent.Add((v,r));return Task.FromResult(new HostControlResult("verified","Filled"));}));
         var population=State("population");
-        Call(w,"ApplyHostControls",population);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(8,true),true)!;
+        Call(w,"ApplyHostControls",population);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;
         var joined=population with {Players=[..population.Players,new("guest","Guest",1,false,false,false)]};
         Call(w,"ApplyHostControls",joined);await (Task)Call(w,"ApplyRememberedHostingBots")!;
-        Check(sent.Count==2 && sent.All(x=>x==("8","fill:balance:on")),"Human join did not reconcile the saved total player target");
+        Check(sent.Count==2 && sent.All(x=>x==("1","fill:lobby")),"Human join did not reconcile the saved total player target");
         Call(w,"ApplyHostControls",joined with {BotCount=6,Players=[..joined.Players,..Enumerable.Range(0,6).Select(i=>new HostPlayer("bot"+i,"Bot",i%2,true,false,false)),new("spec","Spectator",255,false,false,true)]});
         await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(sent.Count==2,"Bot/spectator changes caused a population feedback loop");
@@ -388,11 +385,24 @@ static class HostingDesktopChecks
         Check(sent.Count==3,"Human departure did not refill the target population");
         Call(w,"ApplyHostControls",population with {Players=[]});await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(sent.Count==3,"An incomplete roster triggered a bot fill");
-        Call(w,"ApplyHostControls",State("old-collector") with {BotFillSupported=false});
-        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(8,true),true)!;
+        Call(w,"ApplyHostControls",population with {LobbyCapacity=null});await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==3,"Missing capacity fell back to a fixed count");
+        Call(w,"ApplyHostControls",population with {LobbyCapacity=12});await (Task)Call(w,"ApplyRememberedHostingBots")!;
         await (Task)Call(w,"ApplyRememberedHostingBots")!;
-        Check(sent.Count==3 && !Control<Button>(w,"HostBotsApplyButton").IsEnabled,"An older collector received a total player target as a bot count");
-        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());
+        Check(sent.Count==4,"A lobby resize should reconcile only once");
+        Call(w,"ApplyHostControls",State("old-collector") with {BotLobbySupported=false});
+        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;
+        await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==4 && !toggle.IsEnabled,"An older collector received a lobby switch as a bot count");
+        Set(w,"rememberedHostingBots",null);
+        var native=State("native") with {LobbyCapacity=2,BotCount=1};
+        Call(w,"ApplyHostControls",native);await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(toggle.IsChecked==true && sent.Count==5,"Native bots did not adopt automatic balancing");
+        var full=native with {BotCount=0,Players=joined.Players,BotAutoRebalance=true};
+        Call(w,"ApplyHostControls",full);await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(toggle.IsChecked==true && sent.Count==5,"A full human lobby lost its enabled preference or retriggered filling");
+        Call(w,"ApplyHostControls",full with {Players=population.Players});await (Task)Call(w,"ApplyRememberedHostingBots")!;
+        Check(sent.Count==6 && sent[^1]==("1","fill:lobby"),"Bots did not refill a vacated seat");
         Set(w,"hostControlTransport",null);
     }
     static async Task CheckBotTeamCorrections(MainWindow w)
@@ -401,11 +411,11 @@ static class HostingDesktopChecks
         var host=new HostPlayer("host","Host",0,false,true,false);var guest=new HostPlayer("guest","Guest",1,false,false,false);
         var bots=Enumerable.Range(0,6).Select(i=>new HostPlayer("bot"+i,"Bot "+i,i%2,true,false,false)).ToArray();
         var state=new HostControlState("match","instance","bot-team-state","ABC123",1,6,[host,guest,..bots],[new(0,"Alpha",false),new(1,"Bravo",false),new(254,"Spectators",true)],["bots"],"")
-            {RuntimeSession="bot-team-runtime",Experience="Experience.Name.Primary",IsFreeForAll=false,BotSettingsSupported=true,BotFillSupported=true,BotTeamBalanceSupported=true};
+            {RuntimeSession="bot-team-runtime",Experience="Experience.Name.Primary",IsFreeForAll=false,BotSettingsSupported=true,BotFillSupported=true,BotTeamBalanceSupported=true,BotLobbySupported=true,LobbyCapacity=8};
         int sent=0;bool fail=false;
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
-            ((g,s,a,t,v,r,c)=>{sent++;Check(a=="bots" && v=="8" && r=="fill:balance:on","Team correction changed target or used another host action");return Task.FromResult(new HostControlResult(fail?"unconfirmed":"verified","Fixture"));}));
-        Call(w,"ApplyHostControls",state);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(8,true),true)!;
+            ((g,s,a,t,v,r,c)=>{sent++;Check(a=="bots" && v=="1" && r=="fill:lobby","Team correction changed target or used another host action");return Task.FromResult(new HostControlResult(fail?"unconfirmed":"verified","Fixture"));}));
+        Call(w,"ApplyHostControls",state);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;
         Call(w,"ApplyHostControls",state with {Players=[host,guest with {IsSpectator=true,TeamId=254},..bots]});await (Task)Call(w,"ApplyRememberedHostingBots")!;
         var returned=state with {Players=[host,guest with {TeamId=0},..bots]};
         Call(w,"ApplyHostControls",returned);await (Task)Call(w,"ApplyRememberedHostingBots")!;
@@ -413,7 +423,7 @@ static class HostingDesktopChecks
         Call(w,"ApplyHostControls",state);await (Task)Call(w,"ApplyRememberedHostingBots")!;
         Check(sent==4,"Changing human teams with an unchanged player count did not rebalance bots");
         var uneven=state with {Players=[host,guest with {TeamId=0},..bots.Select(b=>b with {TeamId=0})]};
-        Call(w,"ApplyHostControls",uneven);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(8,true),true)!;
+        Call(w,"ApplyHostControls",uneven);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;
         int first=sent;
         await (Task)Call(w,"ApplyRememberedHostingBots")!;Check(sent==first,"An unchanged snapshot repeated a bot correction");
         for(int i=0;i<3;i++)
@@ -422,16 +432,16 @@ static class HostingDesktopChecks
             await (Task)Call(w,"ApplyRememberedHostingBots")!;
         }
         Check(sent==first+2,"Bot correction was not bounded to two follow-ups with new native evidence");
-        fail=true;Call(w,"ApplyHostControls",uneven);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(8,true),true)!;first=sent;
+        fail=true;Call(w,"ApplyHostControls",uneven);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;first=sent;
         Call(w,"ApplyHostControls",uneven with {Players=uneven.Players.Select(p=>p.Id=="bot0"?p with {Id="after-failure"}:p).ToArray()});
         await (Task)Call(w,"ApplyRememberedHostingBots")!;Check(sent==first,"An uncertain bot correction was automatically retried");
-        fail=false;Call(w,"ApplyHostControls",uneven);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(8,true),true)!;first=sent;now=now.AddSeconds(11);
+        fail=false;Call(w,"ApplyHostControls",uneven);await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;first=sent;now=now.AddSeconds(11);
         Call(w,"ApplyHostControls",uneven with {Players=uneven.Players.Select(p=>p.Id=="bot0"?p with {Id="after-deadline"}:p).ToArray()});
         await (Task)Call(w,"ApplyRememberedHostingBots")!;Check(sent==first,"Bot correction continued beyond its settling window");
         Call(w,"ApplyHostControls",uneven with {BotTeamBalanceSupported=false});
-        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(8,true),true)!;
+        await (Task)Call(w,"ApplyHostingBots",new HostingBotSettings(true),true)!;
         Check(sent==first && Control<TextBlock>(w,"HostBotPolicyStatus").Text.Contains("Restart Splitgate"),"An older bridge was treated as supporting verified bot team balancing");
-        Call(w,"HostUseBotDefaults",w,new RoutedEventArgs());Set(w,"hostControlTransport",null);Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
+        Set(w,"rememberedHostingBots",null);Set(w,"hostControlTransport",null);Set(w,"hostControlClock",(Func<DateTimeOffset>)(()=>DateTimeOffset.UtcNow));
     }
     static async Task CheckAutomaticKicks(MainWindow w)
     {
@@ -661,7 +671,7 @@ static class HostingDesktopChecks
         http.CurrentAnnouncement=new string('e',32);
         http.Recovery=new JsonObject{["status"]="open",["code"]="RECO12",["announcementId"]=http.CurrentAnnouncement,["lobbyName"]="Restored lobby",["gamemode"]="Custom A",["map"]="Map B"};
         var restored=new MainWindow(["--data",data,"--cloud-save",cloud,"--no-update","--no-mod-refresh","--no-host-reconnect"]);
-        Check(Control<CheckBox>(restored,"HostBalanceJoins").IsChecked==false,"Saved join balance choice lost");
+
         Check(Control<CheckBox>(restored,"HostingStartAfterRotation").IsChecked==false,"Manual rotation start did not survive restart");
         Check(Control<CheckBox>(restored,"HostingStartAfterCreate").IsChecked==true,"Saved automatic-start preference did not survive restart");
         Check(Control<CheckBox>(restored,"HostingShuffleTeams").IsChecked==false,"Team shuffle opt-out did not survive restart");

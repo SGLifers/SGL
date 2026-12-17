@@ -273,6 +273,32 @@ class HostControlTests(unittest.TestCase):
         self.assertEqual(self.lua.globals().calls.spawn,5)
         self.assertEqual(self.lua.globals().calls.rebalance,1)
 
+    def test_lobby_toggle_reads_current_size_and_balances_only_active_players(self):
+        self.lua.execute('config.MaxPlayerCount=12;botOptions.bAutoRebalance=false')
+        self.assertEqual(self.snapshot()['lobbyCapacity'],12)
+        self.assertEqual(self.snapshot()['botLobbyProtocol'],1)
+        body=self.body('bots',value='1',reason='fill:lobby')
+        self.lua.execute('config.MaxPlayerCount=6;remotePS.bIsSpectator=true')
+        self.assertEqual(self.run_action('bots',body=body)['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],5)
+        self.assertTrue(self.lua.globals().botOptions.bAutoRebalance)
+        self.assertEqual(self.lua.globals().calls.rebalance,1)
+        self.lua.execute('remotePS.bIsSpectator=false')
+        self.assertEqual(self.run_action('bots',value='1',reason='fill:lobby',nonce='b'*32)['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],4)
+        self.lua.execute('config.MaxPlayerCount=2')
+        self.assertEqual(self.run_action('bots',value='1',reason='fill:lobby',nonce='c'*32)['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],0)
+
+    def test_lobby_toggle_never_guesses_a_size_and_can_always_disable(self):
+        for nonce,size in zip('abcde',['nil','0','65','2.5','false']):
+            self.lua.execute('config.MaxPlayerCount='+size)
+            self.assertNotIn('lobbyCapacity',self.snapshot())
+            self.assertEqual(self.run_action('bots',value='1',reason='fill:lobby',nonce=nonce*32)['status'],'rejected')
+            self.assertEqual(self.snapshot()['botCount'],1)
+        self.assertEqual(self.run_action('bots',value='0',reason='fill:lobby',nonce='f'*32)['status'],'verified')
+        self.assertEqual(self.snapshot()['botCount'],0)
+
     def test_total_population_rechecks_humans_at_dispatch_and_ignores_spectators(self):
         body=self.body('bots',value='4',reason='fill:balance:off')
         self.lua.execute('remotePS.bIsSpectator=true')

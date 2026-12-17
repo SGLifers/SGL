@@ -32,7 +32,6 @@ public partial class MainWindow
     void InitializeHostControls()
     {
         RefreshHostBanList();
-        HostBalanceJoins.IsChecked=(bool?)Preferences()["hostBalanceJoins"]??true;
         InitializeHostingBotSettings();
         InitializeHostAutoKick();
         Closed+=(_,_)=>hostControlCancel?.Cancel();
@@ -53,7 +52,7 @@ public partial class MainWindow
         bool changed=HostContextKey(snapshot)!=HostContextKey(hostControlState);
         if(changed){hostVisibilityDirty=false;hostBanAttempts.Clear();}
         hostControlState=snapshot;
-        if(HostBalanceJoins.IsChecked==true)joinBalance.Observe(snapshot,hostControlClock());
+        joinBalance.Observe(snapshot,hostControlClock());
         if(hostControlGame!=null)
         {
             try {hostAccountResolver.Refresh(StatisticsLogPath.Text,hostControlGame);}
@@ -77,9 +76,7 @@ public partial class MainWindow
                 hostVisibilityDirty=false;
             }
             HostVisibilityLabel.Text="Visibility · "+(snapshot.Visibility==1?"Public":snapshot.Visibility==2?"Private":snapshot.Visibility==3?"Closed":"Unknown");
-            HostBotCount.Text=snapshot.BotCanInitialize?"Bots · 0 · Fill with bots to enable":snapshot.BotCount is int bots?"Players · "+snapshot.Players.Count(p=>!p.IsBot && !p.IsSpectator)+" humans + "+bots+" bots":"Live bot control unavailable for this match";
-            if(snapshot.Allows("bots") && !snapshot.BotFillSupported)HostBotCount.Text="Restart Splitgate after the collector update to use total-player bot targets.";
-            if(snapshot.BotAutoRebalance is bool balance)HostBotCount.Text+=" · Auto-balance "+(balance?"on":"off");
+            RenderHostingBotPolicy();
         }
         finally {renderingHostControls=false;}
         if(!hostControlBusy && (changed || snapshot.Message.Length>0))
@@ -114,11 +111,8 @@ public partial class MainWindow
         HostRestartMatchButton.IsEnabled=ready && hostControlState.Allows("restart");
         HostEndMatchButton.IsEnabled=ready && hostControlState.Allows("end");
         HostVisibility.IsEnabled=HostVisibilityButton.IsEnabled=ready && hostControlState.Allows("visibility");
-        HostBotTarget.IsEnabled=ready && !hostControlState.Postgame && hostControlState.BotFillSupported && hostControlState.BotSettingsSupported && hostControlState.Allows("bots");
-        HostBotAutoBalance.IsEnabled=HostBotTarget.IsEnabled && hostControlState.BotSettingsSupported;
-        HostBotsDefaultsButton.IsEnabled=!hostControlBusy && hostingRotationRun==null && hostingBotPreferencePresent;
-        HostBotsApplyButton.IsEnabled=HostBotTarget.IsEnabled && int.TryParse(HostBotTarget.Text,NumberStyles.None,CultureInfo.InvariantCulture,out int count)&&count is >=0 and <=64;
-        HostBotsOffButton.IsEnabled=HostBotTarget.IsEnabled && (hostControlState.BotCount>0 || rememberedHostingBots?.TotalPlayers>0);
+        HostBotsEnabled.IsEnabled=ready && (hostControlState.Phase=="lobby" ||
+            !hostControlState.Postgame && SupportsLobbyBots(hostControlState) && (hostControlState.LobbyCapacity!=null || HostBotsEnabled.IsChecked==true));
         var selected=hostSelectedPlayer;
         HostPlayerTeam.IsEnabled=ready && selected!=null && hostControlState.Allows("team") && (!selected.Player.IsSpectator || hostControlState.Phase=="lobby" || selected.Player.CanPlay);
         HostSpectatePlayerButton.IsEnabled=ready && !hostControlState.Postgame && selected is {Player.IsBot:false,Player.IsSpectator:false,Player.CanSpectate:true} && hostControlState.Allows("spectate");
@@ -146,7 +140,7 @@ public partial class MainWindow
     void HostTeamSelected(object sender,SelectionChangedEventArgs e){if(!renderingHostControls)RefreshHostControlButtons();}
     void HostBanSelected(object sender,SelectionChangedEventArgs e)=>RefreshHostControlButtons();
     void HostVisibilitySelected(object sender,SelectionChangedEventArgs e){if(!renderingHostControls)hostVisibilityDirty=true;}
-    void HostBotTargetChanged(object sender,TextChangedEventArgs e)=>RefreshHostControlButtons();
+
     async void HostRefreshPlayers(object sender,RoutedEventArgs e){RequestHostingMemoryRefresh();await RefreshHostingGameDetails();}
     async void HostStartMatch(object sender,RoutedEventArgs e)=>await RunHostControl("start");
     async void HostRestartMatch(object sender,RoutedEventArgs e)
@@ -159,9 +153,6 @@ public partial class MainWindow
     }
     async void HostApplyVisibility(object sender,RoutedEventArgs e)
     {if(HostVisibility.SelectedValue is string policy)await RunHostControl("visibility",value:policy);}
-    async void HostApplyBots(object sender,RoutedEventArgs e)
-    {if(int.TryParse(HostBotTarget.Text,NumberStyles.None,CultureInfo.InvariantCulture,out int count)&&count is >=0 and <=64)await ApplyHostingBots(new(count,HostBotAutoBalance.IsChecked==true),true);}
-    async void HostDisableBots(object sender,RoutedEventArgs e)=>await ApplyHostingBots(new(0,HostBotAutoBalance.IsChecked==true),true);
     async void HostMovePlayer(object sender,RoutedEventArgs e)
     {if(hostSelectedPlayer is HostPlayerRow p && HostPlayerTeam.SelectedValue is int team)await RunHostControl("team",p.Player.Id,team.ToString(CultureInfo.InvariantCulture));}
     async void HostSpectatePlayer(object sender,RoutedEventArgs e)

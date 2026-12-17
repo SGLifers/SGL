@@ -51,6 +51,10 @@ function M.config(c)
  local cfg=M.get(vm,'LobbyConfig');if not M.valid(cfg) then cfg=M.get(c.subsystem,'GameLobbyConfigVM')end
  return vm,cfg
 end
+function M.capacity(cfg)
+ local limit=M.get(cfg,'MaxPlayerCount')
+ if type(limit)=='number'and limit%1==0 and limit>=1 and limit<=64 then return limit end
+end
 function M.ownedBot(c,component)
  if not M.live(component)then return false end
  local owned,owner=M.call(component,'GetOwner')
@@ -282,7 +286,8 @@ function M.read(c,options)
   local ok,xp=pcall(function()return dofile(dir..'host_xp.lua').read(c)end)
   if ok and xp then result.finalXp=json.array(xp)end
  end
- local vm,cfg=M.config(c);local policy=M.get(cfg,'JoinPolicy');if type(policy)=='number'and policy>=1 and policy<=3 then result.visibility=policy end
+ local vm,cfg=M.config(c);result.lobbyCapacity=M.capacity(cfg)
+ local policy=M.get(cfg,'JoinPolicy');if type(policy)=='number'and policy>=1 and policy<=3 then result.visibility=policy end
  if kind=='lobby'then
   if type(layout.isFreeForAll)=='boolean'and M.has(vm,'RandomizeTeamsAsync')then result.teamShuffleProtocol=2;if layout.isFreeForAll==false then result.actions[#result.actions+1]='shuffle'end end
   local widgets=M.widgets(c)
@@ -312,7 +317,7 @@ function M.read(c,options)
    end
    local methods=spawner
    if not methods then local _,template=M.botFactory(c,players);methods=template end
-   if known and M.has(methods,'RebalanceBots')then result.botSettingsProtocol=1;result.botFillProtocol=1;result.botTeamBalanceProtocol=1;result.botAutoRebalance=balance end
+   if known and M.has(methods,'RebalanceBots')then result.botLobbyProtocol=1;result.botSettingsProtocol=1;result.botFillProtocol=1;result.botTeamBalanceProtocol=1;result.botAutoRebalance=balance end
   end
  end
  local canKick=kind=='lobby'and M.has(vm,'KickPlayer')or (kind=='match'and M.has(M.get(c.mode,'GameSession'),'KickPlayer'))

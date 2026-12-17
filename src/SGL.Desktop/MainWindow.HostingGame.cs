@@ -47,7 +47,7 @@ public partial class MainWindow
             bool rosterOnly=hostingRosterRefreshRequested && !hostingMemoryRefreshRequested && DateTime.UtcNow>=hostingEventSettleUntil;
             // Join notification can precede the native connection and team assignment.
             // Allow one lightweight follow-up, without polling an idle match.
-            hostingRosterRefreshRequested=rosterOnly && hostingEvents?.Joined==true && HostBalanceJoins.IsChecked==true;
+            hostingRosterRefreshRequested=rosterOnly && hostingEvents?.Joined==true;
             bool snapshotRequested=hostingMemoryRefreshRequested;
             hostingMemoryRefreshRequested=false;
             HostingGameDetails details=HostingGameDetails.Unknown;

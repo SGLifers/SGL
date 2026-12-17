@@ -8,7 +8,7 @@ Included in SGL 0.6.8. Hosting controls use SGL's automatically installed bridge
 
 - Start, restart and end a match.
 - Public/private lobby visibility.
-- Enable/disable bots and choose a target count where the mode supports live bots.
+- Enable or disable bots. SGL fills open player slots in supported matches and balances teams automatically.
 - Live player roster, actual team assignments and move to spectator.
 - Kick, persistent local bans, and ban list/unban.
 
@@ -80,23 +80,15 @@ Synthetic tests verify read-only discovery, initial creation, no duplicate contr
 
 SGL 0.6.8 promotes this implementation into the signed application update feed. The app remains an unsigned Windows executable. Collector installation still requires Splitgate closed and preserves the normal backup/receipt checks.
 
-### Native bot balance and remembered settings (preview)
+### Automatic team balance and lobby size (preview)
 
-**Updated population target:** collector `1.3.1-host-population` changes Hosting's input to **Total players** (humans + bots), applied using **Fill with bots**. A total of 8 with 3 active humans requests 5 bots. Spectators do not consume places. When humans reach or exceed the target, all managed bots are removed; human players are never removed to meet this target. Zero disables bots. Team balancing remains a separate checkbox using native Auto Rebalance.
+Collector `1.9.6-lobby-bots` supports **Enable bots** in **Hosting → Lobby settings**. SGL saves the switch locally as `hostingBots.enabled`. A positive target from an older preview means enabled and zero means disabled. Until the first choice, SGL follows the mode’s existing bots. Saved gamemode files stay unchanged.
 
-SGL reconciles the saved target when the active human count changes during gameplay, using its normal Hosting polls (about three seconds) while the app is open. The bridge reads the current authoritative roster again at dispatch and sets the actual bot count to `max(0, totalPlayers - activeHumans)`. Bot/spectator-only roster changes do not trigger another fill; uncertain/rejected writes are not retried for the same observed human population. A later human-count change is a new reconciliation. Native options retain a custom **bot** count calculated from that total; SGL performs the population adjustment and the game distributes bots across teams. Other tools changing bot settings without a human-count change are not continuously overridden. Mode limits can prevent reaching the requested total.
+The bridge reads `LobbyConfig.MaxPlayerCount` and the active human roster again when applying the switch. It requests `max(0, MaxPlayerCount - activeHumans)` bots. Spectators take no player slots. If the capacity is missing or outside 1–64, SGL waits for a valid size before filling. Disabling bots works without a known size. An older collector needs a game restart after installation.
 
-The combined target, disabled state and team-balance choice persist across matches and app restarts. New preferences use `hostingBots.totalPlayers`; earlier preview `count` preferences are accepted with the same numeric value now interpreted as a combined total. **Use mode defaults** clears the saved policy. The updated UI withholds total-player controls when the running collector lacks `botFillProtocol=1`, preventing an older collector from interpreting a population target as an additional bot count. Updating the collector requires a game restart. No cloud deployment is needed.
+SGL restores the switch at the start of gameplay and checks for changes on roster events. The game’s native auto-rebalance runs when filling slots. SGL verifies the team sizes and moves managed bots where needed. Mode limits may prevent a complete fill. A full lobby of humans needs zero bots and retains the enabled preference for the next departure.
 
-Automated native and desktop tests cover dispatch-time human counts, spectators, joins/leaves, above-target human counts, zero/initially absent spawners, duplicate requests, missing-host/postgame refusal, older collector compatibility and cross-match persistence. Live human join/leave validation of this revised population policy is still pending. The following describes the earlier fixed-bot-count preview and its validation history.
-
-Collector `1.2.0-host-balance` exposes the game's **Auto Rebalance** choice alongside **Set bots**. Applying the controls updates the current authoritative GameState's `AIF1047GameOptions_BotSpawning.bAutoRebalance`, reconciles the bot count, and invokes the native `AIF1047BotSpawningComponent.RebalanceBots()` once when balance is enabled. Subsequent player joins/leaves use the game's own balancing behavior; SGL does not run a parallel team-moving loop or move human players. Bot availability, odd player totals and mode rules can prevent exactly equal team sizes.
-
-An accepted Set bots or Disable bots choice is saved in SGL's local `settings.json` as `hostingBots` (`count` and `autoRebalance`). Each newly observed, authoritative hosted match receives one bounded attempt to restore that choice, including matches started through SpinGate rotation. Disabled bots remain disabled in the next match. These preferences survive SGL restarts and override the new match's bot defaults only when the user has previously applied SGL's controls. Saved gamemode files are unchanged. **Use mode defaults** clears the preference for future matches without changing the match in progress.
-
-Restoration waits for supported native bot controls in `Experience.Name.Primary`, skips the temporary pregame spawner, postgame and pending rotation, and uses the same current-process/runtime/lobby/state guards as manual controls. A transient missing snapshot does not reapply the choice. A known lobby return permits a fresh match even when Unreal reuses object names. An uncertain or rejected automatic request is not retried; the host can explicitly use Set bots again. Older collectors keep count-only controls but cannot save this override or claim native balance support.
-
-Read-only inspection verified the native setting and the no-argument `RebalanceBots` function. Synthetic native checks cover balance on/off, exact-once dispatch, missing methods, malformed input and disabling before a spawner exists. Desktop checks cover durable preferences, next-match restoration, disabled state, mode defaults, stale replies, postgame and transient-read/reused-object cases. Private live validation on December 13, 2026 confirmed three bots plus the host balanced 2 vs 2 in TDM. After an automatic rotation into another saved TDM match, pregame kept its own default options, then gameplay automatically restored exactly three bots and 2 vs 2 teams. Disabling bots carried into a KOTH/Abyss match with native `bEnabled=false`, custom bot count enabled and `MaxBots=0`. Use mode defaults removed the local override. Test modes/preset were removed and the original 24 modes and 197 maps were preserved. Controlled human join/leave coverage and broader mode coverage remain; no live human match was modified during development. No cloud-service deployment is required.
+In team games, SGL places new arrivals on the smallest team if moving them improves the human balance. Only new arrivals are eligible. This works independently of the bot switch and preserves manual assignments. Spectators and free-for-all matches are excluded.
 
 ### Event-triggered active-match reads (preview)
 

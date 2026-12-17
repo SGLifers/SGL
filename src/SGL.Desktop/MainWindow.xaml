@@ -165,8 +165,6 @@
                                 <StackPanel>
                                     <WrapPanel Margin="0,6,0,12">
                                         <StackPanel Margin="0,0,20,0">
-                                            <CheckBox x:Name="HostBalanceJoins" Content="Balance teams on join" Click="HostBalanceJoinsChanged" Margin="0,0,0,10"
-                                                      ToolTip="Place new players on the smallest team. Existing players and spectators stay put. Skips free-for-all."/>
                                             <TextBlock x:Name="HostVisibilityLabel" Text="Lobby visibility" Margin="0,0,0,4"/>
                                             <WrapPanel>
                                                 <ComboBox x:Name="HostVisibility" Width="130" IsEnabled="False" SelectedValuePath="Tag" SelectionChanged="HostVisibilitySelected" Margin="0,0,8,6" ToolTip="Change visibility from the custom lobby.">
@@ -176,16 +174,9 @@
                                             </WrapPanel>
                                         </StackPanel>
                                         <StackPanel>
-                                            <TextBlock x:Name="HostBotCount" Text="Bots unavailable" Margin="0,0,0,4"/>
-                                            <WrapPanel>
-                                                <TextBlock Text="Total players" VerticalAlignment="Center" Margin="0,0,8,6"/>
-                                                <TextBox x:Name="HostBotTarget" Text="8" Width="56" MaxLength="2" TextChanged="HostBotTargetChanged" Margin="0,0,8,6" ToolTip="Humans + bots: 1–64. Bots fill remaining places as humans join or leave while SGL is open. 0 disables bots; humans are never removed." AutomationProperties.Name="Total player target (humans and bots)"/>
-                                                <Button x:Name="HostBotsApplyButton" Content="Fill with bots" Click="HostApplyBots" IsEnabled="False"/>
-                                                <Button x:Name="HostBotsOffButton" Content="Disable bots" Click="HostDisableBots" IsEnabled="False"/>
-                                                <Button x:Name="HostBotsDefaultsButton" Content="Use mode defaults" Click="HostUseBotDefaults" IsEnabled="False" ToolTip="Stop carrying bot settings into future matches. The current match is unchanged."/>
-                                            </WrapPanel>
-                                            <CheckBox x:Name="HostBotAutoBalance" Content="Auto-balance bots" IsChecked="True" IsEnabled="False" Margin="0,2,0,6" ToolTip="Apply with Fill with bots. Uses the game's Auto Rebalance setting to redistribute bots when players join or leave. Does not move human players."/>
-                                            <TextBlock x:Name="HostBotPolicyStatus" Text="Fill with bots saves the total player target for future hosted matches." Foreground="#B9B7D6" TextWrapping="Wrap" MaxWidth="460" Margin="0,0,0,8"/>
+                                            <CheckBox x:Name="HostBotsEnabled" Content="Enable bots" Click="HostBotsChanged" Margin="0,26,0,6"
+                                                      ToolTip="Fill open player slots and balance teams automatically. Spectators do not count toward the lobby size."/>
+                                            <TextBlock x:Name="HostBotPolicyStatus" Foreground="#B9B7D6" TextWrapping="Wrap" MaxWidth="380"/>
                                         </StackPanel>
                                     </WrapPanel>
                                     <Expander Header="Automatic kicks" IsExpanded="True" Foreground="#B9B7D6" Margin="0,0,0,20">

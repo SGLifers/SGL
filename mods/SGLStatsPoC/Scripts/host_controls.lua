@@ -112,9 +112,9 @@ local function bots(c,count,balance,fill)
    set(option,'MaxBots',count)
    if balance~=nil then local old=S.get(option,'bAutoRebalance');set(option,'bAutoRebalance',type(old)=='number'and(balance and 1 or 0)or balance)end
  end
- if not component and count==0 then return result('verified','Bots disabled. No component was created.')end
+ if not component and count==0 then return result('verified',target>0 and 'Lobby full. No bots needed.'or 'Bots disabled.')end
  if not component then
-  -- Called only by an explicit, validated Set bots action. Reuse the typed
+  -- Called only by a validated bot action. Reuse the typed
   -- native transform; do not fabricate structs or retry uncertain creation.
   local created,value=S.call(c.state,'AddComponentByClass',factory,true,transform,false)
   need(created and S.ownedBot(c,value),'The game did not confirm creating its bot controller. No retry was sent.')
@@ -137,7 +137,7 @@ local function bots(c,count,balance,fill)
  if balance and count>0 then balanced,balanceMessage=dofile(dir..'host_bot_balance.lua').run(c,component,team)end
  S.call(c.state,'ForceNetUpdate')
  local after=#S.array(S.get(component,'SpawnedBotList'),64)
- local message=fill and('Total player target: '..target..'. Humans: '..humans..'. Bots: '..after..' (target '..count..').')or('Bot target: '..count..'. Current count: '..after..'.')
+ local message=fill and('Players: '..humans..' humans + '..after..' bots.')or('Bot target: '..count..'. Current count: '..after..'.')
  if #balanceMessage>0 then message=message..' '..balanceMessage end
  return result(after==count and balanced and 'verified'or 'requested',message)
 end
@@ -273,6 +273,14 @@ local function execute(c,state,action,target,value,reason,id)
   need(accepted(vm,'RandomizeTeamsAsync'),'The game rejected shuffling teams.')
   return requested('Native team shuffle requested. Checking the roster.')
  elseif action=='bots'then
+  if reason=='fill:lobby'then
+   need(value=='0'or value=='1','Invalid bot switch.')
+   if value=='0'then return bots(c,0,true,true)end
+   -- The host may have resized the lobby since the last roster snapshot.
+   local _,cfg=S.config(c);local limit=S.capacity(cfg)
+   need(limit,'Waiting for the lobby size.')
+   return bots(c,limit,true,true)
+  end
   need(reason==''or reason=='balance:on'or reason=='balance:off'or reason=='fill:balance:on'or reason=='fill:balance:off','Invalid bot auto-balance setting.')
   local fill=reason:sub(1,5)=='fill:'
   local balance;if reason~=''then balance=reason=='balance:on'or reason=='fill:balance:on'end

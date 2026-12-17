@@ -23,8 +23,8 @@ static class HostingRosterChecks
         check(rejected,"Spectator transition accepted another player's connection");
         var humans=new[]{new HostPlayer("h","Host",0,false,true,false),new HostPlayer("g","Guest",1,false,false,false)};
         var bots=Enumerable.Range(0,6).Select(i=>new HostPlayer("b"+i,"Bot",i<4?0:1,true,false,false)).ToArray();
-        var uneven=state with {Teams=[new(0,"Alpha",false),new(1,"Bravo",false)],Players=[..humans,..bots],BotCount=6};
-        var policy=new HostingBotSettings(8,true);
+        var uneven=state with {Teams=[new(0,"Alpha",false),new(1,"Bravo",false)],Players=[..humans,..bots],BotCount=6,LobbyCapacity=8};
+        var policy=new HostingBotSettings(true);
         check(policy.NeedsCorrection(uneven),"Five versus three was considered balanced just because the total was eight");
         check(!policy.NeedsCorrection(uneven with {Players=[..humans,..bots.Select((b,i)=>b with {TeamId=i%2})]}),"A balanced four versus four requested needless corrections");
         check(!policy.NeedsCorrection(uneven with {IsFreeForAll=true}),"FFA was offered a team correction");
