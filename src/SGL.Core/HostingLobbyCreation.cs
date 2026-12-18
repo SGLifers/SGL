@@ -26,6 +26,10 @@ public sealed class HostingLobbyCreation(HostControlState origin,HostingSpin cho
         Message=selection.Message;
         if(selection.Status=="rejected"){Finished=true;return;}
         if(selection.Status=="verified" && state.Phase=="lobby" && state.Code.Length==6 && lobbyName==DefaultName)
-        {Created=Finished=true;Message="SplitgateLifers created · "+Choice.SelectionName+" · "+Choice.Map+".";}
+        {
+            // A committed configuration can arrive while the map picker still covers the lobby.
+            if(!state.Allows("start")){Message="Lobby created. Waiting for lobby controls. If Select Map is still open, press Back.";return;}
+            Created=Finished=true;Message="SplitgateLifers created · "+Choice.SelectionName+" · "+Choice.Map+".";
+        }
     }
 }

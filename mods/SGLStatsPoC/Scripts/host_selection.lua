@@ -128,7 +128,11 @@ function M.available(c)
 end
 local function finish(job,ok,message)
  job.status=ok and 'verified'or 'rejected';job.message=message
- for _,widget in pairs({job.modeSelector,job.mapScene,job.customCategory,job.setup})do if S.live(widget)then local shown,yes=S.call(widget,'IsVisible');if shown and yes then S.call(widget,'CloseScene')end end end
+ -- Only close scenes opened by this job. Never close a new browser the host
+ -- opened after the selection, or submit another close during an outro.
+ for _,widget in pairs({job.modeSelector,not job.mapClosing and job.mapScene or nil,job.customCategory,job.setup})do
+  if S.live(widget)then local shown,yes=S.call(widget,'IsVisible');if shown and yes then S.call(widget,'CloseScene',true)end end
+ end
  job.setup=nil;job.mapVM=nil;job.modeVM=nil;job.modeSelector=nil;job.customCategory=nil;job.continue=nil;job.mapScene=nil;job.resolvedMode=nil
 end
 -- Advance from the bridge's existing game-thread request loop. Nested
@@ -225,7 +229,7 @@ function M.begin(c,id,mode,map,file,creating)
   if not S.live(modeVM)then modeVM=pick(fresh,'mode',mode,'')end
   job.resolvedMode=modeVM
   need(modeVM,'The selected gamemode is not available. Use its exact saved name.')
-  if #file>0 or job.mapBrowser then
+  if not job.mapClosing and (#file>0 or job.mapBrowser)then
    fresh.selectionMaps={}
    if not job.mapBrowser then
     need(S.call(setup,'InitGameMapSelection'),'The map browser could not open.');job.mapBrowser=true
@@ -233,6 +237,7 @@ function M.begin(c,id,mode,map,file,creating)
    end
    if job.mapProviderSet then
     local browser=visible(fresh,'/Script/PortalWarsUI.PortalWarsUIMapBrowserScene')
+    job.mapScene=browser
     local got,items=S.call(S.get(browser,'MapEntries'),'GetListItems')
     if got and type(items)=='table'then
      need(#items<=2048,'The map list exceeds its bounds.')
@@ -241,7 +246,32 @@ function M.begin(c,id,mode,map,file,creating)
    end
   end
   trace(job,'Resolving requested map')
-  local mapVM=pick(fresh,'map',map,file)
+  local mapVM
+  if job.mapClosing then
+   -- Returning to setup is asynchronous. Recheck the same scene, not a new
+   -- global search, and never dispatch a second close or roll another map.
+   if S.live(job.mapScene)then
+    local shown,visibleNow=S.call(job.mapScene,'IsVisible')
+    local known,open=S.call(job.mapScene,'IsOpenOrOpening')
+    if not shown or visibleNow or known and open then
+     job.mapCloseWait=job.mapCloseWait+1
+     need(job.mapCloseWait<6,'Select Map is still open. Press Back in Splitgate and try again.')
+     later(400,function(nextContext)apply(nextContext,attempt+1)end);return
+    end
+   end
+   job.mapScene=nil
+   -- A saved mode's selector can be the scene immediately below the picker.
+   local shown,yes=S.call(setup,'IsVisible')
+   if not(shown and yes)and S.live(job.modeSelector)then shown,yes=S.call(job.modeSelector,'IsVisible')end
+   if not(shown and yes)then
+    job.mapCloseWait=job.mapCloseWait+1
+    need(job.mapCloseWait<6,'The lobby setup did not return after map selection.')
+    later(400,function(nextContext)apply(nextContext,attempt+1)end);return
+   end
+   fresh.selectionMaps={job.mapVM}
+   mapVM=pick(fresh,'map',map,file)
+   need(mapVM,'The selected map changed while returning to setup. No lobby changes submitted.')
+  else mapVM=pick(fresh,'map',map,file)end
   if not mapVM then
    job.mapWait=(job.mapWait or 0)+1
    need(job.mapWait<13,'The selected map was not found in Me or Community. Install it and use its exact in-game name.')
@@ -268,6 +298,17 @@ function M.begin(c,id,mode,map,file,creating)
      need(S.call(vm,'SetFilterString',map),'The map search is unavailable.');job.mapProviderSet=true
     end
    end
+   later(400,function(nextContext)apply(nextContext,attempt+1)end);return
+  end
+  if job.mapBrowser and not job.mapClosing then
+   -- Submitting the form underneath Select Map can strand the browser on
+   -- top of a successfully created lobby. CloseScene takes bSkipOutro.
+   need(S.live(job.mapScene),'The map browser changed before selection.')
+   job.mapVM=mapVM;job.mapClosing=true;job.mapCloseWait=0
+   job.message='Returning to lobby setup…'
+   trace(job,'Closing the map browser before applying the selection')
+   local ok,accepted=S.call(job.mapScene,'CloseScene',true)
+   need(ok and accepted~=false,'Could not close Select Map. Press Back in Splitgate and try again.')
    later(400,function(nextContext)apply(nextContext,attempt+1)end);return
   end
   trace(job,'Reading setup configuration')
@@ -320,8 +361,7 @@ function M.begin(c,id,mode,map,file,creating)
     need(S.text(S.get(cfgNow,'LobbyName'),80)==dofile(dir..'host_lobby.lua').defaultName,'The created lobby name did not match the request.')
     job.code=verified.lobby.code
    end
-   local browser=visible(verified,'/Script/PortalWarsUI.PortalWarsUIMapBrowserScene');if browser then S.call(browser,'CloseScene')end
-   S.call(setup,'CloseScene');complete(true,creating and 'SplitgateLifers lobby created with the rotation matchup.'or 'Map and gamemode applied.')
+   complete(true,creating and 'SplitgateLifers lobby created with the rotation matchup.'or 'Map and gamemode applied.')
   end
   if creating then
    later(600,function(fresh)

@@ -114,6 +114,46 @@ class HostCreationTests(unittest.TestCase):
         self.assertEqual(self.lua.globals().SGLHostSelection.status,'rejected')
         self.assertIsNone(self.lua.globals().calls.createLobby)
 
+    def test_simulation_bravo_picker_closes_before_creating_lobby(self):
+        self.lua.execute('''
+          modeVM.GameVariantAssetId={PrimaryAssetName='GV_DOM_Team_1round_CarbinePistol_Competitive'}
+          mapVM.UgcId='eq2-577-0y1_john_simulation-bravo'
+          mapVM.bCanBeSelectedByPlayer=false
+          local remaining=2
+          mapBrowser.CloseScene=function(self,skip)
+            assert(skip==true);record('closePicker')
+          end
+          mapBrowser.IsOpenOrOpening=function()
+            if calls.closePicker then
+              remaining=remaining-1
+              if remaining==0 then mapBrowserVisible=false end
+            end
+            return mapBrowserVisible
+          end
+          local submit=form.BndEvt__WBP_CustomLobbySetup_WBP_Button_CreateLobby_K2Node_ComponentBoundEvent_8_OnButtonClicked__DelegateSignature
+          form.BndEvt__WBP_CustomLobbySetup_WBP_Button_CreateLobby_K2Node_ComponentBoundEvent_8_OnButtonClicked__DelegateSignature=function()
+            assert(not mapBrowserVisible and setupVisible)
+            submit()
+          end
+        ''')
+        self.run_action('create','PortalWarsGameVariant:GV_DOM_Team_1round_CarbinePistol_Competitive',
+                        '[P] Simulation Bravo','eq2-577-0y1_john_simulation-bravo')
+        self.lua.globals().flush()
+        self.assertEqual(self.lua.globals().SGLHostSelection.status,'verified')
+        self.assertEqual(self.lua.globals().calls.closePicker,1)
+        self.assertEqual(self.lua.globals().calls.createLobby,1)
+        self.assertEqual(self.lua.globals().calls.closeSetup,1)
+
+    def test_stuck_picker_does_not_create_lobby_behind_it(self):
+        self.lua.execute("mapVM.UgcId='abc';mapBrowser.CloseScene=function()record('closePicker')end")
+        self.run_action('create','Team Deathmatch (1 Round)','Abyss','abc')
+        self.lua.globals().flush()
+        job=self.lua.globals().SGLHostSelection
+        self.assertEqual(job.status,'rejected')
+        self.assertIn('Press Back',job.message)
+        self.assertEqual(self.lua.globals().calls.closePicker,1)
+        self.assertIsNone(self.lua.globals().calls.createLobby)
+
     def test_exact_custom_map_file_is_carried_into_creation(self):
         self.lua.execute("mapVM.UgcId='12345678-1234-1234-1234-123456789abc';mapVM.bCanBeSelectedByPlayer=false")
         self.run_action('create','Team Deathmatch (1 Round)','Abyss','12345678-1234-1234-1234-123456789abc')

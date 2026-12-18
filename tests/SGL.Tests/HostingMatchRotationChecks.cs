@@ -39,10 +39,12 @@ static class HostingMatchRotationChecks
         run.Acknowledge("return",new("requested",""));
         check(run.Next(post,now.AddSeconds(15),true)==null,"Return action was repeated");
         check(run.Next(lobby,now.AddSeconds(16),true)==null,"Lobby was not allowed to settle");
+        check(run.Next(lobby with {Actions=[]},now.AddSeconds(17),true)==null,"Rotation selected before lobby controls returned");
         check(run.Next(lobby,now.AddSeconds(18),true)=="select","Next map and mode were not applied");
         string id=new('a',32);run.Acknowledge("select",new("requested",""){RequestId=id});
         check(run.Next(lobby with {Selection=new(new('b',32),"verified","")},now.AddSeconds(19),true)==null,"Old selection acknowledgement started a match");
         check(run.Next(lobby with {Selection=new(id,"pending","")},now.AddSeconds(20),true)==null,"Uncommitted selection started a match");
+        check(run.Next(lobby with {Actions=["team"],Selection=new(id,"verified","")},now.AddSeconds(20),true)==null,"Map picker still covered the verified selection");
         check(run.Next(lobby with {Selection=new(id,"verified","")},now.AddSeconds(21),true)=="start","Verified selection did not start");
         run.Acknowledge("start",new("requested",""));
         check(run.Next(lobby,now.AddSeconds(22),true)==null,"Start request was repeated");

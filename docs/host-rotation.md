@@ -49,6 +49,12 @@ Known limits: collection-gated rotation has automated coverage, but these unatte
 
 Automatic rotation is enabled by default; explicit checkbox choices persist. Custom map selection checks both native **Me** and **Community** providers, matching exact file IDs when available. A missing or ambiguous target rejects the transition without starting a different map. Saved-mode resolution is retained while the map browser replaces its selector, so closing the saved-mode list does not invalidate a resolved choice. Delays use the same wall clock in the request loop and selection worker. Failure closes bridge-owned selection scenes; uncertain native writes are never retried.
 
+### Returning from Select Map (collector 1.9.7 preview)
+
+When creating a lobby or rotating to a custom map, SGL closes its map picker before submitting the lobby settings. It checks that the picker has closed and that the selected map still matches the requested file. If the picker stays open, SGL stops the selection without submitting the lobby settings. Press **Back** in Splitgate, check the lobby, then retry if needed.
+
+After Splitgate confirms the map and mode, SGL waits for the lobby controls to be available before requesting a start. The automatic start settings still apply.
+
 ### Shuffle teams between matches (collector 1.9.3 preview)
 
 **Shuffle teams between matches**, below Automatic rotation, is on by default. An explicit opt-out is saved locally. Before a start requested through SGL—including Next match and automatic rotation—SGL randomly distributes active human players across the selected mode's native teams, keeping human counts within one player. Spectators stay spectating. FFA and solo lobbies need no moves; bots retain the existing fill/balance policy.

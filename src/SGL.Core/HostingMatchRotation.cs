@@ -54,6 +54,7 @@ public sealed class HostingMatchRotation
             if(state.Phase!="lobby"){Stop("The lobby changed before selection. Rotation stopped.");return null;}
             lobbyAt??=now;
             if(!captureReady || now-lobbyAt<TimeSpan.FromSeconds(1)){Message="Waiting for the lobby and scoreboard…";return null;}
+            if(!state.Allows("select")){Message="Waiting for lobby controls before selecting the next match…";return null;}
             return Send("select","Applying "+Choice.SelectionName+" · "+Choice.Map+"…");
         }
         if(Stage=="applying")
@@ -63,6 +64,7 @@ public sealed class HostingMatchRotation
             if(result.Status=="rejected"){Stop(result.Message);return null;}
             if(result.Status=="verified")
             {
+                if(!state.Allows("start")){Message="Selection applied. Waiting for lobby controls. If Select Map is still open, press Back.";return null;}
                 if(startAfterSelection)return Send("start","Starting the next match…");
                 Stage="done";
                 Message=$"Applied {Choice.SelectionName} · {Choice.Map}. Choose Start match when ready.";
