@@ -100,10 +100,13 @@ local function context(job)
  trace(job,'Reading current menu context')
  local _,c=dofile(dir..'hosting.lua')(true)
  trace(job,'Current menu context read')
+ if job.creationSubmitted and (not c or not S.live(c.instance))then return nil end
  need(c and S.full(c.instance)==job.instance,'The game instance changed. Selection stopped.')
  if job.creating then
   local lobby=dofile(dir..'host_lobby.lua')
-  need(job.creationSubmitted and lobby.frontend(c)or not job.creationSubmitted and lobby.menu(c),'Another lobby became active. Creation stopped.')
+  -- The menu can disappear between submission and the first authoritative
+  -- lobby read. After submission only the read-only verifier may run.
+  if not job.creationSubmitted then need(lobby.menu(c),'Another lobby became active. Creation stopped.')end
  else need(S.kind(c)=='lobby'and c.lobby.code==job.code,'The hosting lobby changed. Selection stopped.')end
  return c
 end
@@ -128,6 +131,7 @@ function M.available(c)
 end
 local function finish(job,ok,message)
  job.status=ok and 'verified'or 'rejected';job.message=message
+ trace(job,'Result: '..job.status..' ('..(job.confirmStage or 'setup')..')')
  -- Only close scenes opened by this job. Never close a new browser the host
  -- opened after the selection, or submit another close during an outro.
  for _,widget in pairs({job.modeSelector,not job.mapClosing and job.mapScene or nil,job.customCategory,job.setup})do
@@ -345,22 +349,49 @@ function M.begin(c,id,mode,map,file,creating)
   end)
   if not applied then pcall(function()game.GameMapInfo=beforeMap;game.GameModeInfo=beforeMode end);error(err,0)end
   job.setup=setup;job.mapVM=mapVM;job.modeVM=modeVM
+  -- Setup view models can be destroyed or replaced during native creation.
+  -- Hold primitive identities from the selected draft across the transition.
+  local selectedAsset=asset(mapVM,'MapAssetId')
+  local selectedVariant=asset(modeVM,'GameVariantAssetId')
+  local selectedName=S.text(S.get(modeVM,'ExtendedModeName'))
   local function verify(verified,tries)
-   if creating and (S.kind(verified)~='lobby'or not verified.lobby)then
-    need(tries<12,'Lobby creation was not confirmed. Check the game before trying again.')
-    later(600,function(nextContext)verify(nextContext,tries+1)end);return
+   local function waitFor(stage,message)
+    if stage~=job.confirmStage then trace(job,'Waiting for '..stage)end
+    job.confirmStage=stage;job.message='Confirming '..stage..'…'
+    need(tries<15,message)
+    later(600,function(nextContext)verify(nextContext,tries+1)end)
+   end
+   if creating then
+    if not verified then return waitFor('game instance','The game instance did not return after submission.')end
+    need(S.kind(verified)~='match','A match is already in progress. No start request was sent.')
+    if S.kind(verified)~='lobby'or not verified.lobby then
+     return waitFor('hosted lobby','Lobby creation was not confirmed. Check the game before trying again.')
+    end
+    need(job.code==''or job.code==verified.lobby.code,'The lobby changed during creation. No start request was sent.')
+    job.code=verified.lobby.code
    end
    local _,cfgNow=S.config(verified);local gameNow=S.get(cfgNow,'GameConfig')
    local committedMap,committedMode=S.get(gameNow,'GameMapInfo'),S.get(gameNow,'GameModeInfo')
-   local mapOk=matchesMap(committedMap,job.mapVM,file);local modeOk=matchesMode(committedMode,job.modeVM)
-   if not(mapOk and modeOk)then
-    need(tries<12,'The committed lobby selection was not confirmed. No start request was sent.')
-    later(600,function(nextContext)verify(nextContext,tries+1)end);return
-   end
    if creating then
-    need(S.text(S.get(cfgNow,'LobbyName'),80)==dofile(dir..'host_lobby.lua').defaultName,'The created lobby name did not match the request.')
-    job.code=verified.lobby.code
+    local name=S.text(S.get(cfgNow,'LobbyName'),80):match('^%s*(.-)%s*$')
+    if name~=dofile(dir..'host_lobby.lua').defaultName then
+     return waitFor('lobby name','The created lobby name did not match the request.')
+    end
    end
+   local mapOk
+   if #file>0 then mapOk=identity(mapFile(committedMap))==identity(file)
+   elseif #selectedAsset>0 then mapOk=asset(committedMap,'MapAssetId')==selectedAsset and #mapFile(committedMap)==0
+   else mapOk=same(committedMap,job.mapVM)end
+   local modeOk
+   if #selectedVariant>0 then
+    modeOk=asset(committedMode,'GameVariantAssetId')==selectedVariant and
+     (mode:match('^PortalWarsGameVariant:')~=nil or S.text(S.get(committedMode,'ExtendedModeName'))==selectedName)
+   else modeOk=same(committedMode,job.modeVM)end
+   if not mapOk or not modeOk then
+    local field=not mapOk and 'map'or 'gamemode'
+    return waitFor(field,'The committed '..field..' was not confirmed. No start request was sent.')
+   end
+   job.confirmStage='confirmed'
    complete(true,creating and 'SplitgateLifers lobby created with the rotation matchup.'or 'Map and gamemode applied.')
   end
   if creating then
@@ -371,7 +402,7 @@ function M.begin(c,id,mode,map,file,creating)
     need(got and nameOk and S.text(name,80)==dofile(dir..'host_lobby.lua').defaultName,'The lobby name changed before creation.')
     need(matchesMap(S.get(currentGame,'GameMapInfo'),job.mapVM,file)and matchesMode(S.get(currentGame,'GameModeInfo'),job.modeVM),'The rotation matchup changed before creation.')
     trace(job,'Submitting native lobby creation')
-    job.creationSubmitted=true
+    job.creationSubmitted=true;job.message='Confirming the new lobby…';job.confirmStage='submission'
     local submitted,accepted=S.call(form,'BndEvt__WBP_CustomLobbySetup_WBP_Button_CreateLobby_K2Node_ComponentBoundEvent_8_OnButtonClicked__DelegateSignature')
     need(submitted and accepted~=false,'The game did not accept creating this lobby.')
     later(600,function(verified)verify(verified,0)end)

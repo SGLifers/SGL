@@ -765,6 +765,9 @@ static class HostingDesktopChecks
             response.SetResult(new("requested","Creating"){RequestId=request});await pending;
             Check(Get<HostingLobbyCreation?>(w,"hostingCreation")!=null && http.Calls.Count==posts,"Sending a create request was mistaken for a confirmed lobby");
             var lobby=menu with{Phase="lobby",Code="NEW123",Actions=["start","select"],Selection=new(request,"verified","Created")};
+            Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","NEW123",HostingLobbyCreation.DefaultName){Controls=lobby with {Selection=null}});
+            Call(w,"TickHostingCreation");
+            Check(http.Calls.Count==posts&&starts==0&&sends==1&&!armed,"Lobby appeared before the rotation selection was confirmed");
             Call(w,"ApplyHostingGameDetails",new HostingGameDetails("","","memory","NEW123",HostingLobbyCreation.DefaultName){Controls=lobby});
             Check(Control<WrapPanel>(w,"HostingCreateControls").Visibility==Visibility.Collapsed,"Create controls remained visible in an open game lobby");
             Call(w,"TickHostingCreation");await Get<Task>(w,"hostingCreationCompletion");Call(w,"TickHostingCreation");

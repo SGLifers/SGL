@@ -53,6 +53,67 @@ class HostCreationTests(unittest.TestCase):
         self.assertIsNone(self.lua.globals().calls.start)
         self.assertIsNone(self.lua.globals().calls.applySelection)
         self.assertEqual(job.code,'NEW123')
+    def advance_to_submission(self):
+        self.lua.execute("""
+          for i=1,15 do
+            SGLHostSelection.due=-1;selection.tick()
+            if SGLHostSelection.creationSubmitted then return end
+          end
+          error('Creation did not reach submission')
+        """)
+
+    def test_creation_survives_menu_teardown_and_delayed_custom_map_confirmation(self):
+        self.lua.execute("""
+          mapVM.UgcId='pqi-3z8-30p_john_simulation-delta'
+          modeVM.GameVariantAssetId={PrimaryAssetName='GV_Deathmatch_Team_1round_CarbinePistol_Competitive'}
+        """)
+        self.run_action('create','PortalWarsGameVariant:GV_Deathmatch_Team_1round_CarbinePistol_Competitive',
+                        '[P] Simulation Delta','pqi-3z8-30p_john_simulation-delta')
+        self.advance_to_submission()
+        self.lua.execute("""
+          ctx.world=nil;config.LobbyName='';ctx.instance=nil
+          SGLHostSelection.due=-1;selection.tick()
+          ctx.instance=instance;SGLHostSelection.due=-1;selection.tick()
+        """)
+        job=self.lua.globals().SGLHostSelection
+        self.assertEqual(job.status,'pending')
+        self.assertEqual(job.code,'NEW123')
+        self.lua.execute("""
+          config.LobbyName='SplitgateLifers';ctx.world=object('World /Game/Maps/MainMenu/MainMenu.MainMenu')
+          mapVM.IsValid=function()return false end;modeVM.IsValid=mapVM.IsValid
+          gameConfig.GameMapInfo=nil;gameConfig.GameModeInfo=nil
+          SGLHostSelection.due=-1;selection.tick()
+          gameConfig.GameMapInfo=object('Map /New',{UgcId='pqi-3z8-30p_john_simulation-delta'})
+          SGLHostSelection.due=-1;selection.tick()
+          gameConfig.GameModeInfo=object('Mode /New',{GameVariantAssetId={PrimaryAssetName='GV_Deathmatch_Team_1round_CarbinePistol_Competitive'},ExtendedModeName='Team Deathmatch (1 Round)'})
+          flush()
+        """)
+        self.assertEqual(self.snapshot()['selection']['status'],'verified')
+        self.assertEqual(self.lua.globals().calls.createLobby,1)
+        self.assertIsNone(self.lua.globals().calls.start)
+
+    def test_creation_never_confirms_a_replacement_lobby(self):
+        self.run_action('create','Team Deathmatch (1 Round)','Abyss')
+        self.advance_to_submission()
+        self.lua.execute("""
+          config.LobbyName='';SGLHostSelection.due=-1;selection.tick()
+          ctx.lobby.code='OTH123';config.LobbyName='SplitgateLifers';flush()
+        """)
+        self.assertEqual(self.lua.globals().SGLHostSelection.status,'rejected')
+        self.assertNotIn('selection',self.snapshot())
+        self.assertIsNone(self.lua.globals().calls.start)
+
+    def test_unbound_failure_is_reported_when_lobby_appears(self):
+        self.lua.execute("""
+          form.BndEvt__WBP_CustomLobbySetup_WBP_Button_CreateLobby_K2Node_ComponentBoundEvent_8_OnButtonClicked__DelegateSignature=function()
+            record('createLobby');ctx.lobby={code='NEW123',host=true};error('Uncertain submission')
+          end
+        """)
+        self.run_action('create','Team Deathmatch (1 Round)','Abyss');self.lua.globals().flush()
+        self.assertEqual(self.snapshot()['selection']['status'],'rejected')
+        self.assertEqual(self.lua.globals().calls.createLobby,1)
+        self.assertIsNone(self.lua.globals().calls.start)
+
     def test_builtin_creation_initializes_through_native_frontend(self):
         self.lua.execute("modeVM.GameVariantAssetId={PrimaryAssetName='GV_Deathmatch_Team_1round_Default'}")
         self.run_action('create','PortalWarsGameVariant:GV_Deathmatch_Team_1round_Default','Abyss')

@@ -255,7 +255,10 @@ function M.read(c,options)
  result.rotationProtocol=1
  result.joinBalanceProtocol=1
  local selection=rawget(_G,'SGLHostSelection')
- if selection and selection.instance==M.full(c.instance)and c.lobby and (selection.code==c.lobby.code or selection.creating and selection.status=='pending')then
+ -- A failure before the new lobby code resolves must still reach the
+ -- originating request. Never forward a successful result to a different lobby.
+ local unbound=selection and selection.creating and selection.code=='' and selection.status~='verified'and os.time()<=selection.expires+15
+ if selection and selection.instance==M.full(c.instance)and c.lobby and (selection.code==c.lobby.code or unbound)then
   if selection.status=='pending'and os.time()>selection.expires then selection.status='rejected';selection.message='Lobby selection timed out. No start request was sent.'end
   result.selection={id=selection.id,status=selection.status,message=selection.message}
  end

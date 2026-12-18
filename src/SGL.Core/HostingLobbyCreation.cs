@@ -22,7 +22,13 @@ public sealed class HostingLobbyCreation(HostControlState origin,HostingSpin cho
         if(state.Phase=="unavailable")return;
         if(state.Instance!=origin.Instance || state.RuntimeSession!=origin.RuntimeSession)
         {Finished=true;Message="The game session changed. Lobby creation stopped.";return;}
-        if(state.Selection is not {} selection || selection.Id!=RequestId)return;
+        if(state.Phase=="match")
+        {Finished=true;Message="The match is already running. No automatic start was sent.";return;}
+        if(state.Selection is not {} selection || selection.Id!=RequestId)
+        {
+            if(state.Phase=="lobby")Message="Waiting for the game to confirm the requested matchup…";
+            return;
+        }
         Message=selection.Message;
         if(selection.Status=="rejected"){Finished=true;return;}
         if(selection.Status=="verified" && state.Phase=="lobby" && state.Code.Length==6 && lobbyName==DefaultName)
