@@ -25,14 +25,14 @@ public sealed class HostingMatchRotation
         Choice=choice;MapFileId=mapFileId;ModeSelector=HostingRotation.Name(modeSelector??choice.ModeSelector([]));MapSelector=HostingRotation.Name(mapSelector??choice.Map);Began=now;instance=state.Instance;runtime=state.RuntimeSession;code=state.Code;
         Stage=state.Phase=="lobby"?"lobby":state.Postgame?"postgame":"ending";
     }
-    public void Stop(string message="Rotation stopped."){Stage="stopped";Message=message;awaiting=false;}
+    public void Stop(string message="Playlist stopped."){Stage="stopped";Message=message;awaiting=false;}
     public string? Next(HostControlState state,DateTimeOffset now,bool captureReady)
     {
         if(Finished || awaiting)return null;
-        if(now-Began>TimeSpan.FromSeconds(100)){Stop("Rotation timed out. No action was retried; check the game lobby.");return null;}
+        if(now-Began>TimeSpan.FromSeconds(100)){Stop("Playlist timed out. No action was retried; check the game lobby.");return null;}
         if(state.Phase is not ("match" or "lobby")){Message="Waiting for the game lobby…";return null;}
         if(state.Instance!=instance || state.RuntimeSession!=runtime || state.Code.Length>0 && state.Code!=code)
-        {Stop("The hosting session changed. Rotation stopped.");return null;}
+        {Stop("The hosting session changed. Playlist stopped.");return null;}
         // Selection and start already required an observed lobby. A fresh live
         // match may legitimately reuse the previous world's full object names.
         if(Stage=="launching" && state.Phase=="match" && !state.Postgame)
@@ -51,7 +51,7 @@ public sealed class HostingMatchRotation
         }
         if(Stage=="lobby")
         {
-            if(state.Phase!="lobby"){Stop("The lobby changed before selection. Rotation stopped.");return null;}
+            if(state.Phase!="lobby"){Stop("The lobby changed before selection. Playlist stopped.");return null;}
             lobbyAt??=now;
             if(!captureReady || now-lobbyAt<TimeSpan.FromSeconds(1)){Message="Waiting for the lobby and scoreboard…";return null;}
             if(!state.Allows("select")){Message="Waiting for lobby controls before selecting the next match…";return null;}

@@ -20,7 +20,7 @@ public partial class MainWindow
         HostingAutoRotate.IsEnabled = hostingCreation == null && !hostingCreationCompleting;
         HostingStartAfterRotation.IsEnabled=!busy;
         HostingShuffleTeams.IsEnabled=!hostControlBusy && !busy;
-        HostingAddContentButton.IsEnabled = HostingNewPresetButton.IsEnabled = HostingAdvanced.IsEnabled = CanEditRotation;
+        HostingSharePlaylistButton.IsEnabled = HostingAddContentButton.IsEnabled = HostingNewPresetButton.IsEnabled = HostingAdvanced.IsEnabled = CanEditRotation;
         HostingNextMatchButton.IsEnabled=!busy && !hostControlBusy && hostControlGame!=null && hostControlState.RotationSupported && hostControlState.Code.Length>0
             && (hostControlState.Phase=="lobby" && hostControlState.Allows("select") || hostControlState.Phase=="match" && (hostControlState.Postgame?hostControlState.Allows("return"):hostControlState.Allows("end")));
         HostingCancelRotationButton.IsEnabled=hostingRotationRun!=null || hostingCreation==null && HostingAutoRotate.IsChecked==true;
@@ -50,14 +50,14 @@ public partial class MainWindow
     void HostingAutoRotateChanged(object sender,RoutedEventArgs e)
     {
         try {var prefs=Preferences();prefs["hostingAutoRotate"]=HostingAutoRotate.IsChecked==true;SGL.Core.Json.Atomic(Path.Combine(dataRoot,"settings.json"),prefs.ToJsonString());}
-        catch(Exception error){HostingRotationStatus.Text="Rotation choice could not be saved: "+error.Message;}
+        catch(Exception error){HostingRotationStatus.Text="Autoplay choice could not be saved: "+error.Message;}
         // Arming future automatic cycles must not cancel an already requested
         // manual transition. Unchecking still explicitly cancels rotation.
         if(hostingRotationRun!=null && HostingAutoRotate.IsChecked==true){RefreshRotationButtons();return;}
-        StopHostingRotation(HostingAutoRotate.IsChecked==true?"Automatic rotation armed for the next completed match. Keep SGL open.":"Automatic rotation off.");
+        StopHostingRotation(HostingAutoRotate.IsChecked==true?"Autoplay armed for the next completed match. Keep SGL open.":"Autoplay off.");
         _=TickHostingRotation();
     }
-    void HostingCancelRotation(object sender,RoutedEventArgs e)=>StopHostingRotation("Rotation cancelled. Already sent game actions cannot be undone.",true);
+    void HostingCancelRotation(object sender,RoutedEventArgs e)=>StopHostingRotation("Playlist cancelled. Already sent game actions cannot be undone.",true);
     async void HostingNextMatch(object sender,RoutedEventArgs e)
     {
         if(!HostingNextMatchButton.IsEnabled)return;
@@ -103,7 +103,7 @@ public partial class MainWindow
             {
                 string context=state.RuntimeSession+"\n"+state.Instance+"\n"+state.Code;
                 if(rotationObservedContext.Length>0 && state.Phase is "match" or "lobby" && state.Code.Length>0 && rotationObservedContext!=context)
-                {StopHostingRotation("The hosting session changed. Automatic rotation off.",true);return;}
+                {StopHostingRotation("The hosting session changed. Autoplay off.",true);return;}
                 if(state.Phase=="match" && !state.Postgame && state.Code.Length>0 && state.RotationSupported)
                 {
                     if(rotationObservedMatch!=state.State || rotationObservedContext!=context)
@@ -124,7 +124,7 @@ public partial class MainWindow
             {
                 var response=await RunHostControl(action,action=="select"?run.ModeSelector:"",action=="select"?run.MapSelector:"",action=="select"?run.MapFileId:"");
                 if(!ReferenceEquals(hostingRotationRun,run))return;
-                run.Acknowledge(action,response??new("unconfirmed","The game context changed. Rotation stopped; no action was retried."));
+                run.Acknowledge(action,response??new("unconfirmed","The game context changed. Playlist stopped; no action was retried."));
                 HostingRotationStatus.Text=run.Message;
             }
             if(run.Finished)

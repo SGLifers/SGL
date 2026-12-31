@@ -11,6 +11,16 @@ Maps and Gamemodes each include **Installed**, **Community** and **My uploads**.
 
 SGL reuses unchanged uploads tracked on this PC for this account and visibility. Changed files or map tags create new revisions of those uploads. Changing visibility creates a separate publication. When a batch stops, completed items remain available. Retry the selection to reuse them. The service allows 20 new map file uploads and 100 publications per account per day.
 
+## Share a playlist
+
+1. In **Hosting**, pick a playlist and choose **Share / browse**. Check the title, mode selections and map lists in the right panel.
+2. Sign in with Discord to publish. Leave **Public in Community** checked for a public playlist or clear it for a private upload. Choose **Publish…** and confirm. To publish a new revision, select an item in **My uploads** and choose **Replace selected upload…**. Review the visibility before confirming.
+3. Other hosts open **Share / browse → Community**, select the playlist and choose **Review selected**. Review any missing items and choose **Save a local copy**. Existing names receive a number. Local edits are independent of later uploads.
+
+For offline sharing, use **Export file…** and send the resulting `.sglplaylist` file. The recipient chooses **Import file…** and reviews the playlist before saving.
+
+The definition includes map lists, mode links, faction groups and pinned map identities. Custom maps and modes are separate downloads. Share those using map packs or gamemode uploads, then install them before hosting. A custom map must match its saved file ID. A custom gamemode must have a unique matching name. Use **Edit playlist** to replace missing items. The playlist file excludes hosting settings, bans and play history.
+
 ## Share a map pack
 
 In **Maps → Installed**, select two or more maps and choose **Publish selected… → Map pack**. Choose 2–20 maps totaling up to 128 MB. Enter a pack title and review visibility. The first selected map supplies the cover. Publishing also shares the individual maps at the selected visibility. Choose **Public** for a community pack.

@@ -899,7 +899,7 @@ static partial class HostingDesktopChecks
         Check(editor.Pools.Count==2 && editor.Maps.All(m=>!m.Pools.Contains(editor.Pools[1])),"New list inherited previous selections");
         Call(dialog,"RemoveList",w,new RoutedEventArgs());border.UpdateLayout();
         Check(editor.Build().MapLists["Event maps"].Count==1,"List switching lost earlier edits");
-        var add=Find<Button>(border).Single(b=>(string?)b.Content=="Save rotation");Check(add.TranslatePoint(new Point(0,0),border).Y+add.ActualHeight<=520,"Picker action clipped at minimum height");
+        var add=Find<Button>(border).Single(b=>(string?)b.Content=="Save playlist");Check(add.TranslatePoint(new Point(0,0),border).Y+add.ActualHeight<=520,"Picker action clipped at minimum height");
         border.Child=null;dialog.Content=root;dialog.Close();
         Check(Control<Button>(w,"HostingAddContentButton")!=null,"Rotation editor is inaccessible");
         var pools=Get<Dictionary<string,HostingRotation>>(w,"hostingRotations");string preset=(string)Control<ComboBox>(w,"HostingPreset").SelectedItem;

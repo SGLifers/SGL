@@ -40,7 +40,7 @@ public partial class MainWindow
     {
         string? notice = null;
         try { hostingRotations = File.Exists(HostingRotationsPath) ? HostingRotation.Read(File.ReadAllText(HostingRotationsPath)) : HostingRotation.Defaults(); }
-        catch { hostingRotations = HostingRotation.Defaults(); notice = "Saved rotations could not be read. Built-ins are loaded; the original file has been kept."; }
+        catch { hostingRotations = HostingRotation.Defaults(); notice = "Saved playlists could not be read. Built-ins are loaded; the original file has been kept."; }
         renderingHosting = true;
         HostingPreset.ItemsSource = hostingRotations.Keys.ToArray();
         HostingPreset.SelectedItem = (string?)Preferences()["hostingPreset"] is string saved && hostingRotations.ContainsKey(saved) ? saved : hostingRotations.Keys.First();
@@ -63,7 +63,7 @@ public partial class MainWindow
         bool changed=actor != hostingActor || sessionKey != hostingSessionKey;
         if (changed)
         {
-            StopHostingRotation("Account changed. Rotation stopped.",true);
+            StopHostingRotation("Account changed. Playlist stopped.",true);
             rotationLastMatch=null;rotationCurrentMatch="";
             hostingRecoveryCancel?.Cancel();hostingRecoveryCancel=null;hostingRecovering=false;
             ResetStatisticsChoice();
@@ -203,7 +203,7 @@ public partial class MainWindow
     void HostingPresetChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!hostingReady || renderingHosting || HostingPreset.SelectedItem == null) return;
-        StopHostingRotation("Rotation preset changed.",true);
+        StopHostingRotation("Playlist changed.",true);
         hostingSpinner.Reset(); hostingResult = null; RenderHostingRotation();
         var prefs = Preferences(); prefs["hostingPreset"] = (string)HostingPreset.SelectedItem; SGL.Core.Json.Atomic(Path.Combine(dataRoot, "settings.json"), prefs.ToJsonString());
     }
@@ -246,7 +246,7 @@ public partial class MainWindow
         if (File.Exists(HostingRotationsPath)) File.Copy(HostingRotationsPath, HostingRotationsPath + ".previous", true);
         SGL.Core.Json.Atomic(HostingRotationsPath, json);
         var prefs = Preferences(); prefs["hostingPreset"] = (string)HostingPreset.SelectedItem; SGL.Core.Json.Atomic(Path.Combine(dataRoot, "settings.json"), prefs.ToJsonString());
-        StopHostingRotation(message + " Automatic rotation off.", true);
+        StopHostingRotation(message + " Autoplay off.", true);
         hostingSpinner.Reset(); hostingResult = null; RenderHostingRotation();
     }
     void HostingEdit(Action action)
@@ -281,20 +281,20 @@ public partial class MainWindow
     void CopyHostingPreset(object sender, RoutedEventArgs e) => HostingEdit(() =>
     {
         string name = HostingRotation.Name(HostingPresetName.Text);
-        if (hostingRotations.Keys.Any(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)) || hostingRotations.Count >= 64) throw new InvalidOperationException("Choose a unique preset name; up to 64 presets are supported.");
-        hostingRotations.Add(name, CurrentHostingRotation.Copy()); renderingHosting = true; HostingPreset.ItemsSource = hostingRotations.Keys.ToArray(); HostingPreset.SelectedItem = name; renderingHosting = false; HostingPresetName.Clear(); SaveHostingRotation("Preset copied.");
+        if (hostingRotations.Keys.Any(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)) || hostingRotations.Count >= 64) throw new InvalidOperationException("Choose a unique playlist name; up to 64 playlists are supported.");
+        hostingRotations.Add(name, CurrentHostingRotation.Copy()); renderingHosting = true; HostingPreset.ItemsSource = hostingRotations.Keys.ToArray(); HostingPreset.SelectedItem = name; renderingHosting = false; HostingPresetName.Clear(); SaveHostingRotation("Playlist copied.");
     });
     void DeleteHostingPreset(object sender, RoutedEventArgs e) => HostingEdit(() =>
     {
-        if (hostingRotations.Count < 2) throw new InvalidOperationException("Keep at least one preset.");
-        if (!Confirm("Delete rotation preset " + HostingPreset.SelectedItem + "?")) return;
-        hostingRotations.Remove((string)HostingPreset.SelectedItem); renderingHosting = true; HostingPreset.ItemsSource = hostingRotations.Keys.ToArray(); HostingPreset.SelectedIndex = 0; renderingHosting = false; SaveHostingRotation("Preset deleted.");
+        if (hostingRotations.Count < 2) throw new InvalidOperationException("Keep at least one playlist.");
+        if (!Confirm("Delete playlist " + HostingPreset.SelectedItem + "?")) return;
+        hostingRotations.Remove((string)HostingPreset.SelectedItem); renderingHosting = true; HostingPreset.ItemsSource = hostingRotations.Keys.ToArray(); HostingPreset.SelectedIndex = 0; renderingHosting = false; SaveHostingRotation("Playlist deleted.");
     });
     void RestoreHostingPreset(object sender, RoutedEventArgs e) => HostingEdit(() =>
     {
         string name = (string)HostingPreset.SelectedItem;
         if (!HostingRotation.Defaults().TryGetValue(name, out var rotation)) throw new InvalidOperationException("Restore is available for Original and Quick Play.");
-        if (!Confirm("Restore built-in rotation " + name + "?")) return;
+        if (!Confirm("Restore built-in playlist " + name + "?")) return;
         hostingRotations[name] = rotation; SaveHostingRotation("Built-in restored.");
     });
     void SaveHostingModes(object sender, RoutedEventArgs e) => HostingEdit(() =>

@@ -76,9 +76,22 @@ static class HostingCustomContentChecks
                 Reject(()=>selectedMode.ModeSelector([]),"Missing saved mode fell back to official mode");
             }
         }
+        var portable = SharedPlaylist.Read(SharedPlaylist.Create("Full catalog",all,snapshot).Bytes());
+        check(portable.Playlist.MapReferences.Values.Any(m=>m.FileId==community.Id)
+            && portable.Playlist.MapReferences.Values.Any(m=>m.FileId==me.Id), "Shared playlist lost pinned maps");
         var empty = new GameSnapshot("",new JsonObject(),[]);
+        check(portable.Review(empty).Contains("Missing or ambiguous"),"Missing custom content not flagged");
+        Reject(()=>SharedPlaylist.Read(new byte[SharedPlaylist.MaxBytes+1]),"Oversized import accepted");
+        Reject(()=>SharedPlaylist.Read("{}"u8.ToArray()),"Invalid playlist accepted");
         foreach (var preset in HostingRotation.Defaults().Values)
         {
+            var shared = SharedPlaylist.Create("Quick Play",preset,empty);
+            var imported = SharedPlaylist.Read(shared.Bytes());
+            check(imported.UniqueName(["quick play","Quick Play (2)"]) == "Quick Play (3)", "Import overwrote a playlist");
+            check(imported.Playlist.Gamemodes.SequenceEqual(preset.Gamemodes), "Playlist order changed");
+            check(shared.Publication(true)["content"]!["playlist"]!["mapLists"]!=null,"Shared lists missing");
+            foreach(var key in preset.Gamemodes)
+                check(imported.Playlist.MapsFor(key).SequenceEqual(preset.MapsFor(key)), "Shared playlist lost assignments");
             var roundtrip = new HostingRotationEditor(preset,empty).Build().Copy();
             foreach (string key in preset.Gamemodes)
             {

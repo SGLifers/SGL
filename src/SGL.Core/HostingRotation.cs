@@ -26,9 +26,9 @@ public sealed class HostingRotation
     public static Dictionary<string, HostingRotation> Defaults() => Read(Modes.Resource("hosting-rotations.json"));
     public static Dictionary<string, HostingRotation> Read(string json)
     {
-        if (json.Length > 2_000_000) throw new InvalidDataException("Rotation settings are too large.");
-        var result = JsonSerializer.Deserialize<Dictionary<string, HostingRotation>>(json, Options) ?? throw new InvalidDataException("No rotations.");
-        if (result.Count is < 1 or > 64) throw new InvalidDataException("Keep between 1 and 64 rotation presets.");
+        if (json.Length > 2_000_000) throw new InvalidDataException("Playlist settings are too large.");
+        var result = JsonSerializer.Deserialize<Dictionary<string, HostingRotation>>(json, Options) ?? throw new InvalidDataException("No playlists.");
+        if (result.Count is < 1 or > 64) throw new InvalidDataException("Keep between 1 and 64 playlists.");
         foreach (var preset in result) { Name(preset.Key); preset.Value.Validate(); }
         return result;
     }
@@ -42,7 +42,7 @@ public sealed class HostingRotation
     public static List<string> Lines(string text) => text.Split('\n').Select(s => s.Trim()).Where(s => s.Length > 0).Select(Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     public void Validate()
     {
-        if (Gamemodes == null || MapLists == null || Assignments == null || MapReferences==null || ModeReferences==null || ModeReferences.Count>2048 || Gamemodes.Count is < 1 or > 2048 || MapLists.Count is < 1 or > 100 || Assignments.Count > 2048 || MapReferences.Count>5000) throw new InvalidDataException("Invalid rotation pools.");
+        if (Gamemodes == null || MapLists == null || Assignments == null || MapReferences==null || ModeReferences==null || ModeReferences.Count>2048 || Gamemodes.Count is < 1 or > 2048 || MapLists.Count is < 1 or > 100 || Assignments.Count > 2048 || MapReferences.Count>5000) throw new InvalidDataException("Invalid playlist pools.");
         foreach (var name in Gamemodes) Name(name);
         if (Gamemodes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Gamemodes.Count) throw new InvalidDataException("Duplicate gamemodes.");
         foreach (var list in MapLists)
@@ -52,7 +52,7 @@ public sealed class HostingRotation
             foreach (string map in list.Value) Name(map);
         }
         foreach (var link in Assignments)
-            if (!Gamemodes.Contains(link.Key) || link.Value == null || link.Value.Any(k => !MapLists.ContainsKey(k))) throw new InvalidDataException("Rotation links reference missing modes or map lists.");
+            if (!Gamemodes.Contains(link.Key) || link.Value == null || link.Value.Any(k => !MapLists.ContainsKey(k))) throw new InvalidDataException("Playlist links reference missing modes or map lists.");
         if(MapReferences.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=MapReferences.Count)throw new InvalidDataException("Duplicate custom map bindings.");
         foreach (var (key, map) in MapReferences)
         {
@@ -113,8 +113,8 @@ public sealed class HostingRotation
         var pinned=MapReferences.SingleOrDefault(p=>p.Key.Equals(name,StringComparison.OrdinalIgnoreCase)).Value;
         if (pinned is {FileId.Length: 0}) return pinned;
         var matches=installedMaps.Where(m=>pinned!=null?m.Id.Equals(pinned.FileId,StringComparison.OrdinalIgnoreCase):m.Name.Equals(name,StringComparison.OrdinalIgnoreCase)).ToArray();
-        if(matches.Length>1)throw new InvalidOperationException("More than one installed map matches this rotation entry. Choose it in Edit rotation to save its exact identity.");
-        if(pinned!=null&&matches.Length==0)throw new InvalidOperationException("The installed custom map is missing: "+name+". Reinstall it or choose a different rotation entry.");
+        if(matches.Length>1)throw new InvalidOperationException("More than one installed map matches this playlist entry. Choose it in Edit playlist to save its exact identity.");
+        if(pinned!=null&&matches.Length==0)throw new InvalidOperationException("The installed custom map is missing: "+name+". Reinstall it or choose a different playlist entry.");
         return new(matches.SingleOrDefault()?.Name??name,matches.SingleOrDefault()?.Id??"");
     }
     public string[] MapsFor(string mode) => Assignments.GetValueOrDefault(mode, []).SelectMany(list => MapLists.GetValueOrDefault(list, [])).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

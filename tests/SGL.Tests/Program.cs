@@ -16,6 +16,7 @@ LibraryBrowseChecks.Run(Check);
 InstalledPreviewChecks.Run(Check);
 await ModChecks.Run(Check);
 await HostingChecks.Run(Check);
+await PlaylistChecks.Run(Check);
 await HostingGameChecks.Run(Check);
 HostingClosureChecks.Run(Check);
 HostingCreationChecks.Run(Check);

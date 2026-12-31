@@ -95,6 +95,52 @@ def json_bytes(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
+def playlist(value):
+    """Only the playlist definition travels. Game saves and local paths stay out."""
+    require(isinstance(value, dict) and set(value) == {"version", "name", "playlist"}
+            and type(value["version"]) is int and value["version"] == 1, "Invalid playlist version.")
+    def label(name):
+        require(text(name, "playlist name", 120) == name and not name.startswith("PortalWarsGameVariant:"),
+                "Invalid playlist name.")
+        return name
+
+    def names(entries, minimum, maximum):
+        require(isinstance(entries, list) and minimum <= len(entries) <= maximum, "Invalid playlist entries.")
+        require(len({label(x).lower() for x in entries}) == len(entries), "Duplicate playlist entry.")
+        return set(entries)
+
+    label(value["name"])
+    data = value["playlist"]
+    require(isinstance(data, dict) and set(data) == {
+        "gamemodes", "mapLists", "assignments", "modeReferences", "mapReferences"
+    }, "Invalid playlist definition.")
+    modes = names(data["gamemodes"], 1, 2048)
+    lists, links = data["mapLists"], data["assignments"]
+    require(isinstance(lists, dict) and isinstance(links, dict) and set(links) <= modes, "Invalid map lists.")
+    pools = names(list(lists), 1, 100)
+    maps = set()
+    for entries in lists.values():
+        maps.update(names(entries, 1, 5000))
+    for group in links.values():
+        require(names(group, 0, 100) <= pools, "Unknown map list.")
+    require(any(links.values()), "Link at least one mode to maps.")
+    for field, allowed, key in (("modeReferences", modes, "source"), ("mapReferences", maps, "fileId")):
+        refs = data[field]
+        require(isinstance(refs, dict) and set(refs) <= allowed, "Unknown playlist reference.")
+        for ref in refs.values():
+            require(isinstance(ref, dict) and set(ref) == {"name", key}, "Invalid playlist reference.")
+            label(ref["name"])
+            if key == "source":
+                require(ref[key] in ("Official", "Group", "Custom"), "Invalid gamemode source.")
+            else:
+                require(isinstance(ref[key], str) and len(ref[key]) <= 180 and
+                        (not ref[key] or re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*(?:\([0-9]+\))?", ref[key])),
+                        "Invalid map identity.")
+    raw = json_bytes(value)
+    require(len(raw) <= 512 * 1024, "Playlist exceeds 512 KB.")
+    return raw
+
+
 def mode(payload):
     require(isinstance(payload, dict) and set(payload) == {"Version", "Variant", "Options"}, "Invalid gamemode payload.")
     require(type(payload["Version"]) is int and payload["Version"] == 1 and isinstance(payload["Variant"], str) and payload["Variant"] in VARIANTS, "Unsupported gamemode base.")

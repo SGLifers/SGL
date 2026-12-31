@@ -1,23 +1,25 @@
 # Hosting
 
-The preview puts **Current match** and **Rotation** together. Start, restart or end the current match on the left. Use **Open Lobby**, **Update details**, **Close Lobby** and **Reconnect** to manage the Discord announcement. **Create lobby** appears at the top when you have no lobby. Creating one from SGL announces it and enables stats. Starting it automatically is optional.
+The preview puts **Current match** and **Playlist** together. Start, restart or end the current match on the left. Use **Open Lobby**, **Update details**, **Close Lobby** and **Reconnect** to manage the Discord announcement. **Create lobby** appears at the top when you have no lobby. Creating one from SGL announces it and enables stats. Starting it automatically is optional.
 
 - **Players** shows each team and spectators. Select a player to move, spectate, kick or ban them.
 - **Lobby settings** contains visibility, bot fill, balancing, automatic kicks and the [global ban list](host-controls.md#global-bans).
 - **Collection status** shows the current and last match. See [match participation](#match-participation) for the connection details included in stats.
-- **Presets** lets you copy, delete or restore presets and edit lists as text.
+- **Playlists** lets you copy, delete or restore playlists and edit lists as text.
 
-## Rotation
+## Playlists
 
-Choose **Original**, **Quick Play** or your own preset. **Edit rotation** opens the [rotation editor](host-rotation.md#rotation-editor). **+ New** starts a blank preset. Editing works offline. The game bridge applies the selection when you host.
+Choose **Original**, **Quick Play** or your own playlist. **Edit playlist** opens the [playlist editor](host-rotation.md#playlist-editor). **+ New** starts a blank playlist. Each map list links the checked modes to the checked maps. Hover over a mode for details. Switch lists to configure separate pools for different modes. Choose **Save playlist** to apply all lists together. Editing works offline. The game bridge applies the selection when you host.
 
-**Spin** previews a matchup without changing Splitgate. **Re-spin** replaces that preview. **Clear draw** returns to random selection. **Create lobby**, **Next match** and automatic rotation consume the displayed draw once, or draw if none is queued. Use the copy icons beside a preview to copy either name.
+**Share / browse** opens [Community playlists and My uploads](sharing.md#share-a-playlist). Use **Review selected** to see every map list and check local availability. Importing a playlist saves a separate copy and switches to it. Autoplay turns off until you enable it again.
 
-Turn off **Start next match automatically** to have **Next match** and automatic rotation set the map and gamemode and wait in the lobby. Choose **Start match** to play the current selection. This option defaults to on and is saved separately from the start option for new lobbies.
+**Spin** previews a matchup without changing Splitgate. **Re-spin** replaces that preview. **Clear draw** returns to random selection. **Create lobby**, **Next match** and autoplay consume the displayed draw once, or draw if none is queued. Use the copy icons beside a preview to copy either name.
+
+Turn off **Start next match automatically** to have **Next match** and autoplay set the map and gamemode and wait in the lobby. Choose **Start match** to play the current selection. This option defaults to on and is saved separately from the start option for new lobbies.
 
 Only modes linked to maps participate. A mode avoids its most recent half-pool of draws. Maps share a cooldown across overlapping lists. If every map is cooling down, SGL uses the oldest eligible map. A single-item list always works.
 
-Presets are saved in `%LOCALAPPDATA%/SGL/Hosting/rotations.json`. The previous file is kept as `rotations.json.previous`. Saving resets draw history and disarms automatic rotation for the session. Recheck the option when ready.
+Playlists are saved in `%LOCALAPPDATA%/SGL/Hosting/rotations.json`. The previous file is kept as `rotations.json.previous`. Saving resets draw history and disarms autoplay for the session. Recheck the option when ready.
 
 ## Gamemode and Map
 
@@ -31,7 +33,7 @@ The preview automatically closes your existing Discord announcement after confir
 
 ## Create a lobby (preview)
 
-Open **Play → Custom Games** in Splitgate, sign in to Discord in SGL, then choose **Create lobby** at the top of Hosting. SGL creates **SplitgateLifers** with a fresh map/gamemode draw from the selected rotation, confirms the native lobby, posts its Discord announcement and enables stats. The button and its options disappear while a lobby is open, including when you join someone else's lobby.
+Open **Play → Custom Games** in Splitgate, sign in to Discord in SGL, then choose **Create lobby** at the top of Hosting. SGL creates **SplitgateLifers** with a fresh map/gamemode draw from the selected playlist, confirms the native lobby, posts its Discord announcement and enables stats. The button and its options disappear while a lobby is open, including when you join someone else's lobby.
 
 Check **Start match automatically** beside Create lobby to start after the announcement is confirmed and stats collection is ready. This choice is saved between SGL sessions; it is off until selected. If creation, announcement or stats preparation fails, SGL shows the error and does not automatically start. An existing game lobby is kept if its announcement fails; use **Open Lobby** to retry the announcement after checking Discord. Creation requires collector `1.8.0-lobby-create` or newer.
 
@@ -41,7 +43,7 @@ The Hosting tab includes **Game controls**, using SGL's bundled bridge. A separa
 
 - **Start match**, **Restart match** and **End match** call the game's native host controls. Restart/end require confirmation and stop the current stats collection before the action; interrupted matches do not become completed results. When collection was enabled, SGL arms a new session at the log tail before sending the action so a fast restart's next-match boundary is not missed. If rearming fails, the game request is not sent.
 - SGL automatically balances new arrivals in team lobbies and active matches. If the newcomer’s team has at least two more people than the smallest team, SGL moves the newcomer. Existing assignments and spectators stay put. Free-for-all skips team balancing. A mid-match move can respawn the newcomer.
-- **Shuffle teams between matches**, below Automatic rotation, is enabled by default and saved locally. Before a start requested in SGL, it randomly assigns active human players to evenly sized native teams and verifies the moves. Spectators stay spectating, FFA is skipped and bot filling keeps its existing policy. Starts made directly in Splitgate are unaffected. See [team shuffling](host-rotation.md#shuffle-teams-between-matches-collector-193-preview). Requires collector `1.9.3-native-shuffle`; close Splitgate for automatic installation, then relaunch it.
+- **Shuffle teams between matches**, below **Autoplay playlist after matches**, is enabled by default and saved locally. Before a start requested in SGL, it randomly assigns active human players to evenly sized native teams and verifies the moves. Spectators stay spectating, FFA is skipped and bot filling keeps its existing policy. Starts made directly in Splitgate are unaffected. See [team shuffling](host-rotation.md#shuffle-teams-between-matches-collector-193-preview). Requires collector `1.9.3-native-shuffle`; close Splitgate for automatic installation, then relaunch it.
 - **Public / Private** changes visibility from the custom lobby. Close any in-game lobby-settings screen first. Visibility is read back from the game rather than assumed to have changed.
 - **Enable bots** in **Lobby settings** fills open player slots and balances bots across teams. An eight-player lobby with three active players gets five bots. Spectators do not count. SGL remembers the switch across matches and restarts. Lobby changes apply when gameplay starts. Supported live matches update immediately.
 - Select a player to **Move to team**, **Kick** or **Ban**. Team choices use the actual native teams. Spectator moves are supported in the custom lobby; moving a player between teams during a match respawns them.

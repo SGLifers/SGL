@@ -46,7 +46,7 @@
                             <TextBlock x:Name="HostingAccount" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#B9B7D6" MaxWidth="220" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Text="Hosting" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,20,0" DockPanel.Dock="Left"/>
                             <WrapPanel x:Name="HostingCreateControls" VerticalAlignment="Center">
-                                <Button x:Name="HostCreateLobbyButton" Margin="0,0,8,0" Content="Create lobby" Click="HostCreateLobby" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" ToolTip="Create SplitgateLifers from the rotation, announce it in Discord and enable stats. Sign in and open Play > Custom Games in Splitgate first."/>
+                                <Button x:Name="HostCreateLobbyButton" Margin="0,0,8,0" Content="Create lobby" Click="HostCreateLobby" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" ToolTip="Create SplitgateLifers from the playlist, announce it in Discord and enable stats. Sign in and open Play > Custom Games in Splitgate first."/>
                                 <CheckBox x:Name="HostingStartAfterCreate" Content="Start match automatically" Click="HostingStartAfterCreateChanged" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="Start after the new lobby is announced and stats collection is ready."/>
                             </WrapPanel>
                         </DockPanel>
@@ -97,12 +97,13 @@
                             </Border>
                             <Border Grid.Column="2" Style="{StaticResource HostingPanel}">
                                 <StackPanel>
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" x:Name="HostingNewPresetButton" Content="+ New" Margin="8,0,0,0" Click="NewHostingPreset"/>
-                                        <Button DockPanel.Dock="Right" x:Name="HostingAddContentButton" Content="Edit rotation" Margin="8,0,0,0" Click="AddHostingContent"/>
-                                        <TextBlock Text="Rotation" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                    </DockPanel>
-                                    <ComboBox x:Name="HostingPreset" Margin="0,10,0,0" AutomationProperties.Name="Rotation preset" SelectionChanged="HostingPresetChanged"/>
+                                    <TextBlock Text="PLAYLIST" Foreground="#92EDFF" FontWeight="Bold" FontSize="14"/>
+                                    <ComboBox x:Name="HostingPreset" Margin="0,8,0,0" AutomationProperties.Name="Playlist" SelectionChanged="HostingPresetChanged"/>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <Button x:Name="HostingAddContentButton" Content="Edit playlist" Click="AddHostingContent" Margin="0,0,6,4"/>
+                                        <Button x:Name="HostingNewPresetButton" Content="+ New" Click="NewHostingPreset" Margin="0,0,6,4"/>
+                                        <Button x:Name="HostingSharePlaylistButton" Content="Share / browse" Click="SharePlaylists" Margin="0,0,0,4"/>
+                                    </WrapPanel>
                                     <TextBlock x:Name="HostingPoolSummary" Foreground="#B9B7D6" Margin="0,5,0,12" TextWrapping="Wrap"/>
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -125,10 +126,10 @@
                                         <Button x:Name="HostingSpinButton" Content="Spin" Click="HostingSpinClick" ToolTip="Preview a random matchup without changing the game"/>
                                         <Button x:Name="HostingNextMatchButton" Content="Next match" Click="HostingNextMatch" IsEnabled="False" Background="{StaticResource Gold}" Foreground="#171027" ToolTip="Apply the preview or draw a matchup if none is selected. Turn off automatic start to wait in the lobby."/>
                                         <Button x:Name="HostingClearDrawButton" Visibility="Collapsed" Content="Clear draw" Click="ClearHostingDraw" ToolTip="Discard the preview and return to a random draw"/>
-                                        <Button x:Name="HostingCancelRotationButton" Content="Cancel rotation" Click="HostingCancelRotation" IsEnabled="False"/>
+                                        <Button x:Name="HostingCancelRotationButton" Content="Stop playlist" Click="HostingCancelRotation" IsEnabled="False"/>
                                     </WrapPanel>
-                                    <CheckBox x:Name="HostingAutoRotate" Content="Automatically rotate after matches" Click="HostingAutoRotateChanged" Margin="0,10,0,4" ToolTip="Use this preset after completed matches while SGL remains open. Waits for collected scoreboards. Enabled by default; your choice is saved."/>
-                                    <CheckBox x:Name="HostingStartAfterRotation" Content="Start next match automatically" Click="HostingStartAfterRotationChanged" Margin="0,4,0,4" ToolTip="Applies to Next match and automatic rotation. Turn off to stay in the lobby after the map and gamemode are set."/>
+                                    <CheckBox x:Name="HostingAutoRotate" Content="Autoplay playlist after matches" Click="HostingAutoRotateChanged" Margin="0,10,0,4" ToolTip="Use this playlist after completed matches while SGL remains open. Waits for collected scoreboards. Enabled by default; your choice is saved."/>
+                                    <CheckBox x:Name="HostingStartAfterRotation" Content="Start next match automatically" Click="HostingStartAfterRotationChanged" Margin="0,4,0,4" ToolTip="Applies to Next match and autoplay. Turn off to stay in the lobby after the map and gamemode are set."/>
                                     <CheckBox x:Name="HostingShuffleTeams" Content="Shuffle teams between matches" Click="HostingShuffleTeamsChanged" Margin="0,4,0,4" ToolTip="Randomize active human players into evenly sized teams before starts requested in SGL. Spectators stay spectating; free-for-all is skipped. Enabled by default; your choice is saved."/>
                                     <TextBlock x:Name="HostingRotationStatus" TextWrapping="Wrap" Foreground="#B9B7D6" Margin="0,4,0,0" Style="{StaticResource HostingNotice}"/>
                                     <TextBlock x:Name="HostingSpinStatus" TextWrapping="Wrap" Foreground="#F3BE4F" Style="{StaticResource HostingNotice}"/>
@@ -210,11 +211,11 @@
                                     </StackPanel>
                                 </Border>
                             </TabItem>
-                            <TabItem Header="Presets">
+                            <TabItem Header="Playlists">
                                 <StackPanel x:Name="HostingAdvanced">
-                                    <TextBlock Text="Copy current preset as" Foreground="#B9B7D6"/>
-                                    <TextBox x:Name="HostingPresetName" MaxLength="120" Margin="0,6,0,6" ToolTip="Name for a copy of the selected preset"/>
-                                    <WrapPanel><Button Content="Copy selected preset" Click="CopyHostingPreset"/><Button Content="Delete selected preset" Click="DeleteHostingPreset"/><Button Content="Restore built-in preset" Click="RestoreHostingPreset"/></WrapPanel>
+                                    <TextBlock Text="Copy current playlist as" Foreground="#B9B7D6"/>
+                                    <TextBox x:Name="HostingPresetName" MaxLength="120" Margin="0,6,0,6" ToolTip="Name for a copy of the selected playlist"/>
+                                    <WrapPanel><Button Content="Copy selected playlist" Click="CopyHostingPreset"/><Button Content="Delete selected playlist" Click="DeleteHostingPreset"/><Button Content="Restore built-in playlist" Click="RestoreHostingPreset"/></WrapPanel>
                                     <Expander Header="Advanced · edit names and map lists as text" Foreground="#B9B7D6" Margin="0,16,0,0">
                                         <StackPanel>
                                             <TextBlock Text="Gamemodes · one per line" FontSize="18" Margin="0,16,0,6"/>

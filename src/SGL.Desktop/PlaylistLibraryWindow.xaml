@@ -1,0 +1,59 @@
+<Window x:Class="SGL.Desktop.PlaylistLibraryWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Style="{StaticResource {x:Type Window}}" Title="SGL · Share playlists" Width="940" Height="690" MinWidth="760" MinHeight="520" WindowStartupLocation="CenterOwner">
+ <Grid Margin="24">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,18">
+   <Button DockPanel.Dock="Right" Content="Import file…" Click="ImportFile"/>
+   <TextBlock Text="PLAYLISTS" FontSize="25" FontWeight="Bold" VerticalAlignment="Center"/>
+  </DockPanel>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="6*"/></Grid.ColumnDefinitions>
+   <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+     <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Refresh" Click="RefreshList"/>
+     <ComboBox x:Name="Scope" SelectionChanged="ScopeChanged" AutomationProperties.Name="Playlist source">
+      <ComboBoxItem Content="Community"/><ComboBoxItem Content="My uploads"/>
+     </ComboBox>
+    </DockPanel>
+    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+     <TextBox x:Name="Search" TextChanged="Filter" AutomationProperties.Name="Find playlist or creator"/>
+     <TextBlock x:Name="Hint" Text="Search by playlist or creator" Foreground="#9DAECE" Margin="10,0" IsHitTestVisible="False" VerticalAlignment="Center"/>
+    </Grid>
+    <Button DockPanel.Dock="Bottom" Margin="0,8,0,0" x:Name="More" Visibility="Collapsed" Click="LoadMore" Content="Load more"/>
+    <Button DockPanel.Dock="Bottom" Margin="0,8,0,0" x:Name="ReviewButton" Click="Review" Content="Review selected" IsEnabled="False"/>
+    <ListBox x:Name="Items" SelectionChanged="Selected" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+     <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="6">
+      <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock Text="{Binding OwnerName}" Foreground="#83E7FC" Margin="0,2"/>
+      <TextBlock Text="{Binding Description}" Foreground="#B8C5E1" TextTrimming="CharacterEllipsis"/>
+     </StackPanel></DataTemplate></ListBox.ItemTemplate>
+    </ListBox>
+   </DockPanel>
+   <Border Grid.Column="2" CornerRadius="12" Background="#171E3A" BorderBrush="#39466C" BorderThickness="1" Padding="18">
+    <DockPanel>
+     <TextBlock DockPanel.Dock="Top" x:Name="Subtitle" Foreground="#84E9FF" FontWeight="Bold" FontSize="12"/>
+     <TextBlock DockPanel.Dock="Top" x:Name="TitleText" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" Margin="0,4,0,12"/>
+     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <Button x:Name="UseButton" Background="{StaticResource Gold}" Foreground="#12132B" Content="Save a local copy" Click="Use" Visibility="Collapsed"/>
+      <Button x:Name="BackButton" Margin="0,8,0,0" Content="Back to current playlist" Click="Back" Visibility="Collapsed"/>
+      <StackPanel x:Name="ShareControls">
+       <CheckBox x:Name="Public" Content="Public in Community" IsChecked="True" Margin="0,0,0,10"/>
+       <WrapPanel>
+        <Button x:Name="PublishButton" Background="{StaticResource Gold}" Foreground="#12132B" Content="Publish…" Click="Publish"/>
+        <Button Margin="8,0,0,0" Content="Export file…" Click="ExportFile"/>
+       </WrapPanel>
+       <Button x:Name="UpdateButton" Margin="0,8,0,0" Content="Replace selected upload…" Visibility="Collapsed" Click="UpdateUpload"/>
+      </StackPanel>
+     </StackPanel>
+     <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="Details" TextWrapping="Wrap" LineHeight="21" Foreground="#DAE7FF"/></ScrollViewer>
+    </DockPanel>
+   </Border>
+  </Grid>
+  <TextBlock Grid.Row="2" Text="Playlists share mode and map selections. Install custom maps and gamemodes separately." Foreground="#B9C6E3" TextWrapping="Wrap" Margin="0,14,0,0"/>
+  <DockPanel Grid.Row="3" Margin="0,12,0,0">
+   <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Close" IsCancel="True"/>
+   <TextBlock x:Name="Status" Foreground="{StaticResource Gold}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+  </DockPanel>
+ </Grid>
+</Window>

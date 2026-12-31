@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
-from validation import app_version, crash_report, MAX_MAP, VARIANTS, Problem, digest, identity, json_bytes, map_archive, mode, require, tags, text
+from validation import app_version, crash_report, MAX_MAP, VARIANTS, Problem, digest, identity, json_bytes, map_archive, mode, playlist, require, tags, text
 
 
 def challenge(verifier):
@@ -237,6 +237,8 @@ class Service:
         if "reuseRevisionId" in content:
             require(kind == "map" and old is not None and old["ownerId"] == actor["id"] and set(content) == {"reuseRevisionId"}, "Only an owner can reuse a map revision from the same item.", 403)
             return self.revision(old, content["reuseRevisionId"])["content"].copy()
+        if kind == "playlist":
+            return self.blob(playlist(content), "playlist", ".json", "application/json")
         if kind == "mode":
             return self.blob(mode(content.get("payload")), "mode", ".json", "application/json")
         if kind == "map":
@@ -291,7 +293,7 @@ class Service:
             require(old["ownerId"] == actor["id"], "Make your own version to publish changes to another creator's item.", 403)
             require(body.get("expectedRevisionId") == old["latestRevisionId"], "A newer revision exists. Reload before publishing.", 409)
         kind = old["kind"] if old else body.get("kind")
-        require(kind in ("map", "mode", "bundle", "mapPack"), "Choose a map, mode, bundle or map pack.")
+        require(kind in ("map", "mode", "bundle", "mapPack", "playlist"), "Choose a supported item type.")
         visibility = body.get("visibility", old["visibility"] if old else "unlisted")
         require(visibility in ("public", "unlisted", "private"), "Invalid visibility.")
         title = text(body.get("title"), "title", 120)
@@ -362,7 +364,7 @@ class Service:
         if path == "/health" and method == "GET":
             config = self.configuration()
             return {"service": "SGL sharing", "version": "1", "authConfigured": bool(config.get("clientId") and config.get("clientSecret")),
-                    "gamemodeBaseCount": len(VARIANTS), "features": ["mapTags", "creatorFilter", "reuseMapRevision", "mapPreviews", "clientDiagnostics", "mapPacks"]}
+                    "gamemodeBaseCount": len(VARIANTS), "features": ["mapTags", "creatorFilter", "reuseMapRevision", "mapPreviews", "clientDiagnostics", "mapPacks", "playlists"]}
         if path == "/auth/start" and method == "POST": return self.start_auth(body, ip)
         if path == "/auth/poll" and method == "POST": return self.poll_auth(body)
         if path == "/auth/callback" and method == "GET": return self.callback(query)
@@ -390,7 +392,7 @@ class Service:
             if own: actor = self.actor(headers, required=True)
             records, cursor = self.repo.listing("USER#" + actor["id"] if own else "PUBLIC", query.get("cursor"), owner=own)
             kind = query.get("kind")
-            require(kind in (None, "map", "mode", "bundle", "mapPack"), "Invalid library filter.")
+            require(kind in (None, "map", "mode", "bundle", "mapPack", "playlist"), "Invalid library filter.")
             tag = tags([query["tag"]])[0].casefold() if query.get("tag") else None
             creator = text(query["creator"], "creator filter", 100).casefold() if query.get("creator") else None
             # GSIs are eventually consistent. Recheck current visibility with a

@@ -10,7 +10,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 import app
 from app import Service, challenge
-from validation import Problem, digest, map_archive, mode
+from validation import Problem, digest, json_bytes, map_archive, mode
 
 
 class MemoryRepository:
@@ -200,6 +200,29 @@ class SharingTests(unittest.TestCase):
         self.assert_problem(403, lambda: self.service.publish(self.request("map", content={"uploadId": upload["uploadId"]}), self.other))
         self.assert_problem(400, lambda: map_archive(map_bytes("Prefab.cf1047_prefab")))
         self.assert_problem(400, lambda: map_archive(map_bytes("../World.cf1047")))
+
+    def test_playlist_visibility_validation_and_revision(self):
+        content = {"version": 1, "name": "Duel", "playlist": {
+            "gamemodes": ["SWAT"], "mapLists": {"Small": ["Abyss"]}, "assignments": {"SWAT": ["Small"]},
+            "modeReferences": {"SWAT": {"name": "SWAT", "source": "Group"}},
+            "mapReferences": {"Abyss": {"name": "Abyss", "fileId": ""}}}}
+        saved = self.service.publish(self.request("playlist", content=content), self.user)
+        listed = self.service.dispatch("GET", "/items", {"kind":"playlist"}, {}, {})["items"]
+        self.assertEqual([x["id"] for x in listed], [saved["itemId"]])
+        path = "/items/" + saved["itemId"] + "/revisions/" + saved["revisionId"]
+        payload = self.service.dispatch("GET", path, {}, {}, {})
+        self.assertEqual(payload["download"]["sha256"], digest(json_bytes(content)))
+        self.service.publish(self.request("playlist", "private", expectedRevisionId=saved["revisionId"],
+                                          content=content), self.user, saved["itemId"])
+        self.assertEqual(self.service.dispatch("GET", "/items", {"kind":"playlist"}, {}, {})["items"], [])
+        with self.assertRaises(Problem):
+            self.service.dispatch("GET", path, {}, {}, {})
+        for invalid in [{"assignments": {"SWAT": ["Deleted"]}}, {"mapLists": {"Small":[]}},
+                        {"mapReferences":{"Abyss":{"name":"Abyss","fileId":"../map"}}},
+                        {"secret":"extra"}, {"gamemodes":["SWAT","swat"]}]:
+            with self.assertRaises(Problem):
+                self.service.publish(self.request("playlist", content={**content, "playlist": {
+                    **content["playlist"], **invalid}}), self.user)
 
     def test_map_pack_pins_order_titles_and_access(self):
         image = b"\xff\xd8\xffpreview"

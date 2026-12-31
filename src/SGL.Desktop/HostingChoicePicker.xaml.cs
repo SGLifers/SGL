@@ -31,12 +31,18 @@ public partial class HostingChoicePicker : UserControl
     Row[] rows = [];
     ListCollectionView? view;
     bool batch;
+    internal event Action<Choice>? Highlighted;
+    internal event Action? CountChanged;
+    void Highlight(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: Row row }) Highlighted?.Invoke(row.Item);
+    }
 
     internal HostingChoicePicker(string title, List<Choice> choices, string[] sources)
     {
         InitializeComponent();
         this.choices = choices;
-        Heading.Text = title;
+        Heading.Text = title == "Maps" ? "SELECT MAPS" : "SELECT MODES";
         Hint.Text = "Search " + title.ToLowerInvariant();
         AutomationProperties.SetName(Search, "Search " + title);
         AutomationProperties.SetName(Source, title + " source");
@@ -46,7 +52,10 @@ public partial class HostingChoicePicker : UserControl
 
     internal void ShowPool(Pool pool)
     {
-        rows = choices.Select(c => new Row(c, pool, UpdateCount)).ToArray();
+        // Keep the current choices together when entering a list. Do not move a
+        // row under the pointer when it is toggled.
+        rows = choices.OrderByDescending(c => c.Pools.Contains(pool))
+            .Select(c => new Row(c, pool, UpdateCount)).ToArray();
         view = new ListCollectionView(rows);
         Rows.ItemsSource = view;
         ApplyFilter();
@@ -71,6 +80,7 @@ public partial class HostingChoicePicker : UserControl
         if (SelectedOnly.IsChecked == true) view.Refresh();
         CountLabel.Text = $"{rows.Count(r => r.Selected)} selected · {view.Count} shown";
         Empty.Visibility = view.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
+        CountChanged?.Invoke();
     }
 
     void SelectShown(object sender, RoutedEventArgs e) => SetShown(true);

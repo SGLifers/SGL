@@ -165,6 +165,32 @@ public sealed class LibraryClient : IDisposable
             throw new InvalidDataException("Shared preview checksum, size or format did not match.");
         return bytes;
     }
+    async Task<byte[]> DownloadBlob(JsonObject data, long maximum, CancellationToken cancel)
+    {
+        var download = data["download"]!.AsObject();
+        long size = (long)download["size"]!;
+        if (size < 1 || size > maximum)
+            throw new InvalidDataException("Shared file exceeds its size limit.");
+        using var response = await client.GetAsync(StorageUrl((string)download["url"]!), HttpCompletionOption.ResponseHeadersRead, cancel);
+        if (!response.IsSuccessStatusCode)
+            throw new IOException("The shared file could not be downloaded. Reload the revision and retry.");
+        var bytes = await Bounded(response.Content, size, cancel);
+        if (bytes.LongLength != size || !Json.Hash(bytes).Equals((string?)download["sha256"], StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Shared file checksum or size did not match.");
+        return bytes;
+    }
+
+    public async Task<SharedPlaylist> DownloadPlaylist(LibraryItem item, CancellationToken cancel)
+    {
+        if (item.Kind != "playlist" || !ValidId(item.Id) || !ValidId(item.LatestRevisionId))
+            throw new InvalidDataException("Invalid playlist identity.");
+        var result = await Send($"items/{item.Id}/revisions/{item.LatestRevisionId}", cancel: cancel);
+        if ((string?)result["item"]?["kind"] != "playlist" || (string?)result["item"]?["id"] != item.Id ||
+            (string?)result["revision"]?["id"] != item.LatestRevisionId || (string?)result["revision"]?["itemId"] != item.Id)
+            throw new InvalidDataException("The service returned a different playlist.");
+        return SharedPlaylist.Read(await DownloadBlob(result, SharedPlaylist.MaxBytes, cancel));
+    }
+
     public async Task<SharedPackage> Download(string id, string revision, CancellationToken cancel = default)
     {
         if (!ValidId(id) || !ValidId(revision))
@@ -179,17 +205,7 @@ public sealed class LibraryClient : IDisposable
             string kind = (string)entryItem["kind"]!, itemId = (string)entryItem["id"]!, revisionId = (string)entryRevision["id"]!;
             if (kind is not ("map" or "mode") || !ValidId(itemId) || !ValidId(revisionId) || (string?)entryRevision["itemId"] != itemId)
                 throw new InvalidDataException("Invalid shared content descriptor.");
-            var download = data["download"]!.AsObject();
-            long size = (long)download["size"]!;
-            long maximum = kind == "map" ? Maps.MaximumArchive : 1_048_576;
-            if (size < 1 || size > maximum)
-                throw new InvalidDataException("Shared file exceeds its size limit.");
-            using var response = await client.GetAsync(StorageUrl((string)download["url"]!), HttpCompletionOption.ResponseHeadersRead, cancel);
-            if (!response.IsSuccessStatusCode)
-                throw new IOException("The shared file could not be downloaded. Reload the revision and retry.");
-            var bytes = await Bounded(response.Content, size, cancel);
-            if (bytes.LongLength != size || !Json.Hash(bytes).Equals((string?)download["sha256"], StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Shared file checksum or size did not match.");
+            var bytes = await DownloadBlob(data, kind == "map" ? Maps.MaximumArchive : 1_048_576, cancel);
             if (kind == "map")
                 Maps.Inspect(bytes);
             else
