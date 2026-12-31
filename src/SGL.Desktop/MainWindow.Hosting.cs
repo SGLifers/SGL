@@ -69,6 +69,7 @@ public partial class MainWindow
             ResetStatisticsChoice();
             hostingActor = actor; hostingSessionKey = sessionKey; hostingRequestIds.Clear(); hostingOpenCode = ""; hostingAnnouncementId = null;
             hostingGeneration++; hostingAnnouncementRequest?.Cancel(); hostingAnnouncementRequest = null; hostingLobbyBusy = false;
+            ResetGlobalBans();
             HostingLobbyCode.Clear();
             HostingLobbyName.Clear();
             hostingPublishedDetails=HostingGameDetails.Unknown;

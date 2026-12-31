@@ -3,7 +3,7 @@
 The preview puts **Current match** and **Rotation** together. Start, restart or end the current match on the left. Use **Open Lobby**, **Update details**, **Close Lobby** and **Reconnect** to manage the Discord announcement. **Create lobby** appears at the top when you have no lobby. Creating one from SGL announces it and enables stats. Starting it automatically is optional.
 
 - **Players** shows each team and spectators. Select a player to move, spectate, kick or ban them.
-- **Lobby settings** contains visibility, bot fill, balancing, automatic kicks and the ban list.
+- **Lobby settings** contains visibility, bot fill, balancing, automatic kicks and the [global ban list](host-controls.md#global-bans).
 - **Collection status** shows the current and last match. See [match participation](#match-participation) for the connection details included in stats.
 - **Presets** lets you copy, delete or restore presets and edit lists as text.
 

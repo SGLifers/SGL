@@ -6,46 +6,64 @@ using System.Text.RegularExpressions;
 
 namespace SGL.Core;
 
-public sealed record HostBan(string AccountId,string Name,string Reason,string CreatedAt);
-
-/// <summary>Local host policy, separate from Discord identities and public statistics.</summary>
-public sealed class HostingBanStore(string dataRoot)
+public sealed record HostBan(string Fingerprint, string Name, string Reason, DateTimeOffset CreatedAt)
 {
-    readonly string folder=Path.Combine(Path.GetFullPath(dataRoot),"Hosting");
-    string PathName=>Path.Combine(folder,"bans.json");
-    static readonly Regex Account=new("\\Aeos:[a-f0-9]{32}\\z",RegexOptions.CultureInvariant);
-    public HostBan[] Read()
+    public string Label => $"{Name}  ·  {Fingerprint[..8]}  ·  {CreatedAt.LocalDateTime:g}" +
+        (Reason.Length == 0 ? "" : $"  ·  {Reason}");
+}
+
+public sealed record GlobalBanList(long Revision, HostBan[] Bans)
+{
+    // This key is stable across hosts, without putting raw EOS IDs in the cloud.
+    public static string Fingerprint(string account)
     {
-        if(!File.Exists(PathName))return [];
-        if(new FileInfo(PathName).Length>1_000_000)throw new InvalidDataException("The local ban list is too large. The original file has been kept.");
-        var value=JsonNode.Parse(File.ReadAllText(PathName))!.AsObject();
-        if((int?)value["version"]!=1 || value["bans"] is not JsonArray array || array.Count>256)throw new InvalidDataException("The local ban list could not be read. The original file has been kept.");
-        var bans=array.Select(v=>new HostBan((string)v!["accountId"]!,HostControlState.Text((string)v["name"]!,160),HostControlState.Text((string)v["reason"]!,120,true),(string)v["createdAt"]!)).ToArray();
-        if(bans.Any(b=>!Account.IsMatch(b.AccountId) || !DateTimeOffset.TryParse(b.CreatedAt,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out _))
-            || bans.Select(b=>b.AccountId).Distinct().Count()!=bans.Length)throw new InvalidDataException("The local ban list contains invalid entries. The original file has been kept.");
-        return bans;
+        if (!Regex.IsMatch(account, @"\Aeos:[0-9a-f]{32}\z")) throw new InvalidDataException("No verified player account.");
+        return StatisticsLog.Hash("sgl:global-ban:v1:" + account);
     }
-    void Save(HostBan[] bans)
+
+    public static GlobalBanList Parse(string json)
     {
-        Directory.CreateDirectory(folder);
-        if(File.Exists(PathName))
+        var list = JsonNode.Parse(json);
+        if (list?["revision"] is not JsonValue version || !version.TryGetValue<long>(out var revision) || revision < 0 ||
+            list["bans"] is not JsonArray items || items.Count > 256)
+            throw new InvalidDataException("Invalid global ban list.");
+        var bans = new List<HostBan>();
+        var seen = new HashSet<string>();
+        foreach (var item in items)
         {
-            string backup=Path.Combine(folder,"BanBackups");Directory.CreateDirectory(backup);
-            File.Copy(PathName,Path.Combine(backup,DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N")+".json"));
+            if (item is not JsonObject row || (string?)row["fingerprint"] is not string key ||
+                !Regex.IsMatch(key, @"\A[0-9a-f]{64}\z") || !seen.Add(key) ||
+                (string?)row["name"] is not string name || (string?)row["reason"] is not string reason ||
+                row["createdAt"] is not JsonValue time || !time.TryGetValue<long>(out var seconds))
+                throw new InvalidDataException("Invalid global ban entry.");
+            bans.Add(new(key, HostControlState.Text(name,160), HostControlState.Text(reason,120,true),
+                DateTimeOffset.FromUnixTimeSeconds(seconds)));
         }
-        SGL.Core.Json.Atomic(PathName,JsonSerializer.Serialize(new{version=1,bans=bans.Select(b=>new{accountId=b.AccountId,name=b.Name,reason=b.Reason,createdAt=b.CreatedAt})}));
+        return new(revision, bans.OrderByDescending(b => b.CreatedAt).ToArray());
     }
-    public void Add(string accountId,string name,string reason)
+
+    public static async Task<GlobalBanList> Sync(string endpoint, string token, JsonObject? change,
+        CancellationToken cancel, HttpMessageHandler? handler = null)
     {
-        if(!Account.IsMatch(accountId))throw new InvalidDataException("This player's account is not reliably identified yet.");
-        HostControlState.Text(name,160);HostControlState.Text(reason,120,true);
-        var bans=Read().Where(b=>b.AccountId!=accountId).ToList();
-        if(bans.Count>=256)throw new InvalidDataException("The local ban list is full.");
-        bans.Add(new(accountId,name,reason,DateTimeOffset.UtcNow.ToString("O")));Save(bans.ToArray());
-    }
-    public void Remove(string accountId)
-    {
-        var before=Read();var after=before.Where(b=>b.AccountId!=accountId).ToArray();if(after.Length!=before.Length)Save(after);
+        if (!Regex.IsMatch(token, @"\A[A-Za-z0-9_-]{32,512}\z")) throw new InvalidDataException("Sign in with Discord.");
+        using var client = handler == null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect=false }) : new HttpClient(handler,false);
+        client.Timeout = TimeSpan.FromSeconds(15);
+        client.MaxResponseContentBufferSize = 600 * 1024;
+        using var request = new HttpRequestMessage(change == null ? HttpMethod.Get : HttpMethod.Post,
+            new Uri(HostingAnnouncements.Endpoint(endpoint), "bans"));
+        request.Headers.Authorization = new("Bearer", token);
+        if (change != null) request.Content = new StringContent(change.ToJsonString(), Encoding.UTF8, "application/json");
+        using var response = await client.SendAsync(request, cancel);
+        if (!response.IsSuccessStatusCode)
+            throw new HostingApiException(response.StatusCode, response.StatusCode switch {
+                System.Net.HttpStatusCode.Unauthorized => "Sign in with Discord again.",
+                System.Net.HttpStatusCode.Forbidden => "Only authorized hosts can access global bans.",
+                System.Net.HttpStatusCode.Conflict => "Another host changed the list. Refresh and review before retrying.",
+                System.Net.HttpStatusCode.UnprocessableEntity => "The global ban list is full.",
+                System.Net.HttpStatusCode.BadRequest => "Check the player name and reason.",
+                _ => "Global bans unavailable. Try refreshing later."
+            });
+        return Parse(await response.Content.ReadAsStringAsync(cancel));
     }
 }
 

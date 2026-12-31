@@ -10,7 +10,7 @@ Included in SGL 0.6.8. Hosting controls use SGL's automatically installed bridge
 - Public/private lobby visibility.
 - Enable or disable bots. SGL fills open player slots in supported matches and balances teams automatically.
 - Live player roster, actual team assignments and move to spectator.
-- Kick, persistent local bans, and ban list/unban.
+- Kick for this lobby or manage the [global ban list](#global-bans).
 
 No live disruptive action is authorized against current human players merely by the implementation request. Validate transport and native discovery read-only first; use a controlled host/bot lobby for gameplay tests. Do not install or enable SGA's host mods as a dependency. Its native API implementations are references, not a command/chat interface for SGL.
 
@@ -38,7 +38,7 @@ Sources: [shared native access](https://github.com/Splitgate-Architects/Splitgat
 
 ## Identity and statistics
 
-Bans require a stable account ID and are local to the host. Never read the problematic `FUniqueNetIdRepl` as an unverified native struct, or persist a name-only ban. A bounded, current-process join-log reader can establish an EOS ID only from genuine server login records, excluding chat and query-string spoofing; ambiguous/truncated-name collisions stay unavailable. Raw IDs/logs must not be uploaded by this feature. Explain enforcement scope in the UI.
+Global bans require a stable account ID. Never read the problematic `FUniqueNetIdRepl` as an unverified native struct, or persist a name-only ban. A bounded, current-process join-log reader can establish an EOS ID only from genuine server login records, excluding chat and query-string spoofing; ambiguous/truncated-name collisions stay unavailable. Raw IDs/logs must not be uploaded by this feature. Explain enforcement scope in the UI.
 
 Before an end/restart action, stop and await the active stats collector so the current match becomes interrupted rather than a fabricated completed result. When collection was enabled, rearm a new session at the current log tail before dispatching the native action; otherwise a fast restart can emit the next match boundary before SGL subscribes. A rearm failure withholds the game action. Kick/ban and team operations keep exact-target and local-host protections and never select a different player because a row moved or a display name collided.
 
@@ -60,13 +60,21 @@ The live status showed "The game rejected the server kick" with the original Gam
 
 The game can expose a fallback `Player N` name through PlayerState after reconnecting while its own UI still displays the original player name. A name-only account lookup then loses an existing EOS ban. Collector `1.0.2-host-rejoin` includes the exact native `IpConnection_N` object name for each remote player, after checking both directions of the PlayerState/controller/connection relationships. It never reads FUniqueNetIdRepl. SGL links that native connection to the server's anchored `LogNet: AddClientConnection` record and its EOS address; logs alone do not choose the roster target. Missing/conflicting evidence stays unresolved, with no name fallback when native connection evidence is supplied. These identifiers remain local to host controls.
 
-The log reader scans incrementally in bounded chunks from the current process's log instead of retaining only its last 512 KB. It retains early connection records, handles partial lines, and clears identities across process/log changes. A new connection is a new ban-enforcement opportunity, even if the player-state object ID is reused. The kick request also carries its expected native connection, which the bridge checks immediately before acting. Removal verification tracks the same connection rather than just a recycled PlayerState ID. Discord updates do not delay local ban enforcement.
+The log reader scans incrementally in bounded chunks from the current process's log instead of retaining only its last 512 KB. It retains early connection records, handles partial lines, and clears identities across process/log changes. A new connection is a new ban-enforcement opportunity, even if the player-state object ID is reused. The kick request also carries its expected native connection, which the bridge checks immediately before acting. Removal verification tracks the same connection rather than just a recycled PlayerState ID. Discord announcement updates run independently of ban enforcement.
 
 For accidental `Player N` labels, SGL's roster displays the original login name only after exact connection/account resolution. Native actor identity and game data are unchanged. Intentional Anonymous names and anonymous logins are not exposed. The user reported the placeholder only in SGL, so no game-side rename is performed.
 
 Read-only checks on December 12 matched 14 captured remote connections, including the fallback-name player, against authenticated server connection records; bidirectional native ownership was also checked. The temporary discovery wrapper was restored byte-for-byte immediately after each snapshot. No player was kicked or banned by these diagnostics. Automated checks cover reconnects, recycled state IDs, duplicate/conflicting connections, forged chat/client records, unavailable evidence, preserved anonymity, long logs, partial lines, process resets, restored names, and unban. The user subsequently confirmed live ban/rejoin enforcement, name display and unban after the backed-up installation.
 
-Local bans remove a banned account again on the next successful Hosting refresh while SGL runs. They are not an engine-level pre-login deny list; a reconnect can briefly appear before removal.
+## Global bans
+
+Any host authorized to announce lobbies in the configured Discord server can manage global bans. Select a remote player, optionally enter a reason, choose **Global ban** and confirm. Other authorized hosts can see the display name, reason, date and a short account fingerprint. Use **Kick** for a one-time removal.
+
+Open **Hosting → Lobby settings → Global ban list** and choose **Refresh** to sync immediately. Select an entry and confirm **Unban selected** to remove it for everyone. If another host has changed the list, refresh and review before trying again.
+
+While hosting, signed-in SGL clients check for changes about once a minute. They remove matching accounts once the host can identify them in the roster, so a reconnect can briefly appear. A temporary network failure leaves the last list active for at most two minutes from the last successful sync. Signing out or losing permission clears it. Offline hosts and older versions cannot enforce the global list.
+
+The list starts empty. SGL no longer reads or writes the old local `Hosting/bans.json` and never imports it. Only a fingerprint of the verified game account is sent with the display name and reason. No Discord ban is applied. Automatic kicks never create global bans.
 
 ### Initially disabled bots
 

@@ -232,7 +232,12 @@ static partial class HostingDesktopChecks
         string account=new('a',32);
         var returning=state.Players[0] with {Name="Player 266",ConnectionId="IpConnection_123"};
         var bannedState=state with {Players=[state.Players[1],returning]};
-        Set(w,"hostBans",new HostBan[]{new("eos:"+account,"Alice","fixture",DateTimeOffset.UtcNow.ToString("O"))});
+        var banHttp=Get<FakeHosting>(w,"hostingTransport");
+        banHttp.BanResponse=System.Text.Json.JsonSerializer.Serialize(new {revision=1,bans=new[]{
+            new {fingerprint=GlobalBanList.Fingerprint("eos:"+account),name="Alice",reason="fixture",createdAt=1700000000}
+        }});
+        await (Task)Call(w,"SyncGlobalBans",(object?)null)!;
+        Check(Get<HostBan[]>(w,"hostBans").Length==1 && Control<ListBox>(w,"HostBanList").Items.Count==1,"Shared ban did not reach Hosting");
         int bansSent=0;
         Set(w,"hostControlTransport",(Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>)
             ((g,s,a,t,v,r,c)=>{Check(a=="kick" && t==returning.Id,"Ban enforcement retargeted a different action/player");bansSent++;return Task.FromResult(new HostControlResult("requested","Requested"));}));
@@ -253,7 +258,9 @@ static partial class HostingDesktopChecks
         returning=returning with {ConnectionId="IpConnection_125"};accounts.Observe(Connection(returning.ConnectionId).Replace(account,new string('b',32)));
         Call(w,"ApplyHostControls",state with {Players=[state.Players[1],returning]});await (Task)Call(w,"EnforceHostBans")!;
         Check(bansSent==2,"A different account reusing the state object/name was removed");
-        Set(w,"hostBans",Array.Empty<HostBan>());
+        banHttp.BanResponse="""{"revision":2,"bans":[]}""";
+        await (Task)Call(w,"SyncGlobalBans",(object?)null)!;
+        Check(Get<HostBan[]>(w,"hostBans").Length==0 && Control<ListBox>(w,"HostBanList").Items.Count==0,"Remote unban did not remove the cached entry");
         returning=returning with {ConnectionId="IpConnection_126"};accounts.Observe(Connection(returning.ConnectionId));
         Call(w,"ApplyHostControls",state with {Players=[state.Players[1],returning]});await (Task)Call(w,"EnforceHostBans")!;
         Check(bansSent==2,"An unbanned player was removed");
@@ -916,8 +923,14 @@ static partial class HostingDesktopChecks
     sealed class FakeHosting : HttpMessageHandler
     {
         public List<JsonObject> Calls = []; public string? CurrentAnnouncement; public bool RateLimitOnce; public HttpStatusCode? FailOnce; public TaskCompletionSource<HttpResponseMessage>? Hold,GetHold; public JsonObject? Recovery;
+        public string BanResponse="""{"revision":0,"bans":[]}""";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if(request.RequestUri?.AbsolutePath=="/bans")
+            {
+                Check(request.Headers.Authorization?.Scheme=="Bearer" && request.Method==HttpMethod.Get,"Invalid global ban sync");
+                return new(HttpStatusCode.OK){Content=new StringContent(BanResponse)};
+            }
             if(request.Method==HttpMethod.Get)return GetHold!=null?await GetHold.Task:new(HttpStatusCode.OK){Content=new StringContent(Recovery?.ToJsonString()??"{\"status\":\"none\"}")};
             Calls.Add(Json.Read(await request.Content!.ReadAsStringAsync()).AsObject());
             if (Hold != null) return await Hold.Task;

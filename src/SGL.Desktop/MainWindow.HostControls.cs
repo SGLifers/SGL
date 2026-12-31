@@ -21,29 +21,19 @@ public partial class MainWindow
     sealed record PendingHostKick(string Context,string PlayerId,string ConnectionId,string Name,DateTimeOffset Deadline);
     PendingHostKick? hostKickPending;
     Func<DateTimeOffset> hostControlClock=()=>DateTimeOffset.UtcNow;
-    string? hostBanIssue;
     HostBan[] hostBans=[];
     CancellationTokenSource? hostControlCancel;
     Func<StatisticsGameSession,HostControlState,string,string,string,string,CancellationToken,Task<HostControlResult>>? hostControlTransport=null;
     Func<string,string,CancellationToken,Task>? hostControlStatsArm=null;
-    HostingBanStore HostBanStore=>new(dataRoot);
     static string HostContextKey(HostControlState state)=>state.RuntimeSession+"\n"+state.Instance+"\n"+state.State+"\n"+state.Code;
     string HostBanAttemptKey(HostPlayer player)=>HostContextKey(hostControlState)+"\n"+player.Id+"\n"+player.ConnectionId;
     void InitializeHostControls()
     {
-        RefreshHostBanList();
+        ResetGlobalBans();
+        Closed+=(_,_)=>banRequest?.Cancel();
         InitializeHostingBotSettings();
         InitializeHostAutoKick();
         Closed+=(_,_)=>hostControlCancel?.Cancel();
-    }
-    void RefreshHostBanList()
-    {
-        string? selected=(HostBanList.SelectedItem as HostBan)?.AccountId;
-        try {hostBans=HostBanStore.Read();hostBanIssue=null;}
-        catch(Exception e){hostBans=[];hostBanIssue=e.Message;}
-        HostBanList.ItemsSource=hostBans;
-        HostBanList.SelectedItem=hostBans.FirstOrDefault(b=>b.AccountId==selected);
-        HostUnbanButton.IsEnabled=HostBanList.SelectedItem is HostBan && !hostControlBusy;
     }
     void ApplyHostControls(HostControlState? snapshot)
     {
@@ -80,7 +70,7 @@ public partial class MainWindow
         }
         finally {renderingHostControls=false;}
         if(!hostControlBusy && (changed || snapshot.Message.Length>0))
-            HostControlStatus.Text=hostBanIssue??(snapshot.Message.Length>0?snapshot.Message:snapshot.Phase=="match"?"Hosting a match.":snapshot.Phase=="lobby"?"Custom lobby ready.":"Waiting for your hosted game lobby.");
+            HostControlStatus.Text=(snapshot.Message.Length>0?snapshot.Message:snapshot.Phase=="match"?"Hosting a match.":snapshot.Phase=="lobby"?"Custom lobby ready.":"Waiting for your hosted game lobby.");
         VerifyPendingHostKick(snapshot);
         RefreshHostControlButtons();
     }
@@ -118,8 +108,9 @@ public partial class MainWindow
         HostSpectatePlayerButton.IsEnabled=ready && !hostControlState.Postgame && selected is {Player.IsBot:false,Player.IsSpectator:false,Player.CanSpectate:true} && hostControlState.Allows("spectate");
         HostMovePlayerButton.IsEnabled=HostPlayerTeam.IsEnabled && HostPlayerTeam.SelectedValue is int team && (team!=selected!.Player.TeamId || selected.Player.IsSpectator);
         HostKickPlayerButton.IsEnabled=ready && hostKickPending==null && selected is {Player.IsBot:false,Player.IsHost:false} && hostControlState.Allows("kick");
-        HostBanPlayerButton.IsEnabled=HostKickPlayerButton.IsEnabled && selected?.AccountId!=null && hostBanIssue==null;
-        HostUnbanButton.IsEnabled=!hostControlBusy && HostBanList.SelectedItem is HostBan;
+        HostBanPlayerButton.IsEnabled=HostKickPlayerButton.IsEnabled && selected?.AccountId is string account && CanEditGlobalBans && !GloballyBanned(account);
+        HostUnbanButton.IsEnabled=!hostControlBusy && CanEditGlobalBans && HostBanList.SelectedItem is HostBan;
+        HostBanRefreshButton.IsEnabled=hostingActor!=null && banRequest==null;
         RefreshRotationButtons();
     }
     void HostPlayerSelected(object sender,SelectionChangedEventArgs e)
@@ -162,24 +153,6 @@ public partial class MainWindow
         if(hostSelectedPlayer is not HostPlayerRow p)return;
         if(MessageBox.Show(this,"Remove "+p.Name+" from this lobby?","Kick player",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
             await RunHostControl("kick",p.Player.Id,reason:HostPlayerReason.Text);
-    }
-    async void HostBanPlayer(object sender,RoutedEventArgs e)
-    {
-        if(hostSelectedPlayer is not HostPlayerRow p || p.AccountId==null || p.Player.IsBot || p.Player.IsHost)return;
-        if(MessageBox.Show(this,"Ban "+p.Name+" from your hosted games? This local ban is enforced while SGL is running.","Ban player",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-        try
-        {
-            HostBanStore.Add(p.AccountId,p.Name,HostPlayerReason.Text);RefreshHostBanList();
-            hostBanAttempts.Add(HostBanAttemptKey(p.Player));
-            await RunHostControl("kick",p.Player.Id,reason:HostPlayerReason.Text.Length>0?HostPlayerReason.Text:"Banned by host.");
-        }
-        catch(Exception error){HostControlStatus.Text=error.Message;}
-    }
-    void HostUnbanPlayer(object sender,RoutedEventArgs e)
-    {
-        if(HostBanList.SelectedItem is not HostBan ban)return;
-        try {HostBanStore.Remove(ban.AccountId);RefreshHostBanList();HostControlStatus.Text="Unbanned "+ban.Name+".";}
-        catch(Exception error){HostControlStatus.Text=error.Message;}
     }
     async Task<HostControlResult?> RunHostControl(string action,string target="",string value="",string reason="")
     {
@@ -261,13 +234,13 @@ public partial class MainWindow
     }
     async Task EnforceHostBans()
     {
-        if(hostControlBusy || hostKickPending!=null || !hostControlState.Allows("kick") || hostControlGame==null || hostBans.Length==0 || hostBanIssue!=null)return;
+        if(hostControlBusy || hostKickPending!=null || !hostControlState.Allows("kick") || hostControlGame==null || hostBans.Length==0 || !HasGlobalBans)return;
         var rows=hostRosterRows;
         foreach(var row in rows)
         {
             string key=HostBanAttemptKey(row.Player);
-            if(row.AccountId==null || !hostBans.Any(b=>b.AccountId==row.AccountId) || !hostBanAttempts.Add(key))continue;
-            await RunHostControl("kick",row.Player.Id,reason:"Banned by host.");break;
+            if(row.Player.IsHost || row.Player.IsBot || row.AccountId==null || !GloballyBanned(row.AccountId) || !hostBanAttempts.Add(key))continue;
+            await RunHostControl("kick",row.Player.Id,reason:"Global SGL ban.");break;
         }
     }
 }

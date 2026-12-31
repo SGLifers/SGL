@@ -30,6 +30,7 @@ public partial class MainWindow
     {
         if (hostingGameBusy || hostControlBusy || statisticsClosed || modStore==null || Arg("--no-mod-refresh")!=null || DateTime.UtcNow<hostingGameReadAfter) return;
         hostingGameReadAfter=DateTime.UtcNow.AddSeconds(3);
+        if (hostControlState.Allows("kick") && DateTime.UtcNow >= nextBanSync) _ = SyncGlobalBans();
         hostingGameBusy=true;
         string root=modStore.Root;
         int generation=hostingGeneration;
@@ -82,7 +83,8 @@ public partial class MainWindow
         if(await CheckHostingAutomaticClose(details.Membership))return;
         TickHostingCreation();
         if(hostingCreation!=null)return;
-        // Enforce local policy before waiting on a Discord announcement update.
+        // Global policy sync runs separately from the game reader.
+        if (hostControlState.Allows("kick") && DateTime.UtcNow >= nextBanSync) _ = SyncGlobalBans();
         await EnforceHostBans();
         await EnforceHostAutoKick();
         await TickHostingRotation();

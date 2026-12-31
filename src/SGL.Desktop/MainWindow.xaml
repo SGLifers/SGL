@@ -154,7 +154,7 @@
                                             <Button x:Name="HostMovePlayerButton" Content="Move to team" Click="HostMovePlayer" IsEnabled="False"/>
                                             <Button x:Name="HostSpectatePlayerButton" Content="Move to Spectators" Click="HostSpectatePlayer" IsEnabled="False"/>
                                             <Button x:Name="HostKickPlayerButton" Content="Kick" Click="HostKickPlayer" IsEnabled="False"/>
-                                            <Button x:Name="HostBanPlayerButton" Content="Ban" Click="HostBanPlayer" IsEnabled="False" ToolTip="Requires a reliably identified player account. Bans are local and enforced while SGL is running."/>
+                                            <Button x:Name="HostBanPlayerButton" Content="Global ban" Click="HostBanPlayer" IsEnabled="False" ToolTip="Ban a verified account across participating SGL hosts."/>
                                         </WrapPanel>
                                         <TextBlock Text="Reason (optional)" Margin="0,0,0,4"/>
                                         <TextBox x:Name="HostPlayerReason" MaxLength="120" Margin="0,0,0,8" ToolTip="Optional reason for a kick or ban." AutomationProperties.Name="Kick or ban reason"/>
@@ -187,11 +187,14 @@
                                             <ItemsControl x:Name="HostAutoKickEvents"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                                         </StackPanel>
                                     </Expander>
-                                    <Expander Header="Ban list" Foreground="#B9B7D6">
+                                    <Expander Header="Global ban list" Expanded="OpenHostBans" Foreground="#B9B7D6">
                                         <StackPanel Margin="0,8,0,0">
-                                            <TextBlock Text="Local to this host. Enforced while SGL is running." Foreground="#B9B7D6" Margin="0,0,0,6"/>
-                                            <ListBox x:Name="HostBanList" DisplayMemberPath="Name" MaxHeight="160" MinHeight="50" SelectionChanged="HostBanSelected"/>
-                                            <Button x:Name="HostUnbanButton" Content="Unban selected" Click="HostUnbanPlayer" IsEnabled="False" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                            <TextBlock x:Name="HostBanStatus" TextWrapping="Wrap" Text="Sign in with Discord to view global bans." Foreground="#B9B7D6" Margin="0,0,0,6"/>
+                                            <ListBox x:Name="HostBanList" DisplayMemberPath="Label" MaxHeight="160" MinHeight="50" SelectionChanged="HostBanSelected"/>
+                                            <WrapPanel Margin="0,8,0,0">
+                                                <Button x:Name="HostBanRefreshButton" Content="Refresh" Click="RefreshGlobalBans" Margin="0,0,8,0"/>
+                                                <Button x:Name="HostUnbanButton" Content="Unban selected" Click="HostUnbanPlayer" IsEnabled="False"/>
+                                            </WrapPanel>
                                         </StackPanel>
                                     </Expander>
                                 </StackPanel>
