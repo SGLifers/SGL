@@ -9,7 +9,7 @@ namespace SGL.Core;
 /// <summary>Incremental log facts only. Display names are observations, not accounts.</summary>
 public sealed class StatisticsLog
 {
-    static readonly Regex Stamp = new(@"^\[(\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}:\d{3,6})\]\[\s*\d+\]", RegexOptions.CultureInvariant);
+    static readonly Regex Stamp = new(@"^\[(\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}:\d{3,6})\]\[\s*(\d+)\]", RegexOptions.CultureInvariant);
     static readonly Regex Experience = new(@"^Starting experience load \((SERVER|CLIENT)\): Default__EXP_([a-zA-Z0-9_]{1,96})_C$", RegexOptions.CultureInvariant);
     static readonly Dictionary<string, string> Modes = new() { ["KOTH"] = "koth", ["Domination"] = "domination", ["Takedown"] = "takedown", ["Hangman"] = "arena_royale", ["MultiteamHotzone"] = "multiteam_hotzone", ["Firecracker"] = "firecracker", ["GunGame"] = "gungame", ["Hotzone"] = "hotzone", ["TeabagConfirmed"] = "teabag_confirmed", ["Splitball"] = "splitball" };
     public JsonObject State
@@ -65,6 +65,8 @@ public sealed class StatisticsLog
         if (Match is not JsonObject match)
             return null;
         State["match"] = null;
+        var connections = State["connections"] as JsonObject;
+        State.Remove("connections");
         var rounds = match["rounds"]!.AsArray();
         bool arena = match["experiences"]?.AsArray().Any(e => (string?)e == "Hangman") == true
             && match["modes"]!.AsArray().All(m => (string?)m == "arena_royale");
@@ -105,7 +107,7 @@ public sealed class StatisticsLog
             || medals.Any(m => (string?)m!["code"] == "MD_Takedown_TeamWipe");
         if (takedown && !experiences.Any(e => (string?)e == "Hangman")) modes.Add("takedown");
         if (modes.Count == 0 && experiences.Any(e => (string?)e == "Deathmatch")) modes.Add("deathmatch");
-        return new JsonObject
+        var observation = new JsonObject
         {
             ["schemaVersion"] = 1,
             ["observationId"] = Hash(collector + ":" + generation + ":" + (long)match["startOffset"]! + ":log:1"),
@@ -127,12 +129,15 @@ public sealed class StatisticsLog
             ["finishReason"] = reason,
             ["authorityLost"] = (bool)State["authorityLost"]!
         };
+        StatisticsParticipation.Attach(observation, match, connections);
+        return observation;
     }
     public List<JsonObject> Interrupt(string reason = "stream_changed")
     {
         State["scoreboardBoundary"] = null;
         var result = Finish(reason);
         State["authorityLost"] = true;
+        State.Remove("connections");
         State["authority"] = "unknown";
         State["names"] = new JsonArray();
         return result is null ? [] : [result];
@@ -179,11 +184,15 @@ public sealed class StatisticsLog
             State["scoreboardBoundary"] = null;
             if (Finish("map_changed") is JsonObject ended)
                 results.Add(ended);
+            State.Remove("connections");
             State["map"] = message[9..].Split('?')[0];
             State["names"] = new JsonArray();
         }
-        if (category == "LogNet" && message.StartsWith("Join succeeded: ", StringComparison.Ordinal))
-            AddName(message[16..].Trim());
+        if (category == "LogNet")
+        {
+            StatisticsParticipation.Network(State, message, stamp.Groups[1].Value, stamp.Groups[2].Value);
+            if (message.StartsWith("Join succeeded: ", StringComparison.Ordinal)) AddName(message[16..].Trim());
+        }
         var exp = category == "LogGF1047Experience" ? Experience.Match(message) : System.Text.RegularExpressions.Match.Empty;
         if (exp.Success)
         {
@@ -225,6 +234,7 @@ public sealed class StatisticsLog
             {
                 if (active["rounds"]!.AsArray().Count >= 100)
                     throw new InvalidDataException("Statistics round limit exceeded.");
+                StatisticsParticipation.MarkOutcome(State, active, stamp.Groups[1].Value);
                 State["outcome"] = new JsonObject { ["ordinal"] = active["rounds"]!.AsArray().Count + 1, ["winners"] = new JsonArray(), ["scores"] = new JsonArray() };
                 State["section"] = null;
             }

@@ -89,6 +89,12 @@ static class ScoreboardChecks
             && !counterCloud.ToJsonString().Contains("123456") && !counterCloud.ToJsonString().Contains("987654"),"experimental counter values contexts and addresses are excluded from cloud uploads");
         Check(StatisticsScoreboard.SupportsUpload(cloudTarget.Log,cloudDetail),"cloud collection is limited to verified modes and builds");
         var cloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,cloudDetail);
+        var localReport=cloudReport.DeepClone().AsObject();
+        var localPlayers=localReport["data"]!["boards"]![0]!["teams"]![0]!["players"]!.AsArray();
+        localPlayers[0]!["isLocalPlayer"]=true;
+        var localCloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,localReport));
+        Check((string?)localCloud["scoreboard"]!["localRowId"]=="row-0" && cloud["scoreboard"]!["localRowId"]==null,
+            "only a positively identified local player marks the listen host");
         var nativeReport=cloudReport.DeepClone().AsObject();
         nativeReport["nativeCounters"]=NativeProjectionChecks.Fixture();
         foreach(var entry in nativeReport["nativeCounters"]!["rows"]![0]!["entries"]!.AsArray())entry!["context"]![0]!["valueName"]="7";
@@ -117,6 +123,15 @@ static class ScoreboardChecks
         }
         var staleMode=labeled.DeepClone().AsObject();staleMode["data"]!["modeInfo"]!["world"]="other-world";
         Reject(()=>StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,staleMode),"mode label belongs to the captured world");
+        var groups=JsonNode.Parse("""
+            [{"teamIndex":1,"nativeMatchStats":{"counts":{"bestOnTeam":1,"teabags":4}}},
+             {"teamIndex":1,"nativeMatchStats":{"counts":{"bestOnTeam":1}}},
+             {"teamIndex":2,"nativeMatchStats":{"counts":{"bestOnTeam":1}}}]
+            """)!.AsArray();
+        StatisticsScoreboard.RemoveConflictingFfaAwards(groups);
+        Check(groups[0]!["nativeMatchStats"]!["counts"]!["bestOnTeam"]==null &&
+            (int?)groups[0]!["nativeMatchStats"]!["counts"]!["teabags"]==4 && groups[1]!["nativeMatchStats"]==null &&
+            (int?)groups[2]!["nativeMatchStats"]!["counts"]!["bestOnTeam"]==1, "FFA drops only conflicting team awards");
         var ffaReport=cloudReport.DeepClone().AsObject();ffaReport["data"]!["boards"]![0]!["isFreeForAll"]=true;
         var ffaCloud=StatisticsScoreboard.UploadObservation(cloudTarget.Log,StatisticsScoreboard.Attach(cloudTarget.Log,cloudRequest,ffaReport));
         Check(ffaCloud["scoreboard"]!["rows"]![0]!["gameTeamId"]==null && ffaCloud["scoreboard"]!["rows"]![0]!["teamName"]==null,"FFA uploads omit team metadata");

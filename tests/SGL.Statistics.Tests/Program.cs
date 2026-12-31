@@ -19,7 +19,37 @@ static List<JsonObject> Parse(string text)
     }
     return results;
 }
+static string Connect(int t, string name, int key) =>
+    Line(t, $"LogNet: Login request: ?Name={name}?more userId: Epic:{key} (EOS=[private])") +
+    Line(t, $"LogNet: Join request: /MainMenu?Name={name}?more") +
+    Line(t, $"LogNet: Join succeeded: {name}");
+static string Leave(int t, int key, bool removal = false) =>
+    Line(t, "LogNet: " + (removal ? "UNetDriver::RemoveClientConnection - Removed address" : "UNetConnection::Close:") +
+        $" [UNetConnection] IsServer: YES, PC: Player, UniqueId: Epic:{key} (EOS=[private])");
+static JsonNode? Presence(JsonObject log, string name) =>
+    log["participants"]!.AsArray().Single(p => (string?)p!["displayName"] == name)!["participation"];
+var lobby = Line(0, "LogLoad: LoadMap: /Game/Maps/Abyss?listen") + Connect(1, "Other", 4) + Start(5);
+var finish = Outcome(25) + Leave(26, 4) + Start(30, "PostGame_Generic");
+var tracked = Parse(lobby + Connect(6,"Rénée",2) + Leave(10,2,true) + finish).Single();
+Check((long)tracked["playDurationMs"]! == 20000 &&
+    (bool?)Presence(tracked,"Other")?["presentEntireMatch"] == true &&
+    (long)Presence(tracked,"Other")!["events"]![0]!["offsetMs"]! == -4000,
+    "pregame join covers gameplay, post-result exit is excluded");
+var latePlayer = Presence(tracked,"Rénée")!;
+Check((bool?)latePlayer["presentEntireMatch"] == false && (long)latePlayer["events"]![0]!["offsetMs"]! == 1000 &&
+    (string?)latePlayer["events"]![1]!["type"] == "leave" && (long)latePlayer["events"]![1]!["offsetMs"]! == 5000,
+    "late join and removal without normal close");
+Check(!new[] {"Epic:", "private", "EOS=", "salt", "connections"}.Any(tracked.ToJsonString().Contains),
+    "connection identifiers stay out of the observation");
+var rejoined = Parse(lobby + Outcome(8) + Start(9,"Intermission_Generic") + Leave(10,4) + Leave(10,4,true) +
+    Connect(11,"Other",4) + Start(12) + finish).Single();
+Check((bool?)Presence(rejoined,"Other")?["presentEntireMatch"] == false &&
+    Presence(rejoined,"Other")!["events"]!.AsArray().Count == 3, "intermission leave and reconnect counted once");
+var collision = Parse(lobby + Connect(6,"Other",3) + finish).Single();
+Check(Presence(collision,"Other")?["presentEntireMatch"] == null, "same name on two connections has unknown presence");
+Check(Parse(lobby + Start(10,"PreGame_Generic")).Single()["playDurationMs"] == null,"incomplete match has no presence conclusions");
 var result = Parse(MatchText()).Single();
+Check(Presence(result,"Other") == null,"no network evidence does not imply a full match");
 Check((string?)result["completion"] == "complete", "natural complete match");
 Check((string?)result["mode"]?["family"] == "domination", "mode from experience");
 Check(!result.ToJsonString().Contains("kills"), "raw score never becomes kills");

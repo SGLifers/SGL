@@ -127,6 +127,26 @@ public static class StatisticsScoreboard
         && (string?)log["map"] is { Length: > 0 }
         && string.Equals((string?)attachment["capture"]?["data"]?["build"]?["gameExecutableSha256"], VerifiedGameBuild, StringComparison.OrdinalIgnoreCase)
         && Encoding.UTF8.GetByteCount(UploadObservation(log, attachment).ToJsonString()) <= 256 * 1024;
+    // FFA can group several independent players under one scoreboard index.
+    // Omit only contradictory team awards from the upload, never the local capture.
+    internal static void RemoveConflictingFfaAwards(JsonArray rows)
+    {
+        foreach (var group in rows.OfType<JsonObject>().GroupBy(row => (int)row["teamIndex"]!))
+        {
+            foreach (var field in new[] { "teamMvps", "bestOnTeam" })
+            {
+                var awards = group.Where(r => (long?)r["nativeMatchStats"]?["counts"]?[field] == 1).ToArray();
+                if (awards.Length < 2) continue;
+                foreach (var row in awards)
+                {
+                    var counts = row["nativeMatchStats"]!["counts"]!.AsObject();
+                    counts.Remove(field);
+                    if (counts.Count == 0) row.Remove("nativeMatchStats");
+                }
+            }
+        }
+    }
+
     /// <summary>Bounded cloud evidence; metrics and Discord identities are derived by the service.</summary>
     public static JsonObject UploadObservation(JsonObject log, JsonObject attachment)
     {
@@ -181,6 +201,12 @@ public static class StatisticsScoreboard
             if ((string?)map["author"] is { Length: > 0 } author) projected["author"] = author;
             observation["scoreboard"]!["customMap"] = projected;
         }
+        if ((bool?)board["isFreeForAll"] == true) RemoveConflictingFfaAwards(rows);
+        // A listen host does not have a remote Join succeeded line.
+        var local = board["teams"]!.AsArray().SelectMany(t => t!["players"]!.AsArray())
+            .Where(p => p!["isLocalPlayer"] is JsonValue flag && flag.TryGetValue<bool>(out var here) && here && (bool?)p["isBot"] == false).ToArray();
+        if (local.Length == 1 && log["playDurationMs"] != null)
+            observation["scoreboard"]!["localRowId"] = (string)local[0]!["rowId"]!;
         // Oversized native evidence must not suppress an otherwise valid scoreboard.
         if(Encoding.UTF8.GetByteCount(observation.ToJsonString())>256*1024)
             foreach(var row in rows){row!.AsObject().Remove("nativeCounters");row.AsObject().Remove("nativeMatchStats");}

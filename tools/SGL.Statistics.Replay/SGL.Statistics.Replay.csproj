@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup>
-  <ItemGroup><Compile Include="../../src/SGL.Core/StatisticsLog.cs" Link="StatisticsLog.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../src/SGL.Core/StatisticsLog.cs" Link="StatisticsLog.cs" />
+    <Compile Include="../../src/SGL.Core/StatisticsParticipation.cs" Link="StatisticsParticipation.cs" /></ItemGroup>
 </Project>

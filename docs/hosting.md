@@ -4,7 +4,7 @@ The preview puts **Current match** and **Rotation** together. Start, restart or 
 
 - **Players** shows each team and spectators. Select a player to move, spectate, kick or ban them.
 - **Lobby settings** contains visibility, bot fill, balancing, automatic kicks and the ban list.
-- **Collection status** shows the current and last match.
+- **Collection status** shows the current and last match. See [match participation](#match-participation) for the connection details included in stats.
 - **Presets** lets you copy, delete or restore presets and edit lists as text.
 
 ## Rotation
@@ -114,3 +114,11 @@ The native helper functions returned only the game-instance class default, even 
 Live validation on December 10, 2026 confirmed the detected lobby name and six-character code against the host's game UI. After a Splitball match loaded on Foregone Destruction, the native local-player game-state path resolved both labels, the desktop parser retained all four fields, and the existing Discord announcement automatically updated with the same values. Its stored state and actual Discord message were checked read-only. This completes the current preview's frontend lobby and active-match validation; official desktop publication is separate. Custom-map and Arena-zone naming still retain their existing ID/world validation rules.
 
 During this development check, only `hosting.lua` was updated atomically while the game stayed open: `worker.lua` loads that read-only module fresh for each request. Its previous bytes and installation receipt were backed up using the normal restore-compatible journal shape, and the receipt was updated to match. The main collector, runtime, hooks and mod list were unchanged. This does not change the normal installer rule requiring the game closed for general collector/mod updates.
+
+## Match participation
+
+With **Collect stats** enabled, SGL reads successful joins and disconnects from the existing Splitgate log stream. Each completed hosted match uses the first gameplay load as zero and the last round result as its end. A negative offset means a player joined before gameplay. Leaving between rounds counts as a departure. Leaving after the final result does not.
+
+Full participation means the player stayed connected through that window. It does not measure activity or time spent spectating. Late joins, early departures and reconnects count as partial participation. The service can identify the host using the existing postgame scoreboard. Missing or ambiguous evidence leaves participation unknown. Older matches have no participation records.
+
+SGL sends only event types and relative milliseconds with the participant, alongside a full-match flag when known. No network addresses, login identifiers or raw connection lines are sent. This uses no extra in-game polling.
