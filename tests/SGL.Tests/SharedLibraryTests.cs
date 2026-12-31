@@ -232,6 +232,47 @@ static class SharedLibraryTests
         check((string?)new LibraryState(Path.Combine(work, "SharedProfile", "library.json")).Published("service-user", "mode", originalId)?["itemId"] == modeId, "Publication identity did not persist");
         check(state.Published("another-user", "mode", originalId) == null, "Publication ownership crossed user scope");
 
+        string secondMap = Guid.NewGuid().ToString("N"), secondRevision = Guid.NewGuid().ToString("N");
+        JsonObject MapPin(string id, string rev) => new() { ["itemId"] = id, ["revisionId"] = rev };
+        var packDescriptor = Configuration.Clone(bundleDescriptor);
+        packDescriptor["item"]!["kind"] = "mapPack";
+        packDescriptor["item"]!["mapCount"] = 2;
+        packDescriptor["revision"]!["content"] = new JsonObject { ["maps"] = new JsonArray(MapPin(mapId,mapRevision), MapPin(secondMap,secondRevision)) };
+        packDescriptor["dependencies"]![1] = Descriptor(secondMap, "map", secondRevision, map);
+        var packItem = new LibraryItem(packDescriptor["item"]!.AsObject());
+        var row = new LibraryBrowseEntry(packItem, null, "", []);
+        check(LibraryBrowseEntry.MatchesKind(packItem,"map") && !LibraryBrowseEntry.MatchesKind(packItem,"mode")
+            && row.Matches("2 maps","","","packs"),"Map pack discovery failed");
+        using var packClient = new LibraryClient("https://sharing.example.test", "private-session", new LibraryHttp(packDescriptor,map,mode,check));
+        var pack = await packClient.Download(bundleId,bundleRevision);
+        var portablePack = SharedPackages.Read(SharedPackages.Pack(pack));
+        check(portablePack.Entries.Select(e=>e.ItemId).SequenceEqual(new[]{mapId,secondMap}) && !portablePack.FromService,"Portable pack lost map identities or order");
+        reject(()=>SharedPackages.Pack(pack with {Entries=[mapEntry,mapEntry]}),"Duplicate maps in pack accepted");
+        reject(()=>SharedPackages.Pack(pack with {Entries=[..pack.Entries, package.Entries.Single(e=>e.Kind=="mode")]}),"Mixed map pack accepted");
+        reject(()=>SharedPackages.Pack(pack with {Entries=Enumerable.Range(0,21).Select(i=>mapEntry with {ItemId=Guid.NewGuid().ToString("N")}).ToArray()}),"Oversize map count accepted");
+        foreach (var badField in new[]{"revision","size","mode"})
+        {
+            var invalidPack = Configuration.Clone(packDescriptor);
+            var dep = invalidPack["dependencies"]![1]!;
+            if (badField=="revision") dep["revision"]!["id"]=mapRevision;
+            if (badField=="size") dep["download"]!["size"]=Maps.MaximumArchive;
+            if (badField=="mode") dep["item"]!["kind"]="mode";
+            using var invalidClient=new LibraryClient("https://sharing.example.test","private-session",new LibraryHttp(invalidPack,map,mode,check));
+            bool denied=false;
+            try { await invalidClient.Download(bundleId,bundleRevision); } catch(InvalidDataException) { denied=true; }
+            check(denied,"Invalid pack was downloaded: "+badField);
+        }
+        var prior = store.Read();
+        var broken = pack with {Entries=[pack.Entries[0],pack.Entries[1] with {Data=[1,2]}]};
+        reject(()=>store.InstallShared(prior,broken,state,"service"),"Broken pack installed");
+        check(store.Read().ManifestHash==prior.ManifestHash,"Broken pack partially installed");
+        var packInstall=store.InstallShared(prior,pack,state,"service");
+        state.RecordInstall("service", packInstall.Records, pack);
+        check(state.Installed("service",bundleId)?["maps"]?.AsArray().Count==2,"Pack tracking lost installed map revisions");
+        check(store.Read().Maps.Count==2 && store.Read().Modes.Count==prior.Modes.Count &&
+            File.Exists(Path.Combine(packInstall.BackupDirectory,"shared-install.json")),"Map pack duplicated a tracked map, changed modes or lost backup");
+        check(store.InstallShared(store.Read(),pack,state,"service").BackupDirectory=="","Repeated map pack install wrote to game");
+
         var gun = Configuration.New("gun-game");
         gun["Options"]!["CustomName"] = "Shared Gun Game";
         foreach (var phase in Configuration.Rules(gun))

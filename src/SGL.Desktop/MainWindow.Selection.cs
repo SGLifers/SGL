@@ -28,6 +28,7 @@ public partial class MainWindow
     {
         if (DeleteModesButton == null) return;
         int count = SelectedModes.Length;
+        PublishModesButton.IsEnabled = count > 0;
         ClearModesButton.IsEnabled = count > 1;
         DeleteModesButton.Content = count == 0 ? "Delete selected modes" : $"Delete selected ({count})";
         DeleteModesButton.IsEnabled = count > 0 && mapDownload == null;
@@ -36,6 +37,7 @@ public partial class MainWindow
     {
         if (DeleteMapsButton == null) return;
         int count = SelectedInstalledMaps.Length;
+        PublishMapsButton.IsEnabled = count > 0;
         ClearInstalledMapsButton.IsEnabled = count > 1;
         DeleteMapsButton.Content = count == 0 ? "Delete selected local maps" : $"Delete local maps ({count})";
         DeleteMapsButton.IsEnabled = count > 0 && mapDownload == null;

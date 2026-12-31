@@ -201,6 +201,47 @@ class SharingTests(unittest.TestCase):
         self.assert_problem(400, lambda: map_archive(map_bytes("Prefab.cf1047_prefab")))
         self.assert_problem(400, lambda: map_archive(map_bytes("../World.cf1047")))
 
+    def test_map_pack_pins_order_titles_and_access(self):
+        image = b"\xff\xd8\xffpreview"
+        a = self.publish_map(title="First", image=image)
+        b = self.publish_map(title="Second")
+        request = self.request("mapPack", content={"maps": [a, b]}, tags=["2v2"])
+        pack = self.service.publish(request, self.user)
+        self.assertEqual(pack["itemId"], self.service.publish(request, self.user)["itemId"])
+        listed = self.service.dispatch("GET", "/items", {"kind":"mapPack"}, {}, {})["items"]
+        self.assertEqual([2], [entry["mapCount"] for entry in listed])
+        self.assertEqual(digest(image), listed[0]["preview"]["sha256"])
+        self.assertEqual(["2v2"], listed[0]["tags"])
+        change = self.request("map", title="Renamed", expectedRevisionId=a["revisionId"], content={"reuseRevisionId":a["revisionId"]})
+        updated = self.service.publish(change, self.user, a["itemId"])
+        path = "/items/" + pack["itemId"] + "/revisions/" + pack["revisionId"]
+        result = self.service.dispatch("GET", path, {}, {}, {})
+        self.assertEqual(["First", "Second"], [ref["title"] for ref in result["revision"]["content"]["maps"]])
+        self.assertEqual([a["revisionId"], b["revisionId"]], [d["revision"]["id"] for d in result["dependencies"]])
+        self.service.publish(self.request("mapPack", expectedRevisionId=pack["revisionId"], content={"maps":[b, updated]}), self.user, pack["itemId"])
+        self.assertEqual(result["revision"], self.service.dispatch("GET", path, {}, {}, {})["revision"])
+        change.update(visibility="private", expectedRevisionId=updated["revisionId"], requestId=uuid.uuid4().hex)
+        self.service.publish(change, self.user, a["itemId"])
+        self.assert_problem(404, lambda: self.service.dispatch("GET", path, {}, {}, {}))
+        self.assertIsNone(self.service.dispatch("GET", "/items/" + pack["itemId"], {}, {}, {})["preview"])
+
+    def test_map_pack_validates_every_reference_and_total_size(self):
+        a, b = self.publish_map(), self.publish_map()
+        private = self.publish_map("private")
+        mode = self.service.publish(self.request(), self.user)
+        def publish(maps, visibility="public"):
+            return self.service.publish(self.request("mapPack", visibility, content={"maps":maps}), self.user)
+        for maps in ([], [a], [a]*21, [a,a], [a,private], [a,mode], [a,None]):
+            self.assert_problem(400, lambda: publish(maps))
+        self.assert_problem(404, lambda: publish([a,dict(b,revisionId=a["revisionId"])]))
+        pack = publish([a,private], "private")
+        self.assert_problem(404, lambda: self.service.item(pack["itemId"], self.other))
+        self.assert_problem(400, lambda: publish([a,pack], "private"))
+        revision = self.service.revision(self.service.item(a["itemId"]),a["revisionId"])
+        revision["content"]["size"] = 128_000_000
+        self.repo.put(revision)
+        self.assert_problem(400, lambda: publish([a,b]))
+
     def test_pinned_bundles_and_private_dependency_rules(self):
         map_item = self.publish_map()
         mode_item = self.service.publish(self.request(), self.user)

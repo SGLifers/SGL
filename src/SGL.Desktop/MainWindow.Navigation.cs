@@ -79,7 +79,7 @@ public partial class MainWindow
         FilterSharedItems();
         RefreshSharingSources();
         LibraryStatus.Text = view == "mine" && SignedInUser == null ? "Sign in with Discord to see your uploads. Local editing and portable exports work offline."
-            : view == "mine" ? "Your public, unlisted and private uploads." : "Browse community " + (kind == "map" ? "maps and map + gamemode bundles." : "gamemodes and map + gamemode bundles.");
+            : view == "mine" ? "Your public, unlisted and private uploads." : "Browse community " + (kind == "map" ? "maps, map packs and map + gamemode bundles." : "gamemodes and map + gamemode bundles.");
     }
     async Task EnsureContentLoaded()
     {
@@ -107,6 +107,7 @@ public partial class MainWindow
     {
         bool busy = libraryBusy || mapDownload != null || modsBusy;
         LibraryCancelButton.IsEnabled = busy;
+        PublicationEditor.IsEnabled = !busy;
         LibraryItems.IsEnabled = !busy;
         UpdateLibrarySelectionState();
         foreach (var tab in Tabs.Items.Cast<TabItem>()) tab.IsEnabled = !busy || tab.IsSelected;
@@ -117,7 +118,10 @@ public partial class MainWindow
     {
         ((ComboBoxItem)PublishKind.Items[0]).Visibility = browseKind == "map" ? Visibility.Visible : Visibility.Collapsed;
         ((ComboBoxItem)PublishKind.Items[1]).Visibility = browseKind == "mode" ? Visibility.Visible : Visibility.Collapsed;
+        ((ComboBoxItem)PublishKind.Items[4]).Visibility = browseKind == "map" ? Visibility.Visible : Visibility.Collapsed;
         LibraryBrowserPanel.Visibility = Visibility.Collapsed;
+        PublicationEditor.ScrollToTop();
+        ShowUploadOptions();
         PublicationEditor.Visibility = Visibility.Visible;
         RefreshSharingSources();
     }
@@ -135,6 +139,7 @@ public partial class MainWindow
         PublishNote.Text = "Initial publication";
         PublishVisibility.SelectedIndex = 0; PublishAction.SelectedIndex = 0;
         PublishKind.SelectedIndex = kind == "map" ? 0 : 1;
+        ChooseUploads([], []);
     }
     async void BackToUploads(object sender, RoutedEventArgs e)
     {
@@ -144,11 +149,22 @@ public partial class MainWindow
     }
     void ShareInstalledMap(object sender, RoutedEventArgs e) => Run(() =>
     {
-        var map = SelectedInstalledMap ?? throw new InvalidOperationException("Select one installed map to share.");
+        var maps = SelectedInstalledMaps;
+        if (maps.Length == 0) return;
         NavigateToContent("map", "mine");
         ResetPublicationForm("map");
-        RefreshSharingSources(); PublishMap.SelectedItem = snapshot!.Maps.First(m => m.Id == map.Id);
         ShowPublicationForm();
+        if (maps.Length == 1)
+        {
+            PublishCredits.Clear();
+            PublishMap.SelectedItem = snapshot!.Maps.First(m => m.Id == maps[0].Id);
+            PublishCredits.Text = maps[0].Author;
+        }
+        else
+        {
+            ChooseUploads(maps.Select(m => m.Id), []);
+            PublishKind.SelectedIndex = 3;
+        }
     });
     void PreparePublicationUpdate(object sender, RoutedEventArgs e) => PreparePublication(false);
     void PreparePublicationFork(object sender, RoutedEventArgs e) => PreparePublication(true);
@@ -158,7 +174,8 @@ public partial class MainWindow
         if (!fork && selected.Item.OwnerId != SignedInUser) throw new InvalidOperationException("Only your own uploads can be updated.");
         publishingParent = selected.Item; publishingRevision = selected.Revision;
         NavigateToContent(selected.Item.Kind == "mode" ? "mode" : "map", "mine");
-        PublishKind.SelectedIndex = selected.Item.Kind == "map" ? 0 : selected.Item.Kind == "mode" ? 1 : 2;
+        ChooseUploads([], []);
+        PublishKind.SelectedIndex = selected.Item.Kind switch { "map" => 0, "mode" => 1, "mapPack" => 4, _ => 2 };
         PublishAction.SelectedIndex = fork ? 2 : 1;
         PublishTitle.Text = selected.Item.Title; PublishDescription.Text = selected.Item.Description;
         PublishCredits.Text = (string?)selected.Item.Json["credits"] ?? "";
@@ -170,6 +187,7 @@ public partial class MainWindow
         PublishMode.SelectedValue = selected.Item.Kind == "mode" ? (string?)tracked?["localFileId"] : null;
         PublishMap.SelectedItem = selected.Item.Kind == "map" ? snapshot?.Maps.FirstOrDefault(m => m.Id == (string?)tracked?["localFileId"]) : null;
         LibraryStatus.Text = "Choose the local content to publish. The original creator credits are retained.";
+        if (selected.Item.Kind == "mapPack") SelectPackMembers(selected.Revision);
     });
     void OpenInstalledPublication(object sender, RoutedEventArgs e) => Run(() =>
     {

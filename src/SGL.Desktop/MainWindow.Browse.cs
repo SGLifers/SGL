@@ -6,7 +6,14 @@ namespace SGL.Desktop;
 
 public partial class MainWindow
 {
-    void LibrarySourceChanged(object sender, SelectionChangedEventArgs e) { if (!filteringSharedItems) FilterSharedItems(); }
+    bool PacksOnly => !BrowsingMine && browseKind == "map" && (string?)(LibrarySource.SelectedItem as ComboBoxItem)?.Tag == "packs";
+    async void LibrarySourceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (filteringSharedItems) return;
+        if (navigationReady && RemoteViewSelected && (PacksOnly || e.RemovedItems.OfType<ComboBoxItem>().Any(i => (string)i.Tag == "packs")))
+            await RefreshSharedLibrary();
+        else FilterSharedItems();
+    }
     string RemoteStatus(LibraryItem item, IReadOnlyList<JsonObject> records, string? account)
     {
         var record = records.FirstOrDefault(r => (string?)r["itemId"] == item.Id);
@@ -16,6 +23,17 @@ public partial class MainWindow
         var labels = new List<string> { hash == null ? item.Kind == "bundle" ? "Paired map + gamemode" : "Available to install" : "Installed" };
         if (hash != null && record?["archiveHash"] != null && hash != (string?)record?["archiveHash"]) labels.Add("Local edits");
         if (hash != null && (string?)record?["revisionId"] != item.LatestRevisionId) labels.Add("Update available");
+        if (item.Kind == "mapPack" && record?["maps"] is JsonArray pins)
+        {
+            int present = pins.Count(pin =>
+            {
+                var member = records.FirstOrDefault(r => (string?)r["itemId"] == (string?)pin?["itemId"]);
+                return member != null && (string?)member["revisionId"] == (string?)pin?["revisionId"] &&
+                    snapshot?.Maps.Any(m => m.Id == (string?)member["localFileId"] && m.ArchiveHash == (string?)member["archiveHash"]) == true;
+            });
+            labels[0] = present == pins.Count ? "Installed" : $"{present}/{pins.Count} maps match";
+            if ((string?)record["revisionId"] != item.LatestRevisionId) labels.Add("Update available");
+        }
         if (item.OwnerId == account) labels.Add("Your upload");
         if (BrowsingMine && item.Json["visibility"] is JsonValue visibility) labels.Add(visibility.ToString());
         return string.Join(" · ", labels);

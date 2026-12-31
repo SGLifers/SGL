@@ -128,13 +128,15 @@ class Service:
         result["owner"] = self.public_user(owner) if owner else {"id": item["ownerId"], "displayName": "Former member"}
         result["shareUrl"] = self.base + "/share/" + item["id"]
         result["tags"] = item.get("tags", [])
+        if item["kind"] == "mapPack":
+            result["mapCount"] = item["mapCount"]
         if include_preview:
-            result["preview"] = self.preview(item, self.revision(item, item["latestRevisionId"]), actor) if item["kind"] in ("map", "bundle") else None
+            result["preview"] = self.preview(item, self.revision(item, item["latestRevisionId"]), actor) if item["kind"] in ("map", "bundle", "mapPack") else None
         return result
 
     def preview(self, item, revision, actor=None):
-        if item["kind"] == "bundle":
-            ref = revision["content"]["map"]
+        if item["kind"] in ("bundle", "mapPack"):
+            ref = revision["content"]["maps"][0] if item["kind"] == "mapPack" else revision["content"]["map"]
             try:
                 dependency = self.item(ref["itemId"], actor)
                 return self.preview(dependency, self.revision(dependency, ref["revisionId"]), actor)
@@ -248,18 +250,31 @@ class Service:
             if preview:
                 result["preview"] = self.blob(preview, "preview", ".jpg", "image/jpeg")
             return result
-        require(kind == "bundle" and set(content) == {"map", "mode"}, "A bundle needs one map revision and one gamemode revision.")
-        refs = {}
-        for name in ("map", "mode"):
-            ref = content[name]
-            require(isinstance(ref, dict), "Invalid bundle reference.")
+        def pinned(ref, expected):
+            require(isinstance(ref, dict), "Invalid publication reference.")
             item = self.item(ref.get("itemId"), actor)
-            require(item["kind"] == name, "Bundle reference has the wrong content type.")
-            self.revision(item, ref.get("revisionId"))
-            require(visibility == "private" or item["visibility"] != "private", "Public or unlisted bundles cannot reference private content.")
-            require(visibility != "public" or item["visibility"] == "public", "A public bundle must reference public items.")
-            refs[name] = {"itemId": item["id"], "revisionId": ref["revisionId"]}
-        return refs
+            require(item["kind"] == expected, "Reference has the wrong content type.")
+            revision = self.revision(item, ref.get("revisionId"))
+            require(visibility == "private" or item["visibility"] != "private", "Shared collections cannot reference private content.")
+            require(visibility != "public" or item["visibility"] == "public", "A public collection must reference public items.")
+            return {"itemId": item["id"], "revisionId": revision["id"]}, revision
+
+        if kind == "mapPack":
+            maps = content.get("maps")
+            require(set(content) == {"maps"} and isinstance(maps, list) and 2 <= len(maps) <= 20,
+                    "Choose 2 to 20 maps for a map pack.")
+            refs, seen, size = [], set(), 0
+            for entry in maps:
+                ref, revision = pinned(entry, "map")
+                require(ref["itemId"] not in seen, "Each map can appear only once in a pack.")
+                seen.add(ref["itemId"])
+                size += revision["content"]["size"]
+                require(size <= MAX_MAP, "Map packs are limited to 128 MB in total.")
+                ref["title"] = revision["metadata"]["title"]
+                refs.append(ref)
+            return {"maps": refs}
+        require(kind == "bundle" and set(content) == {"map", "mode"}, "A bundle needs one map revision and one gamemode revision.")
+        return {name: pinned(content[name], name)[0] for name in ("map", "mode")}
 
     def publish(self, body, actor, item_id=None):
         request_id = identity(body.get("requestId"))
@@ -276,7 +291,7 @@ class Service:
             require(old["ownerId"] == actor["id"], "Make your own version to publish changes to another creator's item.", 403)
             require(body.get("expectedRevisionId") == old["latestRevisionId"], "A newer revision exists. Reload before publishing.", 409)
         kind = old["kind"] if old else body.get("kind")
-        require(kind in ("map", "mode", "bundle"), "Choose a map, mode, or bundle.")
+        require(kind in ("map", "mode", "bundle", "mapPack"), "Choose a map, mode, bundle or map pack.")
         visibility = body.get("visibility", old["visibility"] if old else "unlisted")
         require(visibility in ("public", "unlisted", "private"), "Invalid visibility.")
         title = text(body.get("title"), "title", 120)
@@ -309,6 +324,8 @@ class Service:
         stamp, item_id, revision_id = self.stamp(), item_id or uuid.uuid4().hex, uuid.uuid4().hex
         item = {"pk": "ITEM#" + item_id, "sk": "META", "id": item_id, "kind": kind, "title": title, "description": description, "visibility": visibility, "credits": credits, "source": source, "forkOf": fork, "ownerId": actor["id"], "latestRevisionId": revision_id, "revisionNumber": old["revisionNumber"] + 1 if old else 1, "createdAt": old["createdAt"] if old else stamp, "updatedAt": stamp, "listPk": "PUBLIC" if visibility == "public" else "HIDDEN", "listSk": stamp + "#" + item_id, "ownerPk": "USER#" + actor["id"], "ownerSk": stamp + "#" + item_id}
         revision = {"pk": "ITEM#" + item_id, "sk": "REV#" + revision_id, "id": revision_id, "itemId": item_id, "number": item["revisionNumber"], "parentRevisionId": old["latestRevisionId"] if old else None, "actorId": actor["id"], "createdAt": stamp, "changeNote": note, "content": content, "listPk": "REVISIONS#" + item_id, "listSk": stamp + "#" + revision_id}
+        if kind == "mapPack":
+            item["mapCount"] = len(content["maps"])
         item["tags"] = tag_values
         revision["metadata"] = {key: item[key] for key in ("title", "description", "credits", "source", "forkOf", "tags")}
         request = {"pk": request_key, "sk": "META", "itemId": item_id, "revisionId": revision_id, "requestHash": request_hash, "expiresAt": self.now() + 7 * 86_400}
@@ -325,12 +342,16 @@ class Service:
         result = {"item": self.public_item(item), "revision": self.public_revision(revision)}
         result["item"].update(revision.get("metadata", {}))
         result["item"]["tags"] = revision.get("metadata", {}).get("tags", [])
-        if item["kind"] == "bundle":
+        if item["kind"] in ("bundle", "mapPack"):
             result["dependencies"] = []
-            for ref in revision["content"].values():
+            refs = revision["content"]["maps"] if item["kind"] == "mapPack" else revision["content"].values()
+            for ref in refs:
                 dependency = self.item(ref["itemId"], actor)
                 result["dependencies"].append(self.download(dependency, self.revision(dependency, ref["revisionId"]), actor))
-            result["preview"] = next(d["preview"] for d in result["dependencies"] if d["item"]["kind"] == "map")
+            result["preview"] = result["dependencies"][0]["preview"] if item["kind"] == "mapPack" else next(
+                d["preview"] for d in result["dependencies"] if d["item"]["kind"] == "map")
+            if item["kind"] == "mapPack":
+                result["item"]["mapCount"] = len(result["dependencies"])
         else:
             result["preview"] = self.preview(item, revision, actor)
             blob = revision["content"]
@@ -341,7 +362,7 @@ class Service:
         if path == "/health" and method == "GET":
             config = self.configuration()
             return {"service": "SGL sharing", "version": "1", "authConfigured": bool(config.get("clientId") and config.get("clientSecret")),
-                    "gamemodeBaseCount": len(VARIANTS), "features": ["mapTags", "creatorFilter", "reuseMapRevision", "mapPreviews", "clientDiagnostics"]}
+                    "gamemodeBaseCount": len(VARIANTS), "features": ["mapTags", "creatorFilter", "reuseMapRevision", "mapPreviews", "clientDiagnostics", "mapPacks"]}
         if path == "/auth/start" and method == "POST": return self.start_auth(body, ip)
         if path == "/auth/poll" and method == "POST": return self.poll_auth(body)
         if path == "/auth/callback" and method == "GET": return self.callback(query)
@@ -369,7 +390,7 @@ class Service:
             if own: actor = self.actor(headers, required=True)
             records, cursor = self.repo.listing("USER#" + actor["id"] if own else "PUBLIC", query.get("cursor"), owner=own)
             kind = query.get("kind")
-            require(kind in (None, "map", "mode", "bundle"), "Invalid library filter.")
+            require(kind in (None, "map", "mode", "bundle", "mapPack"), "Invalid library filter.")
             tag = tags([query["tag"]])[0].casefold() if query.get("tag") else None
             creator = text(query["creator"], "creator filter", 100).casefold() if query.get("creator") else None
             # GSIs are eventually consistent. Recheck current visibility with a
@@ -384,7 +405,7 @@ class Service:
                         continue
                     if creator and not any(creator in str(value or "").casefold() for value in (entry["ownerId"], owner.get("displayName"), owner.get("discordId"))):
                         continue
-                    entry["preview"] = self.preview(current, self.revision(current, current["latestRevisionId"]), actor) if current["kind"] in ("map", "bundle") else None
+                    entry["preview"] = self.preview(current, self.revision(current, current["latestRevisionId"]), actor) if current["kind"] in ("map", "bundle", "mapPack") else None
                     visible.append(entry)
             return {"items": visible, "cursor": cursor}
         if path == "/uploads" and method == "POST": return self.upload(body, self.actor(headers, required=True))

@@ -2,6 +2,12 @@
 
 The service stores Discord profiles, item metadata and immutable revisions in DynamoDB, and content-addressed map/mode files in private S3. Bundles reference exact map and mode revisions. HTTP API and Lambda serve metadata, OAuth callbacks and short-lived S3 URLs. No CloudFront, EC2, database server, VPC or NAT gateway is required.
 
+## Map packs
+
+The health endpoint advertises `mapPacks`. Clients publish individual items through the existing upload flow. A `mapPack` publication has `content.maps`, an ordered list of 2–20 distinct map references with `itemId` and `revisionId`. The API resolves the titles and sizes from those revisions and limits their combined archive size to 128 MB. Packs store references in the existing table. They do not duplicate map blobs. The first entry provides the preview.
+
+Use `GET /items?kind=mapPack` for public packs. A revision download rechecks access to every member and returns ordered dependencies. An inaccessible member blocks the pack download. Public packs require public maps. The usual account quotas and revision checks apply. Separate uploads use the existing individual publication requests and can succeed independently.
+
 ## Private diagnostics
 
 Successful desktop sign-in with an app version updates both login and activity fields. Signed-in launches post to /diagnostics/session. The service uses server UTC and keeps the latest login and launch fields in DIAG#USERS keyed by Discord ID. A blank login means only a cached session was observed. See [client behavior](../docs/diagnostics.md).

@@ -83,7 +83,7 @@ public partial class MainWindow
             return;
         }
         libraryBusy = true;
-        LibraryItems.IsEnabled = false;
+        LibraryItems.IsEnabled = LibrarySource.IsEnabled = false;
         UpdateNavigationBusy();
         LibraryTag.IsEnabled = LibraryCreator.IsEnabled = ApplyLibraryFiltersButton.IsEnabled = ClearLibraryFiltersButton.IsEnabled = false;
         using var request = new CancellationTokenSource();
@@ -102,7 +102,7 @@ public partial class MainWindow
         }
         catch (HttpRequestException error) { LibraryStatus.Text = "Cloud content is unavailable. Local editing and cached catalog maps remain available. " + error.Message; }
         catch (Exception error) { LibraryStatus.Text = error.Message; Report(error); }
-        finally { libraryRequest = null; libraryBusy = false; LibraryItems.IsEnabled = true; UpdateNavigationBusy(); UpdateLibrarySelectionState(); LibraryTag.IsEnabled = LibraryCreator.IsEnabled = ApplyLibraryFiltersButton.IsEnabled = ClearLibraryFiltersButton.IsEnabled = true; }
+        finally { libraryRequest = null; libraryBusy = false; LibraryItems.IsEnabled = LibrarySource.IsEnabled = true; UpdateNavigationBusy(); UpdateLibrarySelectionState(); LibraryTag.IsEnabled = LibraryCreator.IsEnabled = ApplyLibraryFiltersButton.IsEnabled = ClearLibraryFiltersButton.IsEnabled = true; }
     }
     async void LibrarySignIn(object sender, RoutedEventArgs e) => await SignInDiscord();
     async Task SignInDiscord() {
@@ -169,7 +169,7 @@ public partial class MainWindow
     {
         for (int i = 0; ; i++)
         {
-            var page = await client.List(BrowsingMine, cursor: cursor, cancel: cancel, tag: appliedLibraryTag, creator: appliedLibraryCreator);
+            var page = await client.List(BrowsingMine, kind: PacksOnly ? "mapPack" : null, cursor: cursor, cancel: cancel, tag: appliedLibraryTag, creator: appliedLibraryCreator);
             var matches = page.Items.Where(item => LibraryBrowseEntry.MatchesKind(item, browseKind) && (!BrowsingMine || item.OwnerId == SignedInUser) && item.Matches("", appliedLibraryTag, appliedLibraryCreator)).ToArray();
             if (matches.Length > 0 || page.Cursor == null || i == 4) return (matches, page.Cursor);
             cursor = page.Cursor;
@@ -230,7 +230,7 @@ public partial class MainWindow
         CatalogDetailsPanel.Visibility = Visibility.Collapsed;
         UpdatePublicationButton.IsEnabled = item.OwnerId == SignedInUser;
         ForkPublicationButton.IsEnabled = item.OwnerId != SignedInUser;
-        LibraryDetails.Text = $"{item.Title}\n{item.Kind} · Published by {item.OwnerName}\nDiscord ID: {item.Json["owner"]?["discordId"]}\n{item.Description}\n\nOriginal creator credits: {item.Json["credits"]}\nVisibility: {item.Json["visibility"]}";
+        LibraryDetails.Text = $"{item.Title}\n{item.KindLabel} · Published by {item.OwnerName}\nDiscord ID: {item.Json["owner"]?["discordId"]}\n{item.Description}\n\nOriginal creator credits: {item.Json["credits"]}\nVisibility: {item.Json["visibility"]}";
         if (item.Tags.Length > 0) LibraryDetails.Text += "\nLatest tags: " + item.TagSummary;
         if (item.Json["forkOf"] is JsonObject fork)
             LibraryDetails.Text += "\nBased on " + fork["itemId"] + ", revision " + fork["revisionId"] + ". Original credits: " + fork["credits"];
@@ -306,8 +306,8 @@ public partial class MainWindow
                 var baseline = (string?)previous?["localFileId"] == localId ? SharedTags.Read(previous!["attribution"]!.AsObject()) : null;
                 TagStore.ImportShared(localId, SharedTags.Read(record["attribution"]!.AsObject()), baseline);
             }
-            SharedState.RecordInstall(origin, result.Records);
-            if (result.Records.Count == 2)
+            SharedState.RecordInstall(origin, result.Records, package);
+            if (result.Records.Count == 2 && package.Entries.Any(e => e.Kind == "mode"))
             {
                 string map = (string)result.Records.Single(r => (string?)r["kind"] == "map")["localFileId"]!;
                 string mode = (string)result.Records.Single(r => (string?)r["kind"] == "mode")["localFileId"]!;
@@ -317,7 +317,7 @@ public partial class MainWindow
         catch (Exception error) { throw new IOException("Content was installed, but SGL could not save its local tracking. Recovery metadata is in " + result.BackupDirectory, error); }
         history?.Capture(store.Read(), "Installed shared content: " + package.Title);
         Refresh();
-        LibraryStatus.Text = result.BackupDirectory.Length == 0 ? "This revision is already installed." : "Installed " + package.Title + ". Choose the map and gamemode separately in the game lobby. Backup: " + result.BackupDirectory;
+        LibraryStatus.Text = result.BackupDirectory.Length == 0 ? "This revision is already installed." : "Installed " + package.Title + ". Backup: " + result.BackupDirectory;
         return true;
     }
     async void LibraryCompare(object sender, RoutedEventArgs e) => await LibraryWork(async cancel =>
@@ -345,6 +345,8 @@ public partial class MainWindow
         if (LibraryRevisionAttribution != null && LibraryRevisions.SelectedItem is LibraryRevision revision)
         {
             LibraryRevisionAttribution.Text = $"Edited by {revision.Json["actor"]?["displayName"]} · Discord ID {revision.Json["actor"]?["discordId"]}\n{revision.Json["createdAt"]}";
+            if (revision.Json["content"]?["maps"] is JsonArray maps)
+                LibraryRevisionAttribution.Text += "\n" + string.Join("\n", maps.Select((m, i) => $"{i + 1}. {m?["title"]}"));
             var tags = SharedTags.ReadNode(revision.Json["metadata"]?["tags"]);
             LibraryRevisionAttribution.Text += "\nRevision tags: " + (tags.Length > 0 ? string.Join(" · ", tags) : "None");
         }
@@ -409,6 +411,14 @@ public partial class MainWindow
             var first = await client.Download((string)ma["item"]!["id"]!, (string)ma["revision"]!["id"]!, cancel);
             var second = await client.Download((string)mb["item"]!["id"]!, (string)mb["revision"]!["id"]!, cancel);
             lines.Add(Configuration.Diff(Json.Read(Encoding.UTF8.GetString(first.Entries.Single().Data)), Json.Read(Encoding.UTF8.GetString(second.Entries.Single().Data))));
+        }
+        if (selected.Item.Kind == "mapPack")
+        {
+            static string Members(JsonObject data) => string.Join("\n", data["dependencies"]!.AsArray().Select((m, i) =>
+                $"{i + 1}. {m?["item"]?["title"]} · Revision {m?["revision"]?["number"]}"));
+            lines.Add(Members(a) + "\n→\n" + Members(b));
+            LibraryDiff.Text = string.Join("\n\n", lines);
+            return;
         }
         var mapa = Find(a, "map");
         var mapb = Find(b, "map");
@@ -482,6 +492,13 @@ public partial class MainWindow
             return;
         PublishMode.IsEnabled = ShareKind is "mode" or "bundle";
         PublishMap.IsEnabled = ShareKind is "map" or "bundle";
+        ShowUploadOptions();
+        if (ShareKind is "mapPack" or "batch")
+        {
+            PublishTitle.Clear();
+            PublishCredits.Clear();
+            return;
+        }
         PublishSourceChanged(sender, e);
     }
     void PublishSourceChanged(object sender, SelectionChangedEventArgs e)

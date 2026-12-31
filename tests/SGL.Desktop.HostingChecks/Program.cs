@@ -12,7 +12,7 @@ using System.Xml.Linq;
 using SGL.Core;
 using SGL.Desktop;
 
-static class HostingDesktopChecks
+static partial class HostingDesktopChecks
 {
     const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
     static object? Call(object target, string method, params object?[] args) => target.GetType().GetMethod(method, Flags | BindingFlags.Public)!.Invoke(target, args);
@@ -471,6 +471,7 @@ static class HostingDesktopChecks
     {
         string temp = Path.Combine(Path.GetTempPath(), "SGL-hosting-ui-" + Guid.NewGuid().ToString("N")), data = Path.Combine(temp, "Data"), cloud = Path.Combine(temp, "CloudSave");
         Directory.CreateDirectory(cloud); File.WriteAllText(Path.Combine(cloud, "CloudSaveManifest.json"), "{\"Files\":[]}");
+        await CheckBatchPublishing(Path.Combine(temp, "Uploads"), cloud);
         await DiagnosticChecks.Run(Path.Combine(temp, "DiagnosticFixture"), Check);
         var w = new MainWindow(["--data", data, "--cloud-save", cloud, "--no-update", "--no-mod-refresh"]);
         Check(Control<CheckBox>(w,"HostingAutoRotate").IsChecked==true,"Automatic rotation is not on by default");

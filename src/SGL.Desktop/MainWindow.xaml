@@ -271,6 +271,7 @@
                                     <Button x:Name="NewModeButton" Content="New mode" Click="NewMode" />
                                     <Button Content="Community presets" Click="Presets" />
                                     <Button Content="History" Click="ShowModeHistory" />
+                                    <Button x:Name="PublishModesButton" Content="Publish selected…" IsEnabled="False" Click="ShareInstalledModes" />
                                     <Button x:Name="DeleteModesButton" Content="Delete selected modes" IsEnabled="False" Foreground="#FFB9B9" Click="DeleteModeClick" />
                                 </WrapPanel>
                             </Grid>
@@ -393,6 +394,7 @@
                                                     <ComboBoxItem Content="All sources" Tag="all" />
                                                     <ComboBoxItem Content="Architects catalog" Tag="catalog" />
                                                     <ComboBoxItem Content="SGL uploads" Tag="sgl" />
+                                                    <ComboBoxItem Content="Map packs" Tag="packs" />
                                                 </ComboBox>
                                             </WrapPanel>
                                             <Grid>
@@ -541,31 +543,52 @@
                                                 <ComboBoxItem Content="Map" Tag="map" />
                                                 <ComboBoxItem Content="Gamemode" Tag="mode" />
                                                 <ComboBoxItem Content="Map + gamemode bundle" Tag="bundle" />
+                                                <ComboBoxItem Content="Separate uploads" Tag="batch" />
+                                                <ComboBoxItem Content="Map pack" Tag="mapPack" />
                                             </ComboBox>
-                                            <StackPanel>
-                                                <StackPanel.Style>
-                                                    <Style TargetType="StackPanel">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding SelectedItem.Tag, ElementName=PublishKind}" Value="mode">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </StackPanel.Style>
+                                            <StackPanel x:Name="MultiPublishPanel" Visibility="Collapsed">
+                                                <TextBlock x:Name="MultiPublishHint" Foreground="#B9B7D6" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                                <Grid>
+                                                    <Grid.Resources>
+                                                        <DataTemplate x:Key="UploadEntry">
+                                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" />
+                                                        </DataTemplate>
+                                                    </Grid.Resources>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition x:Name="UploadModesColumn" Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="Installed maps" Margin="0,0,0,6" />
+                                                        <ListBox x:Name="UploadMaps" Height="186" ItemTemplate="{StaticResource UploadEntry}" SelectionMode="Multiple" SelectionChanged="UploadSelectionChanged" TextSearch.TextPath="Name" AutomationProperties.Name="Maps to upload" />
+                                                    </StackPanel>
+                                                    <StackPanel x:Name="UploadModeList" Grid.Column="1" Margin="12,0,0,0">
+                                                        <TextBlock Text="Saved gamemodes" Margin="0,0,0,6" />
+                                                        <ListBox x:Name="UploadModes" Height="186" ItemTemplate="{StaticResource UploadEntry}" SelectionMode="Multiple" SelectionChanged="UploadSelectionChanged" TextSearch.TextPath="Name" AutomationProperties.Name="Gamemodes to upload" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <WrapPanel Margin="0,8,0,8">
+                                                    <Button Content="Clear selection" Click="ClearUploads" />
+                                                    <TextBlock x:Name="UploadCount" VerticalAlignment="Center" Foreground="{StaticResource Gold}" Margin="8,0,0,6" />
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <StackPanel x:Name="SingleMapPanel" Visibility="Collapsed">
                                                 <TextBlock Text="Local map" />
                                                 <ComboBox x:Name="PublishMap" DisplayMemberPath="Name" Margin="0,5,0,10" SelectionChanged="PublishSourceChanged" />
                                                 <TextBlock x:Name="PublishMapTags" Text="Map tags are included when publishing or exporting." TextWrapping="Wrap" Foreground="{StaticResource Gold}" Margin="0,0,0,10" />
                                             </StackPanel>
-                                            <TextBlock Text="Local gamemode" />
+                                            <TextBlock x:Name="PublishModeLabel" Text="Local gamemode" />
                                             <ComboBox x:Name="PublishMode" DisplayMemberPath="Name" SelectedValuePath="Id" Margin="0,5,0,10" SelectionChanged="PublishSourceChanged" />
-                                            <TextBlock Text="Publication" />
-                                            <ComboBox x:Name="PublishAction" SelectedIndex="0" Margin="0,5,0,10">
-                                                <ComboBoxItem Content="New item" Tag="new" />
-                                                <ComboBoxItem Content="New revision of selected shared item" Tag="update" />
-                                                <ComboBoxItem Content="My own version of selected shared item" Tag="fork" />
-                                            </ComboBox>
-                                            <TextBlock Text="Title" />
-                                            <TextBox x:Name="PublishTitle" MaxLength="120" Margin="0,5,0,10" />
+                                            <StackPanel x:Name="PublicationOptions">
+                                                <TextBlock Text="Publication" />
+                                                <ComboBox x:Name="PublishAction" SelectedIndex="0" Margin="0,5,0,10">
+                                                    <ComboBoxItem Content="New item" Tag="new" />
+                                                    <ComboBoxItem Content="New revision of selected shared item" Tag="update" />
+                                                    <ComboBoxItem Content="My own version of selected shared item" Tag="fork" />
+                                                </ComboBox>
+                                                <TextBlock Text="Title" />
+                                                <TextBox x:Name="PublishTitle" MaxLength="120" Margin="0,5,0,10" />
+                                            </StackPanel>
                                             <TextBlock Text="Description" />
                                             <TextBox x:Name="PublishDescription" MaxLength="2000" AcceptsReturn="True" TextWrapping="Wrap" Height="75" VerticalContentAlignment="Top" Margin="0,5,0,10" />
                                             <TextBlock Text="Original creator credits" />
@@ -577,10 +600,10 @@
                                                 <ComboBoxItem Content="Private · only your account" Tag="private" />
                                                 <ComboBoxItem Content="Public · shown in the community library" Tag="public" />
                                             </ComboBox>
-                                            <TextBlock Text="A bundle publishes the selected map and mode as needed, then pins their exact revisions. Existing creator credits are retained. Game-save ownership and local file paths are not uploaded." TextWrapping="Wrap" Foreground="#B9B7D6" Margin="0,0,0,12" />
+                                            <TextBlock x:Name="BundleHint" Text="A bundle publishes the selected map and mode as needed, then pins their exact revisions. Existing creator credits are retained. Game-save ownership and local file paths are not uploaded." TextWrapping="Wrap" Foreground="#B9B7D6" Margin="0,0,0,12" />
                                             <WrapPanel>
-                                                <Button Content="Publish" Background="{StaticResource Gold}" Foreground="#171027" Click="LibraryPublish" />
-                                                <Button Content="Export local package" Click="LibraryExportLocal" />
+                                                <Button x:Name="SubmitUpload" Content="Publish" Background="{StaticResource Gold}" Foreground="#171027" Click="LibraryPublish" />
+                                                <Button x:Name="ExportUpload" Content="Export local package" Click="LibraryExportLocal" />
                                             </WrapPanel>
                                         </StackPanel>
                                     </ScrollViewer>
@@ -609,7 +632,7 @@
                             <WrapPanel x:Name="MapLocalToolbar">
                                 <Button Content="Import map .bin" Click="ImportMapClick" />
                                 <Button Content="Import package" Click="LibraryImportPackage" />
-                                <Button Content="Publish map" Click="ShareInstalledMap" />
+                                <Button x:Name="PublishMapsButton" Content="Publish selected…" IsEnabled="False" Click="ShareInstalledMap" />
                                 <TextBlock Text="Tag" VerticalAlignment="Center" Margin="8,0,8,6" />
                                 <ComboBox x:Name="MapTagFilter" Width="180" DisplayMemberPath="Name" ToolTip="Filter community and installed maps by a local tag" Margin="0,0,8,6" SelectionChanged="MapTagFilterChanged" />
                                 <Button x:Name="EditMapTagsButton" Content="Edit local tags…" Click="EditMapTags" IsEnabled="False" ToolTip="Select a community or installed map to edit its tags" />

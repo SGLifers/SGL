@@ -22,7 +22,8 @@ public sealed record LibraryItem(JsonObject Json)
         (string.IsNullOrWhiteSpace(tag) || Tags.Contains(tag.Trim(), StringComparer.OrdinalIgnoreCase))
         && (string.IsNullOrWhiteSpace(creator) || new[] { OwnerName, OwnerId, (string?)Json["owner"]?["discordId"] ?? "" }.Any(v => v.Contains(creator.Trim(), StringComparison.OrdinalIgnoreCase)))
         && (search.Length == 0 || Label.Contains(search, StringComparison.OrdinalIgnoreCase) || Description.Contains(search, StringComparison.OrdinalIgnoreCase) || Tags.Any(t => t.Contains(search, StringComparison.OrdinalIgnoreCase)));
-    public string Label => $"{Title} · {Kind} · {OwnerName}";
+    public string KindLabel => Kind == "mapPack" ? $"Map pack · {Json["mapCount"]} maps" : Kind;
+    public string Label => $"{Title} · {KindLabel} · {OwnerName}";
     public override string ToString() => Label;
 }
 public sealed record LibraryRevision(JsonObject Json)
@@ -195,7 +196,35 @@ public sealed class LibraryClient : IDisposable
                 Modes.Validate(Configuration.Wrapped(Json.Read(Encoding.UTF8.GetString(bytes)).AsObject()));
             entries.Add(new(itemId, revisionId, kind, (string)entryItem["title"]!, bytes, new JsonObject { ["item"] = entryItem.DeepClone(), ["revision"] = entryRevision.DeepClone() }));
         }
-        if ((string?)item["kind"] == "bundle")
+        string? type = (string?)item["kind"];
+        if ((string?)item["id"] != id || (string?)descriptor["revision"]?["id"] != revision)
+            throw new InvalidDataException("The service returned a different revision.");
+        if (type == "mapPack")
+        {
+            if (descriptor["revision"]?["content"]?["maps"] is not JsonArray pins ||
+                pins.Count is < 2 or > SharedPackages.MaximumMaps ||
+                descriptor["dependencies"] is not JsonArray dependencies || dependencies.Count != pins.Count ||
+                (string?)descriptor["revision"]?["itemId"] != id)
+                throw new InvalidDataException("Invalid map pack manifest.");
+            var seen = new HashSet<string>();
+            long total = 0;
+            for (int i = 0; i < pins.Count; i++)
+            {
+                var dep = dependencies[i];
+                var mapId = (string?)pins[i]?["itemId"];
+                var version = (string?)pins[i]?["revisionId"];
+                long size = (long?)dep?["download"]?["size"] ?? 0;
+                if (!ValidId(mapId) || !seen.Add(mapId!) || !ValidId(version) ||
+                    (string?)dep?["item"]?["kind"] != "map" || (string?)dep?["item"]?["id"] != mapId ||
+                    (string?)dep?["revision"]?["itemId"] != mapId || (string?)dep?["revision"]?["id"] != version ||
+                    size < 1 || size > Maps.MaximumArchive - total)
+                    throw new InvalidDataException("Map pack has missing, duplicate, oversized or mismatched maps.");
+                total += size;
+            }
+            foreach (var dependency in dependencies)
+                await Read(dependency!.AsObject());
+        }
+        else if (type == "bundle")
         {
             var dependencies = descriptor["dependencies"]!.AsArray();
             if (dependencies.Count != 2)
@@ -210,9 +239,8 @@ public sealed class LibraryClient : IDisposable
         }
         else
             await Read(descriptor);
-        if ((string?)item["id"] != id || (string?)descriptor["revision"]?["id"] != revision)
-            throw new InvalidDataException("The service returned a different revision.");
-        return new((string)item["title"]!, entries, (string?)item["kind"] == "bundle" ? id : null, (string?)item["kind"] == "bundle" ? revision : null, true);
+        bool collection = type is "bundle" or "mapPack";
+        return new((string)item["title"]!, entries, collection ? id : null, collection ? revision : null, true);
     }
     public async Task<string> UploadMap(byte[] data, CancellationToken cancel = default)
     {

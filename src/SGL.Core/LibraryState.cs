@@ -20,13 +20,24 @@ public sealed class LibraryState(string path)
         return record;
     }
     public JsonObject? OriginForLocal(string service, string kind, string localId) => Read()["installed"]?.AsObject().Where(p => p.Key.StartsWith(service.TrimEnd('/') + "/", StringComparison.Ordinal)).Select(p => p.Value!.AsObject()).FirstOrDefault(r => (string?)r["kind"] == kind && (string?)r["localFileId"] == localId);
-    public void RecordInstall(string service, IEnumerable<JsonObject> records)
+    public void RecordInstall(string service, IEnumerable<JsonObject> records, SharedPackage? package = null)
     {
         var doc = Read();
         if (doc["installed"] is not JsonObject)
             doc["installed"] = new JsonObject();
         foreach (var record in records)
             doc["installed"]![Key(service, (string)record["itemId"]!)] = record.DeepClone();
+        if (package is { BundleId: not null, BundleRevisionId: not null } && package.Entries.Count > 1 &&
+            package.Entries.All(e => e.Kind == "map") && LibraryClient.ValidId(package.BundleId) &&
+            LibraryClient.ValidId(package.BundleRevisionId) && package.Entries.All(e => e.ItemId != package.BundleId))
+        {
+            doc["installed"]![Key(service, package.BundleId)] = new JsonObject
+            {
+                ["itemId"] = package.BundleId, ["revisionId"] = package.BundleRevisionId, ["kind"] = "mapPack",
+                ["maps"] = new JsonArray(package.Entries.Select(e => (JsonNode)new JsonObject
+                    { ["itemId"] = e.ItemId, ["revisionId"] = e.RevisionId }).ToArray())
+            };
+        }
         Json.Atomic(path, Json.Canonical(doc));
     }
     public void RecordPublication(string service, string kind, string localId, string itemId, string revisionId, string contentHash)

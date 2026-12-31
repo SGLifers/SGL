@@ -2,10 +2,29 @@
 
 Maps and Gamemodes each include **Installed**, **Community** and **My uploads**. Installed contains local copies, Community contains public content, and My uploads contains your publications, including legacy unlisted items. The map Community view combines the Architects catalog and SGL uploads, with a source filter. Portable `.sglpack` files work without a service or account. Online sharing requires the administrator to deploy the service and configure its Discord application first. The deployed service endpoint is embedded in the app.
 
+## Publish several items
+
+1. In **Maps** or **Gamemodes → Installed**, select items with Ctrl+click or Shift+click. Choose **Publish selected…**. You can also start from **My uploads → Publish local…**.
+2. Choose **Separate uploads** to publish up to 20 installed maps and saved gamemodes together. Click entries to include or remove them. Save editor changes first.
+3. Review the description, credits, change note and visibility. The default is **Private**. Leave credits blank to use the credits from each source.
+4. Confirm the list. Each item keeps its own name. Look for maps in **Maps → My uploads** and modes in **Gamemodes → My uploads**.
+
+SGL reuses unchanged uploads tracked on this PC for this account and visibility. Changed files or map tags create new revisions of those uploads. Changing visibility creates a separate publication. When a batch stops, completed items remain available. Retry the selection to reuse them. The service allows 20 new map file uploads and 100 publications per account per day.
+
+## Share a map pack
+
+In **Maps → Installed**, select two or more maps and choose **Publish selected… → Map pack**. Choose 2–20 maps totaling up to 128 MB. Enter a pack title and review visibility. The first selected map supplies the cover. Publishing also shares the individual maps at the selected visibility. Choose **Public** for a community pack.
+
+Each pack pins the selected map revisions. Editing an individual upload leaves the original pack unchanged. To share a new pack revision, use **My uploads → Publish update** and review the complete map list. Only locally matched maps can be preselected. If a required map becomes private, people without access can no longer install that pack.
+
+To install, close Splitgate, open **Maps → Community**, select **Map packs** in the source filter and choose a pack. Review its list and choose **Install selected revision**. SGL checks every map before committing the save index, creates one backup for the changes and preserves local edits. Reinstalling skips tracked maps that already match. Installing a pack does not remove other maps.
+
+For offline sharing, use **Export local package**. Both players need a version of SGL that supports map packs. Earlier releases still support single items and paired bundles.
+
 ## Send a portable package
 
 1. Open **Maps or Gamemodes → My uploads → Publish local…**.
-2. Choose **Map**, **Gamemode**, or **Map + gamemode bundle** and select your local content. The current gamemode editor can be exported before saving it to the game.
+2. Choose **Map**, **Gamemode**, **Map pack** or **Map + gamemode bundle** and select your local content. The current gamemode editor can be exported before saving it to the game.
 3. Select **Export local package** and send the `.sglpack` file to another player.
 4. The recipient chooses **Maps or Gamemodes → Community → Import package**, reviews the contents and installs with Splitgate closed.
 
@@ -79,4 +98,4 @@ Cards distinguish Architects catalog maps from SGL uploads and show installed st
 
 Select one publication to inspect or install an exact revision. Multi-selection installs the latest revisions, and catalog maps already installed are skipped. A cloud failure leaves local editing and the cached map catalog available.
 
-Use **Publish mode** from the local editor or **Publish map** from Installed to prepare a publication. **Publish update** is restricted to your own uploads; **Save as my version** retains the original publication as the fork parent. Choose the local content to upload before publishing. Sign-out clears cached private upload views.
+Use **Publish mode** from the local editor or **Publish selected…** from Installed to prepare a publication. **Publish update** is restricted to your own uploads; **Save as my version** retains the original publication as the fork parent. Choose the local content to upload before publishing. Sign-out clears cached private upload views.
